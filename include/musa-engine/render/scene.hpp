@@ -1,0 +1,39 @@
+#pragma once
+
+#include <vector>
+
+#include "musa-engine/assets/library.hpp"
+#include "musa-engine/math/mat4.hpp"
+
+namespace musa::render {
+
+struct DrawCommand {
+    assets::MeshId mesh = 0;
+    assets::TextureId texture = 0;
+    math::Mat4 model;
+    math::Vec4 tint{1, 1, 1, 1};
+};
+
+struct CameraState {
+    math::Vec3 eye{0, 2, -6};
+    math::Vec3 target{0, 0, 0};
+    math::Vec3 up{0, 1, 0};
+    float fov_y = 1.0471975512f;
+    float near_plane = 0.1f;
+    float far_plane = 200.0f;
+};
+
+struct Light {
+    math::Vec3 direction{-0.4f, -1.0f, -0.3f};
+    math::Vec3 color{1.0f, 1.0f, 1.0f};
+    math::Vec3 ambient{0.25f, 0.25f, 0.3f};
+};
+
+struct Scene {
+    CameraState camera;
+    Light light;
+    math::Vec4 clear{0.05f, 0.08f, 0.14f, 1.0f};
+    std::vector<DrawCommand> commands;
+};
+
+}

@@ -1,0 +1,22 @@
+#pragma once
+
+#include <filesystem>
+#include <map>
+#include <string>
+
+#include "musa-engine/core/result.hpp"
+
+namespace musa::game {
+
+struct Manifest {
+    std::filesystem::path script;
+    std::string name;
+    unsigned width = 640;
+    unsigned height = 480;
+    bool hot_reload = false;
+    std::map<std::string, std::string> core_options;
+};
+
+Result<Manifest> load_manifest(const std::filesystem::path& entry);
+
+}

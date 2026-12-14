@@ -1,0 +1,58 @@
+#pragma once
+
+#include <chrono>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <span>
+
+#include "musa-engine/assets/library.hpp"
+#include "musa-engine/core/input.hpp"
+#include "musa-engine/net/session.hpp"
+#include "musa-engine/render/scene.hpp"
+#include "musa-engine/script/vm.hpp"
+
+namespace musa::game {
+
+inline constexpr double kFixedStep = 1.0 / 60.0;
+
+enum class ReloadOutcome : std::uint8_t { Unchanged, Failed, FreshState, KeptState };
+
+class Runtime {
+public:
+    using Log = std::function<void(std::string_view)>;
+
+    static Result<std::unique_ptr<Runtime>> open(std::filesystem::path script, net::Session& session, Log log);
+    ~Runtime();
+
+    void update(const InputFrame& input);
+    void draw();
+
+    const render::Scene& scene() const;
+    const assets::Library& library() const;
+    bool faulted() const { return faulted_; }
+
+    std::size_t state_size() const;
+    Result<void> save(std::span<std::uint8_t> out);
+    Result<void> load(std::span<const std::uint8_t> in);
+
+    bool script_changed() const;
+    ReloadOutcome reload();
+    Result<void> restart();
+
+private:
+    struct Instance;
+
+    Runtime(std::filesystem::path script, net::Session& session, Log log);
+    Result<std::unique_ptr<Instance>> build() const;
+    void fault(const std::string& message);
+
+    std::filesystem::path script_;
+    net::Session& session_;
+    Log log_;
+    std::unique_ptr<Instance> instance_;
+    std::filesystem::file_time_type loaded_at_;
+    bool faulted_ = false;
+};
+
+}

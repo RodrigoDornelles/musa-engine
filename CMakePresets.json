@@ -1,0 +1,16 @@
+{
+  "version": 8,
+  "configurePresets": [
+    { "name": "desktop", "binaryDir": "${sourceDir}/build_desktop",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "MUSA_TESTS": "ON" } },
+    { "name": "aarch64", "binaryDir": "${sourceDir}/build_aarch64",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "TARGET": "aarch64-linux-gnu.2.17" } },
+    { "name": "armv7_neon_hf", "binaryDir": "${sourceDir}/build_armv7_neon_hf",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "TARGET": "arm-linux-gnueabihf.2.4-cortex_a7-neon" } }
+  ],
+  "buildPresets": [
+    { "name": "desktop", "configurePreset": "desktop" },
+    { "name": "aarch64", "configurePreset": "aarch64" },
+    { "name": "armv7_neon_hf", "configurePreset": "armv7_neon_hf" }
+  ]
+}

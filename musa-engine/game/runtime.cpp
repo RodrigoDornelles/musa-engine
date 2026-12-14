@@ -1,0 +1,170 @@
+#include "musa-engine/game/runtime.hpp"
+
+#include <cstring>
+
+#include "musa-engine/core/files.hpp"
+
+namespace musa::game {
+
+namespace {
+
+constexpr std::uint32_t kMagic = 0x4153554du;
+constexpr std::uint32_t kVersion = 1;
+
+struct Header {
+    std::uint32_t magic;
+    std::uint32_t version;
+    std::uint64_t signature;
+    std::uint32_t payload;
+    std::uint32_t reserved;
+};
+
+struct NativeBlock {
+    std::uint64_t random;
+    PadState previous[kMaxPlayers];
+};
+
+}
+
+struct Runtime::Instance {
+    explicit Instance(net::Session& session, std::filesystem::path root, Log log)
+        : host{library, scene, session, std::move(root), std::move(log), {}, {}, math::Random{}} {}
+
+    assets::Library library;
+    render::Scene scene;
+    script::Host host;
+    std::unique_ptr<script::Vm> vm;
+};
+
+Runtime::Runtime(std::filesystem::path script, net::Session& session, Log log) : script_{std::move(script)}, session_{session}, log_{std::move(log)} {}
+
+Runtime::~Runtime() = default;
+
+Result<std::unique_ptr<Runtime::Instance>> Runtime::build() const {
+    auto source = read_text(script_);
+    if (!source) return std::unexpected{source.error()};
+    auto instance = std::make_unique<Instance>(session_, script_.parent_path(), log_);
+    auto vm = script::Vm::create(instance->host, *source);
+    if (!vm) return std::unexpected{vm.error()};
+    instance->vm = std::move(*vm);
+    return instance;
+}
+
+Result<std::unique_ptr<Runtime>> Runtime::open(std::filesystem::path script, net::Session& session, Log log) {
+    std::unique_ptr<Runtime> runtime{new Runtime(std::move(script), session, std::move(log))};
+    auto instance = runtime->build();
+    if (!instance) return std::unexpected{instance.error()};
+    runtime->instance_ = std::move(*instance);
+    std::error_code ignored;
+    runtime->loaded_at_ = std::filesystem::last_write_time(runtime->script_, ignored);
+    return runtime;
+}
+
+void Runtime::fault(const std::string& message) {
+    faulted_ = true;
+    if (log_) log_("script stopped: " + message);
+}
+
+void Runtime::update(const InputFrame& input) {
+    if (faulted_) return;
+    Instance& i = *instance_;
+    i.host.input = input;
+    if (auto ok = i.vm->update(kFixedStep); !ok) fault(ok.error());
+    i.host.previous_input = input;
+}
+
+void Runtime::draw() {
+    if (faulted_) return;
+    Instance& i = *instance_;
+    i.scene.commands.clear();
+    if (auto ok = i.vm->draw(); !ok) fault(ok.error());
+}
+
+const render::Scene& Runtime::scene() const { return instance_->scene; }
+
+const assets::Library& Runtime::library() const { return instance_->library; }
+
+std::size_t Runtime::state_size() const { return sizeof(Header) + sizeof(NativeBlock) + instance_->vm->capacity(); }
+
+Result<void> Runtime::save(std::span<std::uint8_t> out) {
+    if (faulted_) return failure("script is stopped");
+    Instance& i = *instance_;
+    auto blob = i.vm->save();
+    if (!blob) return std::unexpected{blob.error()};
+    const std::size_t payload = sizeof(NativeBlock) + blob->bytes.size();
+    if (sizeof(Header) + payload > out.size() || blob->bytes.size() > i.vm->capacity()) {
+        return failure("state needs " + std::to_string(blob->bytes.size()) + " bytes, Game.capacity is " + std::to_string(i.vm->capacity()));
+    }
+    std::memset(out.data(), 0, out.size());
+    const Header header{kMagic, kVersion, blob->signature, static_cast<std::uint32_t>(payload), 0};
+    NativeBlock native{};
+    native.random = i.host.random.state();
+    for (unsigned p = 0; p < kMaxPlayers; ++p) native.previous[p] = i.host.previous_input.pads[p];
+    std::memcpy(out.data(), &header, sizeof header);
+    std::memcpy(out.data() + sizeof header, &native, sizeof native);
+    std::memcpy(out.data() + sizeof header + sizeof native, blob->bytes.data(), blob->bytes.size());
+    return {};
+}
+
+Result<void> Runtime::load(std::span<const std::uint8_t> in) {
+    if (in.size() < sizeof(Header) + sizeof(NativeBlock)) return failure("state is too small");
+    Header header;
+    std::memcpy(&header, in.data(), sizeof header);
+    if (header.magic != kMagic || header.version != kVersion) return failure("not a musa state");
+    if (header.payload < sizeof(NativeBlock) || sizeof header + header.payload > in.size()) return failure("state is truncated");
+    NativeBlock native;
+    std::memcpy(&native, in.data() + sizeof header, sizeof native);
+    Instance& i = *instance_;
+    const auto script_bytes = in.subspan(sizeof header + sizeof native, header.payload - sizeof native);
+    if (auto ok = i.vm->load(script_bytes); !ok) return ok;
+    i.host.random.set_state(native.random);
+    for (unsigned p = 0; p < kMaxPlayers; ++p) i.host.previous_input.pads[p] = native.previous[p];
+    faulted_ = false;
+    return {};
+}
+
+bool Runtime::script_changed() const {
+    std::error_code ignored;
+    return std::filesystem::last_write_time(script_, ignored) != loaded_at_;
+}
+
+ReloadOutcome Runtime::reload() {
+    std::error_code ignored;
+    const auto stamp = std::filesystem::last_write_time(script_, ignored);
+    if (stamp == loaded_at_) return ReloadOutcome::Unchanged;
+    loaded_at_ = stamp;
+
+    auto fresh = build();
+    if (!fresh) {
+        if (log_) log_("reload failed, keeping the running script: " + fresh.error());
+        return ReloadOutcome::Failed;
+    }
+
+    auto before = faulted_ ? Result<script::Blob>{failure("faulted")} : instance_->vm->save();
+    auto after = (*fresh)->vm->save();
+    ReloadOutcome outcome = ReloadOutcome::FreshState;
+    if (before && after && before->signature == after->signature) {
+        if (auto ok = (*fresh)->vm->load(before->bytes); ok) {
+            (*fresh)->host.random.set_state(instance_->host.random.state());
+            (*fresh)->host.previous_input = instance_->host.previous_input;
+            outcome = ReloadOutcome::KeptState;
+        } else if (log_) {
+            log_("reload: state did not load: " + ok.error());
+        }
+    } else if (log_) {
+        log_("reload: state layout changed, starting from the new script's state");
+    }
+    instance_ = std::move(*fresh);
+    faulted_ = false;
+    return outcome;
+}
+
+Result<void> Runtime::restart() {
+    auto fresh = build();
+    if (!fresh) return std::unexpected{fresh.error()};
+    instance_ = std::move(*fresh);
+    faulted_ = false;
+    return {};
+}
+
+}

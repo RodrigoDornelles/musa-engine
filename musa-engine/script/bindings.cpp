@@ -1,0 +1,624 @@
+#include "bindings.hpp"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <string>
+#include <string_view>
+
+#include "musa-engine/assets/glb.hpp"
+#include "musa-engine/assets/procedural.hpp"
+#include "musa-engine/core/files.hpp"
+#include "musa-engine/math/mat4.hpp"
+#include "musa-engine/math/trig.hpp"
+#include "musa-engine/script/vm.hpp"
+
+namespace musa::script {
+
+using math::f32x4;
+using math::Vec3;
+using math::Vec4;
+
+namespace {
+
+Vm& vm_of(WrenVM* vm) { return *static_cast<Vm*>(wrenGetUserData(vm)); }
+
+void fail(WrenVM* vm, const std::string& message) {
+    wrenEnsureSlots(vm, 1);
+    wrenSetSlotString(vm, 0, message.c_str());
+    wrenAbortFiber(vm, 0);
+}
+
+f32x4 masked(f32x4 value, int lanes) {
+    const math::i32x4 keep{-1, -1, lanes > 2 ? -1 : 0, lanes > 3 ? -1 : 0};
+    return __builtin_bit_cast(f32x4, __builtin_bit_cast(math::i32x4, value) & keep);
+}
+
+template <class T>
+bool require_vec(WrenVM* vm, int slot, int lanes, T& out) {
+    int found = 0;
+    f32x4 value;
+    if (!read_vec(vm, slot, found, value) || found != lanes) {
+        fail(vm, "expected a Vec" + std::to_string(lanes));
+        return false;
+    }
+    out = T{value};
+    return true;
+}
+
+bool require_number(WrenVM* vm, int slot, double& out) {
+    if (wrenGetSlotType(vm, slot) != WREN_TYPE_NUM) {
+        fail(vm, "expected a number");
+        return false;
+    }
+    out = wrenGetSlotDouble(vm, slot);
+    return true;
+}
+
+bool require_text(WrenVM* vm, int slot, std::string& out) {
+    if (wrenGetSlotType(vm, slot) != WREN_TYPE_STRING) {
+        fail(vm, "expected a string");
+        return false;
+    }
+    out = wrenGetSlotString(vm, slot);
+    return true;
+}
+
+bool require_format(WrenVM* vm, int slot, assets::PixelFormat& out) {
+    double value = 0;
+    if (!require_number(vm, slot, value)) return false;
+    if (value < 0 || value > 2) {
+        fail(vm, "unknown pixel format");
+        return false;
+    }
+    out = static_cast<assets::PixelFormat>(static_cast<int>(value));
+    return true;
+}
+
+bool require_color(WrenVM* vm, int slot, Vec4& out) { return require_vec(vm, slot, 4, out); }
+
+std::string vec_text(const VecBox& box) {
+    std::string out = "Vec" + std::to_string(box.lanes) + "(";
+    for (std::uint32_t i = 0; i < box.lanes; ++i) {
+        char buffer[32];
+        std::snprintf(buffer, sizeof buffer, i ? ", %g" : "%g", static_cast<double>(box.values[i]));
+        out += buffer;
+    }
+    return out + ")";
+}
+
+void vec_allocate(WrenVM* vm) {
+    const int lanes = static_cast<int>(wrenGetSlotCount(vm)) - 1;
+    float values[4] = {};
+    for (int i = 0; i < lanes; ++i) {
+        double v = 0;
+        if (!require_number(vm, i + 1, v)) return;
+        values[i] = static_cast<float>(v);
+    }
+    auto* box = static_cast<VecBox*>(wrenSetSlotNewForeign(vm, 0, 0, sizeof(VecBox)));
+    box->magic = kVecMagic;
+    box->lanes = static_cast<std::uint32_t>(lanes);
+    std::memcpy(box->values, values, sizeof values);
+}
+
+template <int Component>
+void vec_get(WrenVM* vm) {
+    int lanes;
+    f32x4 v;
+    if (!read_vec(vm, 0, lanes, v)) return fail(vm, "not a vector");
+    if (Component >= lanes) return fail(vm, "vector has no such component");
+    wrenSetSlotDouble(vm, 0, static_cast<double>(v[Component]));
+}
+
+template <int Component>
+void vec_set(WrenVM* vm) {
+    auto* box = static_cast<VecBox*>(wrenGetSlotForeign(vm, 0));
+    double value = 0;
+    if (!require_number(vm, 1, value)) return;
+    if (Component >= static_cast<int>(box->lanes)) return fail(vm, "vector has no such component");
+    box->values[Component] = static_cast<float>(value);
+    wrenSetSlotDouble(vm, 0, value);
+}
+
+struct Operands {
+    int lanes = 0;
+    f32x4 a{};
+    f32x4 b{};
+    bool b_is_scalar = false;
+    float scalar = 0;
+};
+
+bool read_operands(WrenVM* vm, Operands& ops, bool allow_scalar) {
+    if (!read_vec(vm, 0, ops.lanes, ops.a)) {
+        fail(vm, "not a vector");
+        return false;
+    }
+    if (allow_scalar && wrenGetSlotType(vm, 1) == WREN_TYPE_NUM) {
+        ops.b_is_scalar = true;
+        ops.scalar = static_cast<float>(wrenGetSlotDouble(vm, 1));
+        return true;
+    }
+    int other = 0;
+    if (!read_vec(vm, 1, other, ops.b) || other != ops.lanes) {
+        fail(vm, "vector sizes do not match");
+        return false;
+    }
+    return true;
+}
+
+void vec_add(WrenVM* vm) {
+    Operands o;
+    if (read_operands(vm, o, false)) make_vec(vm, 0, 2, o.lanes, o.a + o.b);
+}
+
+void vec_sub(WrenVM* vm) {
+    Operands o;
+    if (read_operands(vm, o, false)) make_vec(vm, 0, 2, o.lanes, o.a - o.b);
+}
+
+void vec_mul(WrenVM* vm) {
+    Operands o;
+    if (!read_operands(vm, o, true)) return;
+    make_vec(vm, 0, 2, o.lanes, o.b_is_scalar ? o.a * math::splat(o.scalar) : o.a * o.b);
+}
+
+void vec_div(WrenVM* vm) {
+    int lanes;
+    f32x4 a;
+    double s = 0;
+    if (!read_vec(vm, 0, lanes, a) || !require_number(vm, 1, s)) return;
+    make_vec(vm, 0, 2, lanes, a * math::splat(1.0f / static_cast<float>(s)));
+}
+
+void vec_neg(WrenVM* vm) {
+    int lanes;
+    f32x4 a;
+    if (!read_vec(vm, 0, lanes, a)) return fail(vm, "not a vector");
+    make_vec(vm, 0, 2, lanes, masked(math::splat(0.0f) - a, lanes));
+}
+
+void vec_dot(WrenVM* vm) {
+    Operands o;
+    if (read_operands(vm, o, false)) wrenSetSlotDouble(vm, 0, static_cast<double>(math::horizontal_sum(o.a * o.b)));
+}
+
+void vec_cross(WrenVM* vm) {
+    Operands o;
+    if (!read_operands(vm, o, false)) return;
+    if (o.lanes != 3) return fail(vm, "cross needs Vec3");
+    make_vec(vm, 0, 2, 3, math::cross(Vec3{o.a}, Vec3{o.b}).lanes);
+}
+
+void vec_length(WrenVM* vm) {
+    int lanes;
+    f32x4 a;
+    if (!read_vec(vm, 0, lanes, a)) return fail(vm, "not a vector");
+    wrenSetSlotDouble(vm, 0, static_cast<double>(__builtin_sqrtf(math::horizontal_sum(a * a))));
+}
+
+void vec_length_squared(WrenVM* vm) {
+    int lanes;
+    f32x4 a;
+    if (!read_vec(vm, 0, lanes, a)) return fail(vm, "not a vector");
+    wrenSetSlotDouble(vm, 0, static_cast<double>(math::horizontal_sum(a * a)));
+}
+
+void vec_normalized(WrenVM* vm) {
+    int lanes;
+    f32x4 a;
+    if (!read_vec(vm, 0, lanes, a)) return fail(vm, "not a vector");
+    const float len = __builtin_sqrtf(math::horizontal_sum(a * a));
+    make_vec(vm, 0, 2, lanes, len > 0.0f ? a * math::splat(1.0f / len) : math::splat(0.0f));
+}
+
+void vec_lerp(WrenVM* vm) {
+    int lanes, other;
+    f32x4 a, b;
+    double t = 0;
+    if (!read_vec(vm, 0, lanes, a) || !read_vec(vm, 1, other, b) || other != lanes) return fail(vm, "vector sizes do not match");
+    if (!require_number(vm, 2, t)) return;
+    make_vec(vm, 0, 3, lanes, a + (b - a) * math::splat(static_cast<float>(t)));
+}
+
+void vec_to_string(WrenVM* vm) {
+    const auto* box = static_cast<VecBox*>(wrenGetSlotForeign(vm, 0));
+    wrenSetSlotString(vm, 0, vec_text(*box).c_str());
+}
+
+void math_sin(WrenVM* vm) {
+    double x = 0;
+    if (require_number(vm, 1, x)) wrenSetSlotDouble(vm, 0, math::sin(x));
+}
+
+void math_cos(WrenVM* vm) {
+    double x = 0;
+    if (require_number(vm, 1, x)) wrenSetSlotDouble(vm, 0, math::cos(x));
+}
+
+void engine_log(WrenVM* vm) {
+    std::string text;
+    if (require_text(vm, 1, text) && vm_of(vm).host().log) vm_of(vm).host().log(text);
+}
+
+void random_seed(WrenVM* vm) {
+    double v = 0;
+    if (require_number(vm, 1, v)) vm_of(vm).host().random.reseed(static_cast<std::uint64_t>(static_cast<std::int64_t>(v)));
+}
+
+void random_unit(WrenVM* vm) { wrenSetSlotDouble(vm, 0, static_cast<double>(vm_of(vm).host().random.unit())); }
+
+void random_range(WrenVM* vm) {
+    double lo = 0, hi = 0;
+    if (require_number(vm, 1, lo) && require_number(vm, 2, hi)) {
+        wrenSetSlotDouble(vm, 0, static_cast<double>(vm_of(vm).host().random.range(static_cast<float>(lo), static_cast<float>(hi))));
+    }
+}
+
+void random_integer(WrenVM* vm) {
+    double lo = 0, hi = 0;
+    if (!require_number(vm, 1, lo) || !require_number(vm, 2, hi)) return;
+    const auto span = static_cast<std::uint32_t>(hi - lo) + 1u;
+    wrenSetSlotDouble(vm, 0, lo + static_cast<double>(vm_of(vm).host().random.next() % span));
+}
+
+void random_state(WrenVM* vm) {
+    const std::uint64_t s = vm_of(vm).host().random.state();
+    wrenEnsureSlots(vm, 2);
+    wrenSetSlotNewList(vm, 0);
+    wrenSetSlotDouble(vm, 1, static_cast<double>(s >> 32));
+    wrenInsertInList(vm, 0, -1, 1);
+    wrenSetSlotDouble(vm, 1, static_cast<double>(s & 0xffffffffu));
+    wrenInsertInList(vm, 0, -1, 1);
+}
+
+void random_set_state(WrenVM* vm) {
+    wrenEnsureSlots(vm, 3);
+    if (wrenGetSlotType(vm, 1) != WREN_TYPE_LIST || wrenGetListCount(vm, 1) != 2) return fail(vm, "Random.state needs the list it gave");
+    wrenGetListElement(vm, 1, 0, 2);
+    const auto hi = static_cast<std::uint64_t>(wrenGetSlotDouble(vm, 2));
+    wrenGetListElement(vm, 1, 1, 2);
+    const auto lo = static_cast<std::uint64_t>(wrenGetSlotDouble(vm, 2));
+    vm_of(vm).host().random.set_state((hi << 32) | lo);
+}
+
+bool player_and(WrenVM* vm, unsigned& player, double& second) {
+    double p = 0;
+    if (!require_number(vm, 1, p) || !require_number(vm, 2, second)) return false;
+    if (p < 0 || p >= kMaxPlayers) {
+        fail(vm, "player out of range");
+        return false;
+    }
+    player = static_cast<unsigned>(p);
+    return true;
+}
+
+void input_held(WrenVM* vm) {
+    unsigned p;
+    double b;
+    if (player_and(vm, p, b)) wrenSetSlotBool(vm, 0, vm_of(vm).host().input.pads[p].held(static_cast<unsigned>(b)));
+}
+
+void input_pressed(WrenVM* vm) {
+    unsigned p;
+    double b;
+    if (!player_and(vm, p, b)) return;
+    Host& host = vm_of(vm).host();
+    wrenSetSlotBool(vm, 0, host.input.pads[p].held(static_cast<unsigned>(b)) && !host.previous_input.pads[p].held(static_cast<unsigned>(b)));
+}
+
+void input_released(WrenVM* vm) {
+    unsigned p;
+    double b;
+    if (!player_and(vm, p, b)) return;
+    Host& host = vm_of(vm).host();
+    wrenSetSlotBool(vm, 0, !host.input.pads[p].held(static_cast<unsigned>(b)) && host.previous_input.pads[p].held(static_cast<unsigned>(b)));
+}
+
+void input_axis(WrenVM* vm) {
+    unsigned p;
+    double a;
+    if (!player_and(vm, p, a)) return;
+    if (a < 0 || a >= kAxisCount) return fail(vm, "axis out of range");
+    wrenSetSlotDouble(vm, 0, static_cast<double>(vm_of(vm).host().input.pads[p].axes[static_cast<unsigned>(a)]) / 32767.0);
+}
+
+void multiplayer_player_id(WrenVM* vm) { wrenSetSlotDouble(vm, 0, vm_of(vm).host().session.player_id()); }
+void multiplayer_player_count(WrenVM* vm) { wrenSetSlotDouble(vm, 0, vm_of(vm).host().session.player_count()); }
+void multiplayer_is_host(WrenVM* vm) { wrenSetSlotBool(vm, 0, vm_of(vm).host().session.is_host()); }
+void multiplayer_state(WrenVM* vm) { wrenSetSlotDouble(vm, 0, static_cast<double>(vm_of(vm).host().session.state())); }
+void multiplayer_listing(WrenVM* vm) { wrenSetSlotDouble(vm, 0, static_cast<double>(vm_of(vm).host().session.listing())); }
+void multiplayer_room_count(WrenVM* vm) { wrenSetSlotDouble(vm, 0, static_cast<double>(vm_of(vm).host().session.rooms().size())); }
+void multiplayer_refresh(WrenVM* vm) { vm_of(vm).host().session.refresh(); }
+void multiplayer_leave(WrenVM* vm) { vm_of(vm).host().session.leave(); }
+
+void multiplayer_room(WrenVM* vm) {
+    double index = 0;
+    if (!require_number(vm, 1, index)) return;
+    const auto rooms = vm_of(vm).host().session.rooms();
+    if (index < 0 || index >= static_cast<double>(rooms.size())) return fail(vm, "no such room");
+    const net::RoomInfo& room = rooms[static_cast<std::size_t>(index)];
+    wrenEnsureSlots(vm, 3);
+    wrenSetSlotNewList(vm, 0);
+    wrenSetSlotString(vm, 2, room.name.c_str());
+    wrenInsertInList(vm, 0, -1, 2);
+    wrenSetSlotString(vm, 2, room.region.c_str());
+    wrenInsertInList(vm, 0, -1, 2);
+    wrenSetSlotDouble(vm, 2, room.players);
+    wrenInsertInList(vm, 0, -1, 2);
+    wrenSetSlotDouble(vm, 2, room.capacity);
+    wrenInsertInList(vm, 0, -1, 2);
+    wrenSetSlotBool(vm, 2, room.joinable);
+    wrenInsertInList(vm, 0, -1, 2);
+}
+
+void multiplayer_create_room(WrenVM* vm) {
+    std::string name;
+    double capacity = 0;
+    if (require_text(vm, 1, name) && require_number(vm, 2, capacity)) vm_of(vm).host().session.create_room(name, static_cast<unsigned>(capacity));
+}
+
+void multiplayer_join_room(WrenVM* vm) {
+    double index = 0;
+    if (require_number(vm, 1, index)) vm_of(vm).host().session.join_room(static_cast<std::size_t>(index));
+}
+
+Result<std::filesystem::path> resolve(Host& host, const std::string& relative) {
+    const std::filesystem::path path{relative};
+    if (path.is_absolute()) return failure("absolute paths are not allowed: " + relative);
+    for (const auto& part : path) {
+        if (part == "..") return failure("paths cannot leave the game folder: " + relative);
+    }
+    return host.root / path;
+}
+
+void deliver_mesh(WrenVM* vm, Result<assets::MeshData> mesh) {
+    if (!mesh) return fail(vm, mesh.error());
+    wrenSetSlotDouble(vm, 0, vm_of(vm).host().library.add(std::move(*mesh)));
+}
+
+void model_cube(WrenVM* vm) {
+    Vec3 half;
+    Vec4 color;
+    if (require_vec(vm, 1, 3, half) && require_color(vm, 2, color)) deliver_mesh(vm, assets::build_cube(half, color));
+}
+
+void model_grid(WrenVM* vm) {
+    double v[6];
+    for (int i = 0; i < 6; ++i) {
+        if (!require_number(vm, i + 1, v[i])) return;
+    }
+    Vec4 color;
+    double repeat = 0;
+    if (!require_color(vm, 7, color) || !require_number(vm, 8, repeat)) return;
+    deliver_mesh(vm, assets::build_grid(static_cast<unsigned>(v[0]), static_cast<unsigned>(v[1]), static_cast<float>(v[2]), static_cast<float>(v[3]),
+                                        static_cast<float>(v[4]), static_cast<std::uint64_t>(v[5]), color, static_cast<float>(repeat)));
+}
+
+void model_sphere(WrenVM* vm) {
+    double rings = 0, segments = 0, radius = 0;
+    Vec4 color;
+    if (require_number(vm, 1, rings) && require_number(vm, 2, segments) && require_number(vm, 3, radius) && require_color(vm, 4, color)) {
+        deliver_mesh(vm, assets::build_sphere(static_cast<unsigned>(rings), static_cast<unsigned>(segments), static_cast<float>(radius), color));
+    }
+}
+
+void model_mesh(WrenVM* vm) {
+    wrenEnsureSlots(vm, 6);
+    if (wrenGetSlotType(vm, 1) != WREN_TYPE_LIST || wrenGetSlotType(vm, 2) != WREN_TYPE_LIST) return fail(vm, "mesh needs a list of Vec3 and a list of indices");
+    Vec4 color;
+    if (!require_color(vm, 3, color)) return;
+    std::vector<Vec3> positions;
+    const int vertex_count = wrenGetListCount(vm, 1);
+    for (int i = 0; i < vertex_count; ++i) {
+        wrenGetListElement(vm, 1, i, 4);
+        Vec3 p;
+        if (!require_vec(vm, 4, 3, p)) return;
+        positions.push_back(p);
+    }
+    std::vector<std::uint16_t> indices;
+    const int index_count = wrenGetListCount(vm, 2);
+    for (int i = 0; i < index_count; ++i) {
+        wrenGetListElement(vm, 2, i, 4);
+        double value = 0;
+        if (!require_number(vm, 4, value)) return;
+        indices.push_back(static_cast<std::uint16_t>(value));
+    }
+    deliver_mesh(vm, assets::build_from_triangles(positions, indices, color));
+}
+
+void model_load(WrenVM* vm) {
+    std::string relative;
+    assets::PixelFormat format;
+    if (!require_text(vm, 1, relative) || !require_format(vm, 2, format)) return;
+    Host& host = vm_of(vm).host();
+    auto path = resolve(host, relative);
+    if (!path) return fail(vm, path.error());
+    auto bytes = read_file(*path);
+    if (!bytes) return fail(vm, bytes.error());
+    auto model = assets::load_glb(*bytes, format);
+    if (!model) return fail(vm, relative + ": " + model.error());
+    const auto mesh = host.library.add(std::move(model->mesh));
+    const assets::TextureId texture = model->texture ? host.library.add(std::move(*model->texture)) : 0;
+    wrenEnsureSlots(vm, 2);
+    wrenSetSlotNewList(vm, 0);
+    wrenSetSlotDouble(vm, 1, mesh);
+    wrenInsertInList(vm, 0, -1, 1);
+    wrenSetSlotDouble(vm, 1, texture);
+    wrenInsertInList(vm, 0, -1, 1);
+}
+
+void texture_checker(WrenVM* vm) {
+    double size = 0, cell = 0;
+    Vec4 a, b;
+    assets::PixelFormat format;
+    if (!require_number(vm, 1, size) || !require_number(vm, 2, cell) || !require_color(vm, 3, a) || !require_color(vm, 4, b) || !require_format(vm, 5, format)) return;
+    if (size < 1 || size > 1024 || cell < 1) return fail(vm, "texture size must be 1..1024");
+    wrenSetSlotDouble(vm, 0, vm_of(vm).host().library.add(assets::build_checker(static_cast<int>(size), static_cast<int>(cell), a, b, format)));
+}
+
+void texture_noise(WrenVM* vm) {
+    double size = 0, seed = 0, variation = 0;
+    Vec4 base;
+    assets::PixelFormat format;
+    if (!require_number(vm, 1, size) || !require_number(vm, 2, seed) || !require_color(vm, 3, base) || !require_number(vm, 4, variation) || !require_format(vm, 5, format)) return;
+    if (size < 1 || size > 1024) return fail(vm, "texture size must be 1..1024");
+    wrenSetSlotDouble(vm, 0, vm_of(vm).host().library.add(assets::build_noise(static_cast<int>(size), static_cast<std::uint64_t>(seed), base, static_cast<float>(variation), format)));
+}
+
+void texture_load(WrenVM* vm) {
+    std::string relative;
+    assets::PixelFormat format;
+    if (!require_text(vm, 1, relative) || !require_format(vm, 2, format)) return;
+    Host& host = vm_of(vm).host();
+    auto path = resolve(host, relative);
+    if (!path) return fail(vm, path.error());
+    auto bytes = read_file(*path);
+    if (!bytes) return fail(vm, bytes.error());
+    auto texture = assets::decode_image(*bytes, format);
+    if (!texture) return fail(vm, relative + ": " + texture.error());
+    wrenSetSlotDouble(vm, 0, host.library.add(std::move(*texture)));
+}
+
+void draw_model(WrenVM* vm) {
+    double mesh = 0, texture = 0;
+    Vec3 position, rotation, scale;
+    Vec4 tint;
+    if (!require_number(vm, 1, mesh) || !require_number(vm, 2, texture) || !require_vec(vm, 3, 3, position) || !require_vec(vm, 4, 3, rotation) ||
+        !require_vec(vm, 5, 3, scale) || !require_color(vm, 6, tint)) return;
+    render::DrawCommand command;
+    command.mesh = static_cast<assets::MeshId>(mesh);
+    command.texture = static_cast<assets::TextureId>(texture);
+    command.model = math::Mat4::translation(position) * math::Mat4::rotation_y(rotation.y()) * math::Mat4::rotation_x(rotation.x()) *
+                    math::Mat4::rotation_z(rotation.z()) * math::Mat4::scaling(scale);
+    command.tint = tint;
+    vm_of(vm).host().scene.commands.push_back(command);
+}
+
+void draw_clear(WrenVM* vm) {
+    Vec4 color;
+    if (require_color(vm, 1, color)) vm_of(vm).host().scene.clear = color;
+}
+
+void draw_light(WrenVM* vm) {
+    Vec3 direction, color, ambient;
+    if (!require_vec(vm, 1, 3, direction) || !require_vec(vm, 2, 3, color) || !require_vec(vm, 3, 3, ambient)) return;
+    vm_of(vm).host().scene.light = {math::normalized(direction), color, ambient};
+}
+
+void draw_camera(WrenVM* vm) {
+    Vec3 eye, target;
+    double fov = 0;
+    if (!require_vec(vm, 1, 3, eye) || !require_vec(vm, 2, 3, target) || !require_number(vm, 3, fov)) return;
+    auto& camera = vm_of(vm).host().scene.camera;
+    camera.eye = eye;
+    camera.target = target;
+    camera.fov_y = static_cast<float>(fov) * (math::kPi / 180.0f);
+}
+
+const std::map<std::string, WrenForeignMethodFn, std::less<>>& table() {
+    static const std::map<std::string, WrenForeignMethodFn, std::less<>> entries = [] {
+        std::map<std::string, WrenForeignMethodFn, std::less<>> m;
+        const auto add = [&](bool is_static, std::string_view cls, std::string_view signature, WrenForeignMethodFn fn) {
+            m.emplace(std::string{is_static ? "s:" : "i:"} + std::string{cls} + "." + std::string{signature}, fn);
+        };
+        for (std::string_view cls : {"Vec2", "Vec3", "Vec4"}) {
+            add(false, cls, "x", vec_get<0>);
+            add(false, cls, "y", vec_get<1>);
+            add(false, cls, "z", vec_get<2>);
+            add(false, cls, "w", vec_get<3>);
+            add(false, cls, "x=(_)", vec_set<0>);
+            add(false, cls, "y=(_)", vec_set<1>);
+            add(false, cls, "z=(_)", vec_set<2>);
+            add(false, cls, "w=(_)", vec_set<3>);
+            add(false, cls, "+(_)", vec_add);
+            add(false, cls, "-(_)", vec_sub);
+            add(false, cls, "*(_)", vec_mul);
+            add(false, cls, "/(_)", vec_div);
+            add(false, cls, "-", vec_neg);
+            add(false, cls, "dot(_)", vec_dot);
+            add(false, cls, "cross(_)", vec_cross);
+            add(false, cls, "length", vec_length);
+            add(false, cls, "lengthSquared", vec_length_squared);
+            add(false, cls, "normalized", vec_normalized);
+            add(false, cls, "lerp(_,_)", vec_lerp);
+            add(false, cls, "toString", vec_to_string);
+        }
+        add(true, "Math", "sin(_)", math_sin);
+        add(true, "Math", "cos(_)", math_cos);
+        add(true, "Engine", "log(_)", engine_log);
+        add(true, "Random", "seed(_)", random_seed);
+        add(true, "Random", "unit", random_unit);
+        add(true, "Random", "range(_,_)", random_range);
+        add(true, "Random", "integer(_,_)", random_integer);
+        add(true, "Random", "state", random_state);
+        add(true, "Random", "state=(_)", random_set_state);
+        add(true, "Input", "held(_,_)", input_held);
+        add(true, "Input", "pressed(_,_)", input_pressed);
+        add(true, "Input", "released(_,_)", input_released);
+        add(true, "Input", "axis(_,_)", input_axis);
+        add(true, "Multiplayer", "playerId", multiplayer_player_id);
+        add(true, "Multiplayer", "playerCount", multiplayer_player_count);
+        add(true, "Multiplayer", "isHost", multiplayer_is_host);
+        add(true, "Multiplayer", "state_", multiplayer_state);
+        add(true, "Multiplayer", "listing_", multiplayer_listing);
+        add(true, "Multiplayer", "roomCount_", multiplayer_room_count);
+        add(true, "Multiplayer", "room_(_)", multiplayer_room);
+        add(true, "Multiplayer", "refresh()", multiplayer_refresh);
+        add(true, "Multiplayer", "createRoom(_,_)", multiplayer_create_room);
+        add(true, "Multiplayer", "joinRoom(_)", multiplayer_join_room);
+        add(true, "Multiplayer", "leave()", multiplayer_leave);
+        add(true, "Model", "cube_(_,_)", model_cube);
+        add(true, "Model", "grid_(_,_,_,_,_,_,_,_)", model_grid);
+        add(true, "Model", "sphere_(_,_,_,_)", model_sphere);
+        add(true, "Model", "mesh_(_,_,_)", model_mesh);
+        add(true, "Model", "load_(_,_)", model_load);
+        add(true, "Texture", "checker_(_,_,_,_,_)", texture_checker);
+        add(true, "Texture", "noise_(_,_,_,_,_)", texture_noise);
+        add(true, "Texture", "load_(_,_)", texture_load);
+        add(true, "Draw", "model_(_,_,_,_,_,_)", draw_model);
+        add(true, "Draw", "clear_(_)", draw_clear);
+        add(true, "Draw", "light_(_,_,_)", draw_light);
+        add(true, "Draw", "camera_(_,_,_)", draw_camera);
+        return m;
+    }();
+    return entries;
+}
+
+}
+
+bool read_vec(WrenVM* vm, int slot, int& lanes, f32x4& out) {
+    if (wrenGetSlotType(vm, slot) != WREN_TYPE_FOREIGN) return false;
+    const auto* box = static_cast<const VecBox*>(wrenGetSlotForeign(vm, slot));
+    if (box->magic != kVecMagic) return false;
+    lanes = static_cast<int>(box->lanes);
+    std::memcpy(&out, box->values, sizeof out);
+    return true;
+}
+
+void make_vec(WrenVM* vm, int destination, int scratch, int lanes, f32x4 value) {
+    wrenEnsureSlots(vm, std::max(destination, scratch) + 1);
+    static constexpr const char* kNames[] = {"Vec2", "Vec3", "Vec4"};
+    wrenGetVariable(vm, "main", kNames[lanes - 2], scratch);
+    auto* box = static_cast<VecBox*>(wrenSetSlotNewForeign(vm, destination, scratch, sizeof(VecBox)));
+    box->magic = kVecMagic;
+    box->lanes = static_cast<std::uint32_t>(lanes);
+    value = masked(value, lanes);
+    std::memcpy(box->values, &value, sizeof value);
+}
+
+WrenForeignMethodFn bind_method(WrenVM*, const char*, const char* class_name, bool is_static, const char* signature) {
+    const std::string key = std::string{is_static ? "s:" : "i:"} + class_name + "." + signature;
+    const auto found = table().find(key);
+    return found == table().end() ? nullptr : found->second;
+}
+
+WrenForeignClassMethods bind_class(WrenVM*, const char*, const char* class_name) {
+    WrenForeignClassMethods methods{};
+    if (std::strncmp(class_name, "Vec", 3) == 0 && class_name[3] >= '2' && class_name[3] <= '4' && class_name[4] == '\0') {
+        methods.allocate = vec_allocate;
+    }
+    return methods;
+}
+
+}
