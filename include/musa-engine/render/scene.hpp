@@ -20,7 +20,7 @@ struct CameraState {
     math::Vec3 up{0, 1, 0};
     float fov_y = 1.0471975512f;
     float near_plane = 0.1f;
-    float far_plane = 200.0f;
+    float far_plane = 320.0f;
 };
 
 struct Light {
@@ -29,9 +29,16 @@ struct Light {
     math::Vec3 ambient{0.25f, 0.25f, 0.3f};
 };
 
+struct Fog {
+    math::Vec3 color{0.55f, 0.75f, 0.95f};
+    float start = 1.0e9f;
+    float end = 2.0e9f;
+};
+
 struct Scene {
     CameraState camera;
     Light light;
+    Fog fog;
     math::Vec4 clear{0.05f, 0.08f, 0.14f, 1.0f};
     std::vector<DrawCommand> commands;
 };

@@ -73,6 +73,7 @@ using GetProc = void (*(*)(const char*))();
     X(void, BindAttribLocation, GLuint, GLuint, const GLchar*)                                                                                     \
     X(GLint, GetUniformLocation, GLuint, const GLchar*)                                                                                            \
     X(void, Uniform1i, GLint, GLint)                                                                                                               \
+    X(void, Uniform2fv, GLint, GLsizei, const GLfloat*)                                                                                            \
     X(void, Uniform3fv, GLint, GLsizei, const GLfloat*)                                                                                            \
     X(void, Uniform4fv, GLint, GLsizei, const GLfloat*)                                                                                            \
     X(void, UniformMatrix4fv, GLint, GLsizei, GLboolean, const GLfloat*)                                                                           \

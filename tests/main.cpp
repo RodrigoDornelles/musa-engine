@@ -133,13 +133,13 @@ void runtime_tests() {
     check(manifest && manifest->width == 1280 && manifest->height == 720 && manifest->script.filename() == "game.wren", "musa.toml gives the script and 1280x720");
     if (!manifest) return;
     const std::string path = manifest->script;
-    auto a = musa::game::Runtime::open(path, session, [&](std::string_view line) { logs.emplace_back(line); });
+    auto a = musa::game::Runtime::open(manifest->root, path, session, [&](std::string_view line) { logs.emplace_back(line); });
     if (!a) {
         std::printf("FAIL open game: %s\n", a.error().c_str());
         ++failures;
         return;
     }
-    auto b = musa::game::Runtime::open(path, session, [](std::string_view) {});
+    auto b = musa::game::Runtime::open(manifest->root, path, session, [](std::string_view) {});
     check(b.has_value(), "game opens twice");
 
     const auto hash_a = run_frames(**a, 0, 600);
@@ -160,7 +160,7 @@ void runtime_tests() {
     const auto replay_900 = run_frames(**a, 600, 900);
     check(replay_900 == hash_a_900, "rollback: rewinding to frame 600 and replaying reaches the same frame 900");
 
-    auto c = musa::game::Runtime::open(path, session, [](std::string_view) {});
+    auto c = musa::game::Runtime::open(manifest->root, path, session, [](std::string_view) {});
     check((*c)->load(snapshot).has_value(), "a second instance loads the first one's state");
     check(run_frames(**c, 600, 900) == hash_a_900, "a second instance continues identically (what netplay joins rely on)");
 

@@ -41,7 +41,7 @@ private:
     gl::Functions gl_;
     gl::GLuint program_ = 0;
     gl::GLuint white_ = 0;
-    gl::GLint mvp_ = -1, model_ = -1, tint_ = -1, light_dir_ = -1, light_color_ = -1, ambient_ = -1, sampler_ = -1;
+    gl::GLint mvp_ = -1, model_ = -1, tint_ = -1, light_dir_ = -1, light_color_ = -1, ambient_ = -1, sampler_ = -1, fog_color_ = -1, fog_range_ = -1;
     std::uint64_t library_uid_ = 0;
     std::unordered_map<assets::MeshId, GpuMesh> meshes_;
     std::unordered_map<assets::TextureId, gl::GLuint> textures_;

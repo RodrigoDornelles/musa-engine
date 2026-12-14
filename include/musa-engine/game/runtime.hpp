@@ -22,7 +22,7 @@ class Runtime {
 public:
     using Log = std::function<void(std::string_view)>;
 
-    static Result<std::unique_ptr<Runtime>> open(std::filesystem::path script, net::Session& session, Log log);
+    static Result<std::unique_ptr<Runtime>> open(std::filesystem::path root, std::filesystem::path script, net::Session& session, Log log);
     ~Runtime();
 
     void update(const InputFrame& input);
@@ -43,10 +43,11 @@ public:
 private:
     struct Instance;
 
-    Runtime(std::filesystem::path script, net::Session& session, Log log);
+    Runtime(std::filesystem::path root, std::filesystem::path script, net::Session& session, Log log);
     Result<std::unique_ptr<Instance>> build() const;
     void fault(const std::string& message);
 
+    std::filesystem::path root_;
     std::filesystem::path script_;
     net::Session& session_;
     Log log_;

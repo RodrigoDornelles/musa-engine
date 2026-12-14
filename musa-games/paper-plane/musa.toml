@@ -1,5 +1,6 @@
 [musa.options]
-game="game.wren"
+i18n="assets/i18n"
+game="source/game.wren"
 
 [core.options]
 musa-resolution="1280x720"

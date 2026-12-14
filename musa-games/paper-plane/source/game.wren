@@ -36,7 +36,7 @@ class Plane is Actor {
       moved.y = 1
       pitch = Math.max(pitch, 0)
     }
-    if (moved.y > 40) moved.y = 40
+    if (moved.y > 60) moved.y = 60
     position = moved
     rotation = Vec3.new(-pitch, yaw, roll)
     return previousZ
@@ -74,6 +74,68 @@ class Course {
   }
 }
 
+class Scenery {
+  construct new() {
+    var pack = "assets/low_poly_tree_pack/scene.gltf"
+    _trees = []
+    for (name in ["Group27", "Group6", "Componen12", "Group5", "Group4", "skp3703_1", "skpC133_1", "skp665F1"]) {
+      _trees.add(Model.load(pack, name, 10))
+    }
+    _clouds = []
+    for (name in ["NUVEM_0201", "NUVEM_02_1", "NUVEM_1_1", "NUVEM_2_1"]) {
+      _clouds.add(Model.load(pack, name, 6))
+    }
+    _ground = Model.grid(2, 2, 2000, 2000, 0, 0, Vec4.white, 100)
+    _ground.texture = Texture.checker(32, 16, Vec4.new(0.28, 0.5, 0.26, 1), Vec4.new(0.32, 0.56, 0.3, 1))
+  }
+
+  static treeChunk { 48 }
+  static cloudChunk { 96 }
+  static treesPerChunk { 8 }
+  static cloudsPerChunk { 3 }
+  static clearance { 20 }
+  static sight { 300 }
+
+  draw(focus) {
+    Draw.model(_ground, Vec3.new((focus.x / 20).floor * 20, 0, (focus.z / 20).floor * 20))
+    drawTrees(focus.z)
+    drawClouds(focus.z)
+  }
+
+  drawTrees(z) {
+    var first = ((z - 30) / Scenery.treeChunk).floor
+    var last = ((z + Scenery.sight) / Scenery.treeChunk).floor
+    for (chunk in first..last) {
+      for (slot in 0...Scenery.treesPerChunk) {
+        var key = slot * 5
+        var side = Random.hash(chunk, key) < 0.5 ? -1 : 1
+        var x = side * (Scenery.clearance + Random.hash(chunk, key + 1) * 110)
+        var depth = (chunk + Random.hash(chunk, key + 2)) * Scenery.treeChunk
+        var kind = (Random.hash(chunk, key + 3) * _trees.count).floor
+        var size = 0.7 + Random.hash(chunk, key + 4) * 0.9
+        var yaw = Random.hash(chunk, key + 5) * Math.tau
+        Draw.model(_trees[kind], Vec3.new(x, 0, depth), Vec3.new(0, yaw, 0), Vec3.new(size, size, size))
+      }
+    }
+  }
+
+  drawClouds(z) {
+    var first = ((z - 60) / Scenery.cloudChunk).floor
+    var last = ((z + Scenery.sight + 60) / Scenery.cloudChunk).floor
+    for (chunk in first..last) {
+      for (slot in 0...Scenery.cloudsPerChunk) {
+        var key = 1000 + slot * 5
+        var x = (Random.hash(chunk, key) - 0.5) * 260
+        var y = 30 + Random.hash(chunk, key + 1) * 25
+        var depth = (chunk + Random.hash(chunk, key + 2)) * Scenery.cloudChunk
+        var kind = (Random.hash(chunk, key + 3) * _clouds.count).floor
+        var size = 1.5 + Random.hash(chunk, key + 4) * 2
+        Draw.model(_clouds[kind], Vec3.new(x, y, depth), Vec3.new(0, Random.hash(chunk, key + 5) * Math.tau, 0), Vec3.new(size, size, size))
+      }
+    }
+  }
+}
+
 class PaperPlane3D is Game {
   construct new() {
     super()
@@ -88,11 +150,9 @@ class PaperPlane3D is Game {
       [0, 1, 4, 0, 4, 2, 0, 3, 4],
       Vec4.new(0.95, 0.45, 0.4, 1)
     )
-    _ground = Model.grid(2, 2, 4000, 16000, 0, 0, Vec4.white, 800)
-    _ground.texture = Texture.checker(32, 16, Vec4.new(0.28, 0.5, 0.26, 1), Vec4.new(0.32, 0.56, 0.3, 1))
+    _scenery = Scenery.new()
     _pillar = Model.cube(Vec3.new(1, 1, 1), Vec4.new(0.9, 0.55, 0.2, 1))
     _bar = Model.cube(Vec3.new(1, 1, 1), Vec4.new(0.95, 0.8, 0.25, 1))
-    _rock = Model.sphere(6, 10, 1, Vec4.new(0.5, 0.5, 0.52, 1))
     Camera.setTarget(_planes[Multiplayer.playerId % 2], Vec3.new(0, 2.2, -7))
     Camera.fov = 65
   }
@@ -107,11 +167,14 @@ class PaperPlane3D is Game {
   }
 
   draw() {
-    Draw.clear(Vec4.new(0.55, 0.75, 0.95, 1))
+    var sky = Vec4.new(0.55, 0.75, 0.95, 1)
+    Draw.clear(sky)
+    Draw.fog(Vec3.new(sky.x, sky.y, sky.z), 110, 270)
     Draw.light(Vec3.new(-0.4, -1, -0.5), Vec3.new(0.85, 0.85, 0.8), Vec3.new(0.35, 0.38, 0.45))
-    Draw.model(_ground, Vec3.zero)
+    var local = _planes[Multiplayer.playerId % 2]
+    _scenery.draw(local.position)
 
-    var lead = _planes[Multiplayer.playerId % 2].next
+    var lead = local.next
     var first = Math.max(0, lead - 1)
     for (g in first...(first + 8)) {
       var gate = Course.gate(g)
@@ -120,11 +183,6 @@ class PaperPlane3D is Game {
       Draw.model(_pillar, Vec3.new(gate.x - width, top / 2, gate.z), Vec3.zero, Vec3.new(0.4, top / 2, 0.4))
       Draw.model(_pillar, Vec3.new(gate.x + width, top / 2, gate.z), Vec3.zero, Vec3.new(0.4, top / 2, 0.4))
       Draw.model(_bar, Vec3.new(gate.x, top, gate.z), Vec3.zero, Vec3.new(width + 0.4, 0.4, 0.4))
-    }
-
-    for (r in 0...12) {
-      var z = r * 40 + 20
-      Draw.model(_rock, Vec3.new(Math.sin(r * 3.1) * 40, 0.6, z), Vec3.zero, Vec3.new(2 + (r % 3), 1.5 + (r % 2), 2 + (r % 4)))
     }
 
     Draw.actor(_paper, _planes[0])

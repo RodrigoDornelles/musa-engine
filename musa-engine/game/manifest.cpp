@@ -31,6 +31,7 @@ bool parse_resolution(const std::string& text, unsigned& width, unsigned& height
 Result<Manifest> load_manifest(const std::filesystem::path& entry) {
     Manifest manifest;
     const std::filesystem::path root = entry.parent_path();
+    manifest.root = root;
     manifest.name = root.filename().string();
 
     if (entry.extension() == ".wren") {

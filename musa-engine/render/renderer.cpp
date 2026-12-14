@@ -22,11 +22,13 @@ uniform mat4 u_model;
 varying vec3 v_normal;
 varying vec2 v_uv;
 varying vec4 v_color;
+varying float v_depth;
 void main() {
     v_normal = (u_model * vec4(a_normal.xyz, 0.0)).xyz;
     v_uv = a_uv;
     v_color = a_color;
     gl_Position = u_mvp * vec4(a_position, 1.0);
+    v_depth = gl_Position.w;
 }
 )glsl";
 
@@ -39,13 +41,18 @@ uniform vec3 u_light_dir;
 uniform vec3 u_light_color;
 uniform vec3 u_ambient;
 uniform vec4 u_tint;
+uniform vec3 u_fog_color;
+uniform vec2 u_fog_range;
 varying vec3 v_normal;
 varying vec2 v_uv;
 varying vec4 v_color;
+varying float v_depth;
 void main() {
     float diffuse = abs(dot(normalize(v_normal), u_light_dir));
     vec4 base = texture2D(u_texture, v_uv) * v_color * u_tint;
-    gl_FragColor = vec4(base.rgb * (u_ambient + u_light_color * diffuse), base.a);
+    vec3 lit = base.rgb * (u_ambient + u_light_color * diffuse);
+    float fog = clamp((v_depth - u_fog_range.x) / (u_fog_range.y - u_fog_range.x), 0.0, 1.0);
+    gl_FragColor = vec4(mix(lit, u_fog_color, fog), base.a);
 }
 )glsl";
 
@@ -118,6 +125,8 @@ Result<void> Renderer::build_program() {
     light_color_ = gl_.GetUniformLocation(program_, "u_light_color");
     ambient_ = gl_.GetUniformLocation(program_, "u_ambient");
     sampler_ = gl_.GetUniformLocation(program_, "u_texture");
+    fog_color_ = gl_.GetUniformLocation(program_, "u_fog_color");
+    fog_range_ = gl_.GetUniformLocation(program_, "u_fog_range");
     return {};
 }
 
@@ -195,6 +204,9 @@ void Renderer::render(const Scene& scene, const assets::Library& library, Target
     gl_.Uniform3fv(light_dir_, 1, reinterpret_cast<const float*>(&toward_light));
     gl_.Uniform3fv(light_color_, 1, reinterpret_cast<const float*>(&scene.light.color));
     gl_.Uniform3fv(ambient_, 1, reinterpret_cast<const float*>(&scene.light.ambient));
+    const float fog_range[2] = {scene.fog.start, scene.fog.end};
+    gl_.Uniform3fv(fog_color_, 1, reinterpret_cast<const float*>(&scene.fog.color));
+    gl_.Uniform2fv(fog_range_, 1, fog_range);
     gl_.ActiveTexture(gl::kTexture0);
     gl_.Uniform1i(sampler_, 0);
     for (gl::GLuint attribute : {kPosition, kNormal, kUv, kColor}) gl_.EnableVertexAttribArray(attribute);

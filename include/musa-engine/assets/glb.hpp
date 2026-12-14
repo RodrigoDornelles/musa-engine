@@ -1,7 +1,9 @@
 #pragma once
 
+#include <filesystem>
 #include <optional>
 #include <span>
+#include <string>
 
 #include "musa-engine/assets/mesh.hpp"
 #include "musa-engine/assets/pixel.hpp"
@@ -15,6 +17,12 @@ struct Model {
 };
 
 Result<TextureData> decode_image(std::span<const std::uint8_t> bytes, PixelFormat format);
-Result<Model> load_glb(std::span<const std::uint8_t> bytes, PixelFormat texture_format);
+struct ModelRequest {
+    std::string node;
+    float height = 0.0f;
+    PixelFormat texture_format = PixelFormat::Rgb565;
+};
+
+Result<Model> load_model(const std::filesystem::path& file, const ModelRequest& request);
 
 }

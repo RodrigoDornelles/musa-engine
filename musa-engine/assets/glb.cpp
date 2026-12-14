@@ -1,6 +1,9 @@
 #include "musa-engine/assets/glb.hpp"
 
+#include <cmath>
 #include <memory>
+
+#include "musa-engine/core/files.hpp"
 
 #define CGLTF_IMPLEMENTATION
 #include "cgltf.h"
@@ -52,7 +55,7 @@ Result<void> append_primitive(MeshData& mesh, const cgltf_primitive& primitive, 
     Vec4 tint{1, 1, 1, 1};
     if (primitive.material && primitive.material->has_pbr_metallic_roughness) {
         const float* f = primitive.material->pbr_metallic_roughness.base_color_factor;
-        tint = Vec4{f[0], f[1], f[2], f[3]};
+        tint = Vec4{__builtin_sqrtf(f[0]), __builtin_sqrtf(f[1]), __builtin_sqrtf(f[2]), f[3]};
     }
 
     const auto base = static_cast<std::uint16_t>(mesh.vertices.size());
@@ -88,6 +91,28 @@ const cgltf_image* first_base_color_image(const cgltf_data& data) {
     return nullptr;
 }
 
+bool inside_node_named(const cgltf_node* node, const std::string& name) {
+    for (; node; node = node->parent) {
+        if (node->name && name == node->name) return true;
+    }
+    return false;
+}
+
+void normalize(MeshData& mesh, float height) {
+    Vec3 low{1e30f, 1e30f, 1e30f}, high{-1e30f, -1e30f, -1e30f};
+    for (const Vertex& vertex : mesh.vertices) {
+        low = math::minimum(low, position_of(vertex));
+        high = math::maximum(high, position_of(vertex));
+    }
+    const float scale = height > 0.0f && high.y() > low.y() ? height / (high.y() - low.y()) : 1.0f;
+    const float cx = (low.x() + high.x()) * 0.5f, cz = (low.z() + high.z()) * 0.5f;
+    for (Vertex& vertex : mesh.vertices) {
+        vertex.position[0] = (vertex.position[0] - cx) * scale;
+        vertex.position[1] = (vertex.position[1] - low.y()) * scale;
+        vertex.position[2] = (vertex.position[2] - cz) * scale;
+    }
+}
+
 }
 
 Result<TextureData> decode_image(std::span<const std::uint8_t> bytes, PixelFormat format) {
@@ -97,28 +122,36 @@ Result<TextureData> decode_image(std::span<const std::uint8_t> bytes, PixelForma
     return convert_rgba8(pixels.get(), width, height, format);
 }
 
-Result<Model> load_glb(std::span<const std::uint8_t> bytes, PixelFormat texture_format) {
+Result<Model> load_model(const std::filesystem::path& file, const ModelRequest& request) {
     cgltf_options options{};
     cgltf_data* raw = nullptr;
-    if (cgltf_parse(&options, bytes.data(), bytes.size(), &raw) != cgltf_result_success) return failure("not a valid glTF binary");
+    if (cgltf_parse_file(&options, file.c_str(), &raw) != cgltf_result_success) return failure("not a valid glTF: " + file.string());
     const std::unique_ptr<cgltf_data, GltfDeleter> data{raw};
-    if (cgltf_load_buffers(&options, raw, nullptr) != cgltf_result_success) return failure("glTF buffers are not embedded");
+    if (cgltf_load_buffers(&options, raw, file.c_str()) != cgltf_result_success) return failure("glTF buffers are missing next to " + file.string());
 
     Model model;
     for (cgltf_size n = 0; n < raw->nodes_count; ++n) {
         const cgltf_node& node = raw->nodes[n];
         if (!node.mesh) continue;
+        if (!request.node.empty() && !inside_node_named(&node, request.node)) continue;
         float world[16];
         cgltf_node_transform_world(&node, world);
         for (cgltf_size p = 0; p < node.mesh->primitives_count; ++p) {
             if (auto added = append_primitive(model.mesh, node.mesh->primitives[p], world); !added) return std::unexpected{added.error()};
         }
     }
-    if (model.mesh.indices.empty()) return failure("glTF has no triangles");
+    if (model.mesh.indices.empty()) return failure(request.node.empty() ? "glTF has no triangles" : "no triangles under node \"" + request.node + "\"");
+    if (request.height > 0.0f) normalize(model.mesh, request.height);
 
-    if (const cgltf_image* image = first_base_color_image(*raw); image && image->buffer_view) {
-        const auto* encoded = static_cast<const std::uint8_t*>(image->buffer_view->buffer->data) + image->buffer_view->offset;
-        if (auto texture = decode_image({encoded, image->buffer_view->size}, texture_format)) model.texture = std::move(*texture);
+    if (const cgltf_image* image = first_base_color_image(*raw)) {
+        Result<TextureData> texture = failure("no image data");
+        if (image->buffer_view) {
+            const auto* encoded = static_cast<const std::uint8_t*>(image->buffer_view->buffer->data) + image->buffer_view->offset;
+            texture = decode_image({encoded, image->buffer_view->size}, request.texture_format);
+        } else if (image->uri && std::string_view{image->uri}.substr(0, 5) != "data:") {
+            if (auto bytes = read_file(file.parent_path() / image->uri)) texture = decode_image(*bytes, request.texture_format);
+        }
+        if (texture) model.texture = std::move(*texture);
     }
     return model;
 }

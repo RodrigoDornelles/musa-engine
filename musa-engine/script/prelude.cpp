@@ -92,6 +92,7 @@ foreign class Vec4 {
 class Random {
   foreign static seed(value)
   foreign static unit
+  foreign static hash(a, b)
   foreign static range(low, high)
   foreign static integer(low, high)
   foreign static state
@@ -193,7 +194,7 @@ class Model {
   foreign static grid_(columns, rows, width, depth, amplitude, seed, color, uvRepeat)
   foreign static sphere_(rings, segments, radius, color)
   foreign static mesh_(positions, indices, color)
-  foreign static load_(path, format)
+  foreign static load_(path, node, height, format)
   static cube(half) { Model.new_(cube_(half, Vec4.white), null) }
   static cube(half, color) { Model.new_(cube_(half, color), null) }
   static grid(columns, rows, width, depth, amplitude, seed, color, uvRepeat) {
@@ -201,9 +202,10 @@ class Model {
   }
   static sphere(rings, segments, radius, color) { Model.new_(sphere_(rings, segments, radius, color), null) }
   static mesh(positions, indices, color) { Model.new_(mesh_(positions, indices, color), null) }
-  static load(path) { load(path, PixelFormat.rgb565) }
-  static load(path, format) {
-    var loaded = load_(path, format)
+  static load(path) { load(path, "", 0, PixelFormat.rgb565) }
+  static load(path, node, height) { load(path, node, height, PixelFormat.rgb565) }
+  static load(path, node, height, format) {
+    var loaded = load_(path, node, height, format)
     return Model.new_(loaded[0], loaded[1] == 0 ? null : Texture.new_(loaded[1]))
   }
 }
@@ -226,6 +228,7 @@ class Draw {
   foreign static model_(mesh, texture, position, rotation, scale, tint)
   foreign static clear_(color)
   foreign static light_(direction, color, ambient)
+  foreign static fog_(color, start, end)
   foreign static camera_(eye, target, fovDegrees)
   static model(model, position, rotation, scale) {
     model_(model.mesh, model.texture == null ? 0 : model.texture.id, position, rotation, scale, model.tint)
@@ -234,6 +237,7 @@ class Draw {
   static actor(model, actor) { Draw.model(model, actor.position, actor.rotation, actor.scale) }
   static clear(color) { clear_(color) }
   static light(direction, color, ambient) { light_(direction, color, ambient) }
+  static fog(color, start, end) { fog_(color, start, end) }
 }
 
 class Camera {

@@ -36,22 +36,22 @@ struct Runtime::Instance {
     std::unique_ptr<script::Vm> vm;
 };
 
-Runtime::Runtime(std::filesystem::path script, net::Session& session, Log log) : script_{std::move(script)}, session_{session}, log_{std::move(log)} {}
+Runtime::Runtime(std::filesystem::path root, std::filesystem::path script, net::Session& session, Log log) : root_{std::move(root)}, script_{std::move(script)}, session_{session}, log_{std::move(log)} {}
 
 Runtime::~Runtime() = default;
 
 Result<std::unique_ptr<Runtime::Instance>> Runtime::build() const {
     auto source = read_text(script_);
     if (!source) return std::unexpected{source.error()};
-    auto instance = std::make_unique<Instance>(session_, script_.parent_path(), log_);
+    auto instance = std::make_unique<Instance>(session_, root_, log_);
     auto vm = script::Vm::create(instance->host, *source);
     if (!vm) return std::unexpected{vm.error()};
     instance->vm = std::move(*vm);
     return instance;
 }
 
-Result<std::unique_ptr<Runtime>> Runtime::open(std::filesystem::path script, net::Session& session, Log log) {
-    std::unique_ptr<Runtime> runtime{new Runtime(std::move(script), session, std::move(log))};
+Result<std::unique_ptr<Runtime>> Runtime::open(std::filesystem::path root, std::filesystem::path script, net::Session& session, Log log) {
+    std::unique_ptr<Runtime> runtime{new Runtime(std::move(root), std::move(script), session, std::move(log))};
     auto instance = runtime->build();
     if (!instance) return std::unexpected{instance.error()};
     runtime->instance_ = std::move(*instance);

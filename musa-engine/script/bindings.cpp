@@ -11,6 +11,7 @@
 #include "musa-engine/assets/procedural.hpp"
 #include "musa-engine/core/files.hpp"
 #include "musa-engine/math/mat4.hpp"
+#include "musa-engine/math/random.hpp"
 #include "musa-engine/math/trig.hpp"
 #include "musa-engine/script/vm.hpp"
 
@@ -262,6 +263,13 @@ void random_integer(WrenVM* vm) {
     wrenSetSlotDouble(vm, 0, lo + static_cast<double>(vm_of(vm).host().random.next() % span));
 }
 
+void random_hash(WrenVM* vm) {
+    double a = 0, b = 0;
+    if (require_number(vm, 1, a) && require_number(vm, 2, b)) {
+        wrenSetSlotDouble(vm, 0, static_cast<double>(math::Random::hash_unit(static_cast<std::int64_t>(a), static_cast<std::int64_t>(b))));
+    }
+}
+
 void random_state(WrenVM* vm) {
     const std::uint64_t s = vm_of(vm).host().random.state();
     wrenEnsureSlots(vm, 2);
@@ -428,15 +436,16 @@ void model_mesh(WrenVM* vm) {
 }
 
 void model_load(WrenVM* vm) {
-    std::string relative;
-    assets::PixelFormat format;
-    if (!require_text(vm, 1, relative) || !require_format(vm, 2, format)) return;
+    std::string relative, node;
+    double height = 0;
+    assets::ModelRequest request;
+    if (!require_text(vm, 1, relative) || !require_text(vm, 2, node) || !require_number(vm, 3, height) || !require_format(vm, 4, request.texture_format)) return;
+    request.node = node;
+    request.height = static_cast<float>(height);
     Host& host = vm_of(vm).host();
     auto path = resolve(host, relative);
     if (!path) return fail(vm, path.error());
-    auto bytes = read_file(*path);
-    if (!bytes) return fail(vm, bytes.error());
-    auto model = assets::load_glb(*bytes, format);
+    auto model = assets::load_model(*path, request);
     if (!model) return fail(vm, relative + ": " + model.error());
     const auto mesh = host.library.add(std::move(model->mesh));
     const assets::TextureId texture = model->texture ? host.library.add(std::move(*model->texture)) : 0;
@@ -506,6 +515,13 @@ void draw_light(WrenVM* vm) {
     vm_of(vm).host().scene.light = {math::normalized(direction), color, ambient};
 }
 
+void draw_fog(WrenVM* vm) {
+    Vec3 color;
+    double start = 0, end = 0;
+    if (!require_vec(vm, 1, 3, color) || !require_number(vm, 2, start) || !require_number(vm, 3, end)) return;
+    vm_of(vm).host().scene.fog = {color, static_cast<float>(start), static_cast<float>(end)};
+}
+
 void draw_camera(WrenVM* vm) {
     Vec3 eye, target;
     double fov = 0;
@@ -551,6 +567,7 @@ const std::map<std::string, WrenForeignMethodFn, std::less<>>& table() {
         add(true, "Random", "unit", random_unit);
         add(true, "Random", "range(_,_)", random_range);
         add(true, "Random", "integer(_,_)", random_integer);
+        add(true, "Random", "hash(_,_)", random_hash);
         add(true, "Random", "state", random_state);
         add(true, "Random", "state=(_)", random_set_state);
         add(true, "Input", "held(_,_)", input_held);
@@ -572,13 +589,14 @@ const std::map<std::string, WrenForeignMethodFn, std::less<>>& table() {
         add(true, "Model", "grid_(_,_,_,_,_,_,_,_)", model_grid);
         add(true, "Model", "sphere_(_,_,_,_)", model_sphere);
         add(true, "Model", "mesh_(_,_,_)", model_mesh);
-        add(true, "Model", "load_(_,_)", model_load);
+        add(true, "Model", "load_(_,_,_,_)", model_load);
         add(true, "Texture", "checker_(_,_,_,_,_)", texture_checker);
         add(true, "Texture", "noise_(_,_,_,_,_)", texture_noise);
         add(true, "Texture", "load_(_,_)", texture_load);
         add(true, "Draw", "model_(_,_,_,_,_,_)", draw_model);
         add(true, "Draw", "clear_(_)", draw_clear);
         add(true, "Draw", "light_(_,_,_)", draw_light);
+        add(true, "Draw", "fog_(_,_,_)", draw_fog);
         add(true, "Draw", "camera_(_,_,_)", draw_camera);
         return m;
     }();

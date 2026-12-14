@@ -9,6 +9,7 @@
 namespace musa::game {
 
 struct Manifest {
+    std::filesystem::path root;
     std::filesystem::path script;
     std::string name;
     unsigned width = 640;
