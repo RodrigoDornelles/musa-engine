@@ -46,6 +46,7 @@ private:
     Runtime(std::filesystem::path root, std::filesystem::path script, net::Session& session, Log log);
     Result<std::unique_ptr<Instance>> build() const;
     void fault(const std::string& message);
+    std::filesystem::file_time_type newest_source() const;
 
     std::filesystem::path root_;
     std::filesystem::path script_;

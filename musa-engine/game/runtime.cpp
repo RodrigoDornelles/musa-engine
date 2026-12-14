@@ -1,5 +1,6 @@
 #include "musa-engine/game/runtime.hpp"
 
+#include <algorithm>
 #include <cstring>
 
 #include "musa-engine/core/files.hpp"
@@ -44,6 +45,7 @@ Result<std::unique_ptr<Runtime::Instance>> Runtime::build() const {
     auto source = read_text(script_);
     if (!source) return std::unexpected{source.error()};
     auto instance = std::make_unique<Instance>(session_, root_, log_);
+    instance->host.script_dir = script_.parent_path();
     auto vm = script::Vm::create(instance->host, *source);
     if (!vm) return std::unexpected{vm.error()};
     instance->vm = std::move(*vm);
@@ -55,8 +57,7 @@ Result<std::unique_ptr<Runtime>> Runtime::open(std::filesystem::path root, std::
     auto instance = runtime->build();
     if (!instance) return std::unexpected{instance.error()};
     runtime->instance_ = std::move(*instance);
-    std::error_code ignored;
-    runtime->loaded_at_ = std::filesystem::last_write_time(runtime->script_, ignored);
+    runtime->loaded_at_ = runtime->newest_source();
     return runtime;
 }
 
@@ -123,14 +124,17 @@ Result<void> Runtime::load(std::span<const std::uint8_t> in) {
     return {};
 }
 
-bool Runtime::script_changed() const {
+std::filesystem::file_time_type Runtime::newest_source() const {
     std::error_code ignored;
-    return std::filesystem::last_write_time(script_, ignored) != loaded_at_;
+    auto newest = std::filesystem::last_write_time(script_, ignored);
+    for (const auto& module : instance_->host.modules) newest = std::max(newest, std::filesystem::last_write_time(module, ignored));
+    return newest;
 }
 
+bool Runtime::script_changed() const { return newest_source() != loaded_at_; }
+
 ReloadOutcome Runtime::reload() {
-    std::error_code ignored;
-    const auto stamp = std::filesystem::last_write_time(script_, ignored);
+    const auto stamp = newest_source();
     if (stamp == loaded_at_) return ReloadOutcome::Unchanged;
     loaded_at_ = stamp;
 
@@ -155,6 +159,7 @@ ReloadOutcome Runtime::reload() {
         log_("reload: state layout changed, starting from the new script's state");
     }
     instance_ = std::move(*fresh);
+    loaded_at_ = newest_source();
     faulted_ = false;
     return outcome;
 }

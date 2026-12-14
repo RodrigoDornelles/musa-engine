@@ -38,7 +38,7 @@ public:
 private:
     explicit Vm(Host& host);
 
-    Result<void> interpret(std::string_view source);
+    Result<void> interpret(const char* module, std::string_view source);
     Result<void> call(WrenHandle* method);
     Result<void> encode(int slot, int depth, Writer& writer);
     Result<void> decode(int slot, int depth, Reader& reader);

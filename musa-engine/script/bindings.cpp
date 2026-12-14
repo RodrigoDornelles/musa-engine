@@ -122,6 +122,17 @@ void vec_set(WrenVM* vm) {
     wrenSetSlotDouble(vm, 0, value);
 }
 
+world::Scatter* scatter_at(WrenVM* vm, int slot) {
+    double id = 0;
+    if (!require_number(vm, slot, id)) return nullptr;
+    auto& all = vm_of(vm).host().scatters;
+    if (id < 0 || id >= static_cast<double>(all.size())) {
+        fail(vm, "no such scatter");
+        return nullptr;
+    }
+    return all[static_cast<std::size_t>(id)].get();
+}
+
 struct Operands {
     int lanes = 0;
     f32x4 a{};
@@ -489,6 +500,84 @@ void texture_load(WrenVM* vm) {
     wrenSetSlotDouble(vm, 0, host.library.add(std::move(*texture)));
 }
 
+void scatter_create(WrenVM* vm) {
+    double seed = 0;
+    if (!require_number(vm, 1, seed)) return;
+    auto& all = vm_of(vm).host().scatters;
+    all.push_back(std::make_unique<world::Scatter>());
+    all.back()->settings.seed = static_cast<std::uint64_t>(static_cast<std::int64_t>(seed));
+    wrenSetSlotDouble(vm, 0, static_cast<double>(all.size() - 1));
+}
+
+void scatter_configure(WrenVM* vm) {
+    world::Scatter* scatter = scatter_at(vm, 1);
+    double v[8];
+    for (int i = 0; scatter && i < 8; ++i) {
+        if (!require_number(vm, i + 2, v[i])) return;
+    }
+    if (!scatter) return;
+    if (v[0] <= 0 || v[2] < 1 || v[2] > 16) return fail(vm, "scatter needs cell > 0 and 1..16 per cell");
+    world::ScatterSettings& s = scatter->settings;
+    s.cell = static_cast<float>(v[0]);
+    s.density = static_cast<float>(v[1]);
+    s.per_cell = static_cast<unsigned>(v[2]);
+    s.layer = static_cast<unsigned>(static_cast<std::int64_t>(v[3]));
+    s.bands = static_cast<unsigned>(v[4]);
+    s.tightness = static_cast<float>(v[5]);
+    s.altitude_low = static_cast<float>(v[6]);
+    s.altitude_high = static_cast<float>(v[7]);
+}
+
+void scatter_add(WrenVM* vm) {
+    world::Scatter* scatter = scatter_at(vm, 1);
+    double v[5];
+    for (int i = 0; scatter && i < 5; ++i) {
+        if (!require_number(vm, i + 2, v[i])) return;
+    }
+    if (!scatter) return;
+    const assets::MeshData* mesh = vm_of(vm).host().library.mesh(static_cast<assets::MeshId>(v[0]));
+    if (!mesh) return fail(vm, "scatter.add needs a loaded model");
+    world::Kind kind;
+    kind.mesh = static_cast<assets::MeshId>(v[0]);
+    kind.texture = static_cast<assets::TextureId>(v[1]);
+    kind.weight = static_cast<float>(v[2]);
+    kind.min_scale = static_cast<float>(v[3]);
+    kind.max_scale = static_cast<float>(v[4]);
+    kind.shape = world::fit_shape(*mesh, scatter->settings.bands, scatter->settings.tightness);
+    wrenSetSlotDouble(vm, 0, scatter->add_kind(kind));
+}
+
+void scatter_clearing(WrenVM* vm) {
+    world::Scatter* scatter = scatter_at(vm, 1);
+    Vec3 center;
+    double radius = 0;
+    if (scatter && require_vec(vm, 2, 3, center) && require_number(vm, 3, radius)) scatter->add_clearing({center, static_cast<float>(radius)});
+}
+
+void scatter_draw(WrenVM* vm) {
+    world::Scatter* scatter = scatter_at(vm, 1);
+    double range = 0, cone = 0;
+    if (!scatter || !require_number(vm, 2, range) || !require_number(vm, 3, cone)) return;
+    Host& host = vm_of(vm).host();
+    scatter->draw(host.scene.camera, static_cast<float>(range), static_cast<float>(cone), host.scene.commands);
+}
+
+void scatter_hit(WrenVM* vm) {
+    world::Scatter* scatter = scatter_at(vm, 1);
+    Vec3 center;
+    double radius = 0;
+    if (!scatter || !require_vec(vm, 2, 3, center) || !require_number(vm, 3, radius)) return;
+    const auto hit = scatter->hit(center, static_cast<float>(radius));
+    if (!hit) return wrenSetSlotNull(vm, 0);
+    const float values[8] = {hit->push.x(), hit->push.y(), hit->push.z(), hit->depth, hit->instance.position.x(), hit->instance.position.y(), hit->instance.position.z(), static_cast<float>(hit->instance.kind)};
+    wrenEnsureSlots(vm, 5);
+    wrenSetSlotNewList(vm, 0);
+    for (float value : values) {
+        wrenSetSlotDouble(vm, 4, static_cast<double>(value));
+        wrenInsertInList(vm, 0, -1, 4);
+    }
+}
+
 void draw_model(WrenVM* vm) {
     double mesh = 0, texture = 0;
     Vec3 position, rotation, scale;
@@ -593,6 +682,12 @@ const std::map<std::string, WrenForeignMethodFn, std::less<>>& table() {
         add(true, "Texture", "checker_(_,_,_,_,_)", texture_checker);
         add(true, "Texture", "noise_(_,_,_,_,_)", texture_noise);
         add(true, "Texture", "load_(_,_)", texture_load);
+        add(true, "Scatter", "create_(_)", scatter_create);
+        add(true, "Scatter", "configure_(_,_,_,_,_,_,_,_,_)", scatter_configure);
+        add(true, "Scatter", "add_(_,_,_,_,_,_)", scatter_add);
+        add(true, "Scatter", "clearing_(_,_,_)", scatter_clearing);
+        add(true, "Scatter", "draw_(_,_,_)", scatter_draw);
+        add(true, "Scatter", "hit_(_,_,_)", scatter_hit);
         add(true, "Draw", "model_(_,_,_,_,_,_)", draw_model);
         add(true, "Draw", "clear_(_)", draw_clear);
         add(true, "Draw", "light_(_,_,_)", draw_light);
@@ -617,7 +712,7 @@ bool read_vec(WrenVM* vm, int slot, int& lanes, f32x4& out) {
 void make_vec(WrenVM* vm, int destination, int scratch, int lanes, f32x4 value) {
     wrenEnsureSlots(vm, std::max(destination, scratch) + 1);
     static constexpr const char* kNames[] = {"Vec2", "Vec3", "Vec4"};
-    wrenGetVariable(vm, "main", kNames[lanes - 2], scratch);
+    wrenGetVariable(vm, "musa", kNames[lanes - 2], scratch);
     auto* box = static_cast<VecBox*>(wrenSetSlotNewForeign(vm, destination, scratch, sizeof(VecBox)));
     box->magic = kVecMagic;
     box->lanes = static_cast<std::uint32_t>(lanes);

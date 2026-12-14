@@ -26,12 +26,17 @@ public:
     constexpr float unit() { return static_cast<float>(next() >> 8) * (1.0f / 16777216.0f); }
     constexpr float range(float lo, float hi) { return lo + (hi - lo) * unit(); }
 
-    static constexpr float hash_unit(std::int64_t a, std::int64_t b) {
-        std::uint64_t z = static_cast<std::uint64_t>(a) * 0x9e3779b97f4a7c15ULL + static_cast<std::uint64_t>(b) * 0xbf58476d1ce4e5b9ULL + 0x94d049bb133111ebULL;
+    static constexpr std::uint64_t hash64(std::uint64_t a, std::uint64_t b) {
+        std::uint64_t z = a * 0x9e3779b97f4a7c15ULL + b * 0xbf58476d1ce4e5b9ULL + 0x94d049bb133111ebULL;
         z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
         z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
-        z ^= z >> 31;
-        return static_cast<float>(z >> 40) * (1.0f / 16777216.0f);
+        return z ^ (z >> 31);
+    }
+
+    static constexpr float to_unit(std::uint64_t bits) { return static_cast<float>(bits >> 40) * (1.0f / 16777216.0f); }
+
+    static constexpr float hash_unit(std::int64_t a, std::int64_t b) {
+        return to_unit(hash64(static_cast<std::uint64_t>(a), static_cast<std::uint64_t>(b)));
     }
 
     constexpr std::uint64_t state() const { return state_; }

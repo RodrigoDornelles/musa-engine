@@ -1,6 +1,9 @@
 #include "musa-engine/script/vm.hpp"
 
+#include <cstdlib>
 #include <cstring>
+
+#include "musa-engine/core/files.hpp"
 
 #include "bindings.hpp"
 #include "wren.hpp"
@@ -10,6 +13,9 @@ namespace musa::script {
 namespace {
 
 constexpr int kSlots = 64;
+constexpr const char* kEngineModule = "musa";
+constexpr const char* kEngineImports =
+    "import \"musa\" for Math, Vec2, Vec3, Vec4, Random, Engine, Button, Axis, Input, Multiplayer, PixelFormat, Texture, Model, Actor, Draw, Camera, Game, Scatter, Collision, Layer, Hit\n";
 constexpr int kMaxDepth = 40;
 
 Vm& self(WrenVM* vm) { return *static_cast<Vm*>(wrenGetUserData(vm)); }
@@ -23,12 +29,33 @@ void on_write(WrenVM* vm, const char* text) {
 }
 
 void on_error(WrenVM* vm, WrenErrorType type, const char* module, int line, const char* message) {
+    if (module && std::strcmp(module, kEngineModule) != 0 && line > 0) --line;
     std::string text;
     if (type == WREN_ERROR_STACK_TRACE) text = "    at " + std::string{module ? module : "?"} + ":" + std::to_string(line) + " " + message;
     else text = std::string{module ? module : "?"} + ":" + std::to_string(line) + ": " + message;
     Vm& vm_self = self(vm);
     if (type != WREN_ERROR_STACK_TRACE) vm_self.error(text);
     if (vm_self.host().log) vm_self.host().log(text);
+}
+
+WrenLoadModuleResult on_load_module(WrenVM* vm, const char* name) {
+    WrenLoadModuleResult result{};
+    Host& host = self(vm).host();
+    const std::filesystem::path relative = std::filesystem::path{name}.replace_extension(".wren");
+    if (relative.is_absolute()) return result;
+    for (const auto& part : relative) {
+        if (part == "..") return result;
+    }
+    const std::filesystem::path path = host.script_dir / relative;
+    auto text = read_text(path);
+    if (!text) return result;
+    host.modules.push_back(path);
+    const std::string source = std::string{kEngineImports} + *text;
+    char* copy = static_cast<char*>(std::malloc(source.size() + 1));
+    std::memcpy(copy, source.c_str(), source.size() + 1);
+    result.source = copy;
+    result.onComplete = [](WrenVM*, const char*, WrenLoadModuleResult done) { std::free(const_cast<char*>(done.source)); };
+    return result;
 }
 
 }
@@ -51,17 +78,18 @@ Result<std::unique_ptr<Vm>> Vm::create(Host& host, std::string_view game_source)
     config.errorFn = on_error;
     config.bindForeignMethodFn = bind_method;
     config.bindForeignClassFn = bind_class;
+    config.loadModuleFn = on_load_module;
     config.initialHeapSize = 2u << 20;
     config.minHeapSize = 512u << 10;
     config.userData = vm.get();
     vm->vm_ = wrenNewVM(&config);
 
-    if (auto ok = vm->interpret(prelude_source()); !ok) return failure("prelude: " + ok.error());
-    if (auto ok = vm->interpret(game_source); !ok) return std::unexpected{ok.error()};
+    if (auto ok = vm->interpret(kEngineModule, prelude_source()); !ok) return failure("prelude: " + ok.error());
+    if (auto ok = vm->interpret("main", std::string{kEngineImports} + std::string{game_source}); !ok) return std::unexpected{ok.error()};
 
     WrenVM* w = vm->vm_;
     wrenEnsureSlots(w, 1);
-    wrenGetVariable(w, "main", "Game", 0);
+    wrenGetVariable(w, kEngineModule, "Game", 0);
     vm->game_class_ = wrenGetSlotHandle(w, 0);
     vm->update_ = wrenMakeCallHandle(w, "update_(_)");
     vm->draw_ = wrenMakeCallHandle(w, "draw_()");
@@ -81,10 +109,10 @@ Result<std::unique_ptr<Vm>> Vm::create(Host& host, std::string_view game_source)
     return vm;
 }
 
-Result<void> Vm::interpret(std::string_view source) {
+Result<void> Vm::interpret(const char* module, std::string_view source) {
     last_error_.clear();
     const std::string text{source};
-    if (wrenInterpret(vm_, "main", text.c_str()) != WREN_RESULT_SUCCESS) return failure(last_error_.empty() ? "script error" : last_error_);
+    if (wrenInterpret(vm_, module, text.c_str()) != WREN_RESULT_SUCCESS) return failure(last_error_.empty() ? "script error" : last_error_);
     return {};
 }
 

@@ -2,13 +2,16 @@
 
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <string_view>
+#include <vector>
 
 #include "musa-engine/assets/library.hpp"
 #include "musa-engine/core/input.hpp"
 #include "musa-engine/math/random.hpp"
 #include "musa-engine/net/session.hpp"
 #include "musa-engine/render/scene.hpp"
+#include "musa-engine/world/scatter.hpp"
 
 namespace musa::script {
 
@@ -21,6 +24,9 @@ struct Host {
     InputFrame input;
     InputFrame previous_input;
     math::Random random;
+    std::filesystem::path script_dir;
+    std::vector<std::filesystem::path> modules;
+    std::vector<std::unique_ptr<world::Scatter>> scatters;
 };
 
 }

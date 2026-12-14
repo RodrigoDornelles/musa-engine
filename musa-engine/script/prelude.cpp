@@ -210,6 +210,107 @@ class Model {
   }
 }
 
+class Hit {
+  construct new_(values) { _values = values }
+  push { Vec3.new(_values[0], _values[1], _values[2]) }
+  depth { _values[3] }
+  position { Vec3.new(_values[4], _values[5], _values[6]) }
+  kind { _values[7] }
+  layer { _layer }
+  layer=(value) { _layer = value }
+}
+
+class Scatter {
+  construct new(seed) {
+    _id = Scatter.create_(seed)
+    _cell = 10
+    _density = 0.5
+    _perCell = 1
+    _layer = 0
+    _bands = 5
+    _tightness = 0.85
+    _altLow = 0
+    _altHigh = 0
+    Scatter.all_.add(this)
+  }
+  static all_ { __all == null ? (__all = []) : __all }
+  foreign static create_(seed)
+  foreign static configure_(id, cell, density, perCell, layer, bands, tightness, altLow, altHigh)
+  foreign static add_(id, mesh, texture, weight, minScale, maxScale)
+  foreign static clearing_(id, center, radius)
+  foreign static draw_(id, range, coneCosine)
+  foreign static hit_(id, position, radius)
+
+  sync_() { Scatter.configure_(_id, _cell, _density, _perCell, _layer, _bands, _tightness, _altLow, _altHigh) }
+  cell=(value) {
+    _cell = value
+    sync_()
+  }
+  density=(value) {
+    _density = value
+    sync_()
+  }
+  perCell=(value) {
+    _perCell = value
+    sync_()
+  }
+  layer=(mask) {
+    _layer = mask
+    sync_()
+  }
+  layer { _layer }
+  bands=(value) {
+    _bands = value
+    sync_()
+  }
+  tightness=(value) {
+    _tightness = value
+    sync_()
+  }
+  altitude(low, high) {
+    _altLow = low
+    _altHigh = high
+    sync_()
+  }
+  add(model, weight, minScale, maxScale) { Scatter.add_(_id, model.mesh, model.texture == null ? 0 : model.texture.id, weight, minScale, maxScale) }
+  add(model) { add(model, 1, 1, 1) }
+  clearing(center, radius) { Scatter.clearing_(_id, center, radius) }
+  draw(range) { Scatter.draw_(_id, range, 0.5) }
+  draw(range, coneCosine) { Scatter.draw_(_id, range, coneCosine) }
+  hit(position, radius) {
+    var values = Scatter.hit_(_id, position, radius)
+    if (values == null) return null
+    var hit = Hit.new_(values)
+    hit.layer = _layer
+    return hit
+  }
+}
+
+class Collision {
+  static hit(position, radius, mask) {
+    var best = null
+    for (scatter in Scatter.all_) {
+      if (scatter.layer == 0 || (scatter.layer & mask) == 0) continue
+      var hit = scatter.hit(position, radius)
+      if (hit != null && (best == null || hit.depth > best.depth)) best = hit
+    }
+    return best
+  }
+}
+
+class Layer {
+  static none { 0 }
+  static a { 1 }
+  static b { 2 }
+  static c { 4 }
+  static d { 8 }
+  static e { 16 }
+  static f { 32 }
+  static g { 64 }
+  static h { 128 }
+  static all { 0xffffff }
+}
+
 class Actor {
   construct new() {
     _position = Vec3.zero
