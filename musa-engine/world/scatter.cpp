@@ -1,7 +1,9 @@
 #include "musa-engine/world/scatter.hpp"
 
+#include <algorithm>
 #include <cmath>
 
+#include "musa-engine/assets/bake.hpp"
 #include "musa-engine/math/random.hpp"
 #include "musa-engine/math/trig.hpp"
 
@@ -20,23 +22,100 @@ math::Vec3 rotate_yaw(Vec3 v, float yaw) {
 
 }
 
+void build_impostor_templates(Kind& kind) {
+    constexpr int kLevels = assets::kSilhouetteLevels;
+    kind.templates.clear();
+    const math::Vec4 packed{kind.billboard_aspect * 0.25f, 0.0f, 0.0f, kind.billboard_height / 64.0f};
+    for (int view = 0; view < kImpostorViews; ++view) {
+        const float* sil = kind.silhouette.data() + static_cast<std::size_t>(view) * kLevels * 2;
+        for (int level = 0; level < kLevels; ++level) {
+            const float t = static_cast<float>(level) / static_cast<float>(kLevels - 1);
+            const float inset = 1.0f / static_cast<float>(kImpostorCell);
+            const float v = (static_cast<float>(kind.row) + std::clamp(1.0f - t, inset, 1.0f - inset)) / static_cast<float>(kImpostorRows);
+            for (int side = 0; side < 2; ++side) {
+                const float x = sil[level * 2 + side];
+                const float u = (static_cast<float>(view) + std::clamp((x + 1.0f) * 0.5f, inset, 1.0f - inset)) / static_cast<float>(kImpostorViews);
+                kind.templates.push_back(assets::make_vertex(Vec3{0, 0, 0}, {x, t, 0.5f}, u, v, packed));
+            }
+        }
+    }
+}
+
+namespace {
+
+constexpr float kGroundSink = 0.4f;
+constexpr float kAheadCosine = 0.92f;
+constexpr float kAsideMin = 14.0f;
+constexpr float kAheadBoost = 1.25f;
+
+float fast_angle(float x, float z) {
+    const float ax = std::fabs(x), az = std::fabs(z);
+    const float hi = std::max(ax, az), lo = std::min(ax, az);
+    if (hi < 1e-6f) return 0.0f;
+    const float r = lo / hi;
+    float a = r * (0.7853981f + 0.273f * (1.0f - r));
+    if (az < ax) a = 1.5707963f - a;
+    if (z < 0.0f) a = 3.1415927f - a;
+    return x < 0.0f ? -a : a;
+}
+
+}
+
 unsigned Scatter::add_kind(Kind kind) {
     total_weight_ += kind.weight;
     max_reach_ = std::max(max_reach_, kind.shape.reach * kind.max_scale);
+    max_tall_ = std::max(max_tall_, kind.billboard_height * kind.max_scale);
     kinds_.push_back(kind);
+    invalidate();
     return static_cast<unsigned>(kinds_.size() - 1);
 }
 
 std::optional<Instance> Scatter::generate(std::int64_t cell_x, std::int64_t cell_z, unsigned slot) const {
+    constexpr std::size_t kMemoSize = 16384;
+    if (memo_.empty()) memo_.resize(kMemoSize);
+    const auto index = static_cast<std::size_t>((static_cast<std::uint64_t>(cell_x) * 73856093u ^ static_cast<std::uint64_t>(cell_z) * 19349663u ^ slot * 83492791u) & (kMemoSize - 1));
+    Memo& entry = memo_[index];
+    if (entry.epoch == epoch_ && entry.cell_x == cell_x && entry.cell_z == cell_z && entry.slot == slot) return entry.instance;
+    entry = Memo{cell_x, cell_z, slot, epoch_, compute(cell_x, cell_z, slot)};
+    return entry.instance;
+}
+
+std::optional<Instance> Scatter::compute(std::int64_t cell_x, std::int64_t cell_z, unsigned slot) const {
+    float priority = 0.0f;
+    auto mine = compute_raw(cell_x, cell_z, slot, priority);
+    if (!mine || settings.spacing <= 0.0f) return mine;
+    const float mine_reach = kinds_[mine->kind].shape.reach * mine->scale;
+    for (std::int64_t dz = -1; dz <= 1; ++dz) {
+        for (std::int64_t dx = -1; dx <= 1; ++dx) {
+            for (unsigned other_slot = 0; other_slot < settings.per_cell; ++other_slot) {
+                if (dx == 0 && dz == 0 && other_slot == slot) continue;
+                float other_priority = 0.0f;
+                const auto other = compute_raw(cell_x + dx, cell_z + dz, other_slot, other_priority);
+                if (!other || other_priority < priority || (other_priority == priority && (dx < 0 || (dx == 0 && dz < 0)))) continue;
+                const float gap = settings.spacing * (mine_reach + kinds_[other->kind].shape.reach * other->scale);
+                const float ex = mine->position.x() - other->position.x(), ez = mine->position.z() - other->position.z();
+                if (ex * ex + ez * ez < gap * gap) return std::nullopt;
+            }
+        }
+    }
+    return mine;
+}
+
+std::optional<Instance> Scatter::compute_raw(std::int64_t cell_x, std::int64_t cell_z, unsigned slot, float& priority) const {
     if (kinds_.empty() || total_weight_ <= 0.0f) return std::nullopt;
     const std::uint64_t h = Random::hash64(Random::hash64(settings.seed, static_cast<std::uint64_t>(cell_x)), Random::hash64(static_cast<std::uint64_t>(cell_z), slot));
     const auto draw = [h](std::uint64_t n) { return Random::to_unit(Random::hash64(h, n)); };
 
     if (draw(0) >= settings.density) return std::nullopt;
+    priority = draw(7);
     Instance instance;
-    instance.position = Vec3{(static_cast<float>(cell_x) + draw(1)) * settings.cell,
+    const float spread = settings.jitter;
+    instance.position = Vec3{(static_cast<float>(cell_x) + 0.5f + (draw(1) - 0.5f) * spread) * settings.cell,
                              settings.altitude_low + (settings.altitude_high - settings.altitude_low) * draw(6),
-                             (static_cast<float>(cell_z) + draw(2)) * settings.cell};
+                             (static_cast<float>(cell_z) + 0.5f + (draw(2) - 0.5f) * spread) * settings.cell};
+    if (ground && settings.altitude_high <= 0.0f) instance.position = instance.position + Vec3{0.0f, ground->height(instance.position.x(), instance.position.z()) - kGroundSink, 0.0f};
+    if (std::fabs(instance.position.x()) < settings.band) return std::nullopt;
+    if (std::fabs(instance.position.x()) < settings.core && draw(10) >= settings.core_density) return std::nullopt;
     for (const Clearing& clearing : clearings_) {
         const float dx = instance.position.x() - clearing.center.x();
         const float dz = instance.position.z() - clearing.center.z();
@@ -54,37 +133,87 @@ std::optional<Instance> Scatter::generate(std::int64_t cell_x, std::int64_t cell
     const Kind& kind = kinds_[instance.kind];
     instance.scale = kind.min_scale + (kind.max_scale - kind.min_scale) * draw(4);
     instance.yaw = draw(5) * math::kTau;
+    instance.pitch = (draw(8) - 0.5f) * 2.0f * settings.tilt;
+    instance.roll = (draw(9) - 0.5f) * 2.0f * settings.tilt;
     return instance;
 }
 
-void Scatter::draw(const render::CameraState& camera, float range, float cone_cosine, std::vector<render::DrawCommand>& out) const {
+void Scatter::draw(float range, float cone_cosine, float inner, render::Scene& scene) const {
     if (kinds_.empty()) return;
+    const render::CameraState& camera = scene.camera;
+    std::vector<render::DrawCommand>& out = scene.commands;
+    assets::MeshData batch;
     const Vec3 forward = math::normalized(camera.target - camera.eye);
     const auto lo_x = static_cast<std::int64_t>(std::floor((camera.eye.x() - range) / settings.cell));
     const auto hi_x = static_cast<std::int64_t>(std::floor((camera.eye.x() + range) / settings.cell));
     const auto lo_z = static_cast<std::int64_t>(std::floor((camera.eye.z() - range) / settings.cell));
     const auto hi_z = static_cast<std::int64_t>(std::floor((camera.eye.z() + range) / settings.cell));
 
+    const float cell_bound = settings.cell * 0.75f + 4.0f;
     for (std::int64_t cz = lo_z; cz <= hi_z; ++cz) {
         for (std::int64_t cx = lo_x; cx <= hi_x; ++cx) {
+            const Vec3 middle{(static_cast<float>(cx) + 0.5f) * settings.cell, camera.eye.y(), (static_cast<float>(cz) + 0.5f) * settings.cell};
+            const Vec3 away = middle - camera.eye;
+            const float reach = cell_bound + max_reach_ + max_tall_;
+            const float gap = math::length(away);
+            if (gap > reach && math::dot(away, forward) < cone_cosine * gap - reach) continue;
             for (unsigned slot = 0; slot < settings.per_cell; ++slot) {
                 const auto instance = generate(cx, cz, slot);
                 if (!instance) continue;
                 const Kind& kind = kinds_[instance->kind];
                 const Vec3 offset = instance->position - camera.eye;
                 const float distance = math::length(offset);
-                const float bound = kind.shape.reach * instance->scale + 2.0f;
-                if (distance > range + bound) continue;
+                const float bound = kind.shape.reach * instance->scale + kind.billboard_height * instance->scale + 2.0f;
+                if (distance > range + bound || distance < inner) continue;
                 if (distance > bound && math::dot(offset, forward) < cone_cosine * distance - bound) continue;
 
+                ++scene.instances;
                 render::DrawCommand command;
-                command.mesh = kind.mesh;
+                const Vec3 scale{instance->scale, instance->scale, instance->scale};
+                const bool ahead = distance > 1e-3f && math::dot(offset, forward) > kAheadCosine * distance;
+                const float lod_far = ahead ? settings.lod_far * kAheadBoost : settings.lod_far;
+                const bool lateral = settings.flat_band > 0.0f && std::fabs(instance->position.x()) > settings.flat_band;
+                const bool aside = distance > kAsideMin && math::dot(offset, forward) < settings.flat_cosine * distance;
+                if (settings.lod_far > 0.0f && (distance > lod_far || lateral || aside) && kind.billboard_height > 0.0f) {
+                    constexpr std::size_t kPerView = 2 * assets::kSilhouetteLevels;
+                    if (batch.vertices.size() + kPerView > 65000) continue;
+                    const Vec3 local = rotate_yaw(Vec3{-offset.x(), 0.0f, -offset.z()}, -instance->yaw);
+                    const float angle = math::kPi - fast_angle(local.x(), local.z());
+                    const int view = static_cast<int>(std::floor(angle / math::kTau * static_cast<float>(kImpostorViews) + 0.5f)) % kImpostorViews;
+                    const auto first = static_cast<std::uint16_t>(batch.vertices.size());
+                    const assets::Vertex* source = kind.templates.data() + static_cast<std::size_t>(view) * kPerView;
+                    const auto scale_byte = static_cast<std::int8_t>(std::min(127.0f, instance->scale * 63.5f));
+                    for (std::size_t i = 0; i < kPerView; ++i) {
+                        assets::Vertex vertex = source[i];
+                        vertex.position[0] = instance->position.x();
+                        vertex.position[1] = instance->position.y();
+                        vertex.position[2] = instance->position.z();
+                        vertex.normal[2] = scale_byte;
+                        batch.vertices.push_back(vertex);
+                    }
+                    for (int level = 0; level + 1 < assets::kSilhouetteLevels; ++level) {
+                        const auto i = static_cast<std::uint16_t>(first + level * 2);
+                        for (std::uint16_t k : {0, 1, 3, 0, 3, 2}) batch.indices.push_back(static_cast<std::uint16_t>(i + k));
+                    }
+                    continue;
+                }
+                assets::MeshId mesh = kind.mesh;
+                command.mesh = mesh;
                 command.texture = kind.texture;
-                command.model = Mat4::translation(instance->position) * Mat4::rotation_y(instance->yaw) *
-                                Mat4::scaling(Vec3{instance->scale, instance->scale, instance->scale});
+                command.shader = kind.shader;
+                command.model = Mat4::translation(instance->position) * Mat4::rotation_y(instance->yaw) * Mat4::rotation_x(instance->pitch) * Mat4::rotation_z(instance->roll) * Mat4::scaling(scale);
                 out.push_back(command);
             }
         }
+    }
+    if (!batch.indices.empty() && atlas) {
+        scene.transients.push_back(std::move(batch));
+        render::DrawCommand command;
+        command.transient = static_cast<std::uint32_t>(scene.transients.size());
+        command.texture = atlas;
+        command.shader = assets::kShaderBatchBillboard;
+        command.distance = settings.lod_far * settings.lod_far;
+        out.push_back(command);
     }
 }
 
@@ -108,9 +237,12 @@ std::optional<Hit> Scatter::hit(Vec3 center, float radius) const {
                 if (dx * dx + dz * dz > near * near) continue;
 
                 for (unsigned i = 0; i < kind.shape.count; ++i) {
-                    const Sphere& local = kind.shape.spheres[i];
-                    const Vec3 world = instance->position + rotate_yaw(local.center * instance->scale, instance->yaw);
-                    const Vec3 away = center - world;
+                    const Disc& local = kind.shape.discs[i];
+                    const Vec3 column = instance->position + rotate_yaw(Vec3{local.center.x(), 0.0f, local.center.z()} * instance->scale, instance->yaw);
+                    const float low = instance->position.y() + local.low * instance->scale;
+                    const float high = instance->position.y() + local.high * instance->scale;
+                    const Vec3 nearest{column.x(), std::clamp(center.y(), low, high), column.z()};
+                    const Vec3 away = center - nearest;
                     const float reach = local.radius * instance->scale + radius;
                     const float distance_squared = math::length_squared(away);
                     if (distance_squared >= reach * reach) continue;

@@ -24,6 +24,10 @@ target_include_directories(musa_wren PUBLIC "${WREN_DIR}/src/include" PRIVATE "$
 target_compile_definitions(musa_wren PRIVATE WREN_OPT_META=0 WREN_OPT_RANDOM=0)
 target_compile_options(musa_wren PRIVATE -w -O2 ${MUSA_DETERMINISM} -include "${CMAKE_SOURCE_DIR}/cmake/musa_wren_math.h")
 
+add_library(musa_meshopt STATIC "${MESHOPT_DIR}/allocator.cpp" "${MESHOPT_DIR}/indexgenerator.cpp" "${MESHOPT_DIR}/simplifier.cpp")
+target_include_directories(musa_meshopt PUBLIC "${MESHOPT_DIR}")
+target_compile_options(musa_meshopt PRIVATE -w -O2 -fno-exceptions -fno-rtti ${MUSA_DETERMINISM})
+
 file(GLOB_RECURSE MUSA_ENGINE_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/musa-engine/*.cpp")
 set(MUSA_LIBRETRO_SOURCES ${MUSA_ENGINE_SOURCES})
 list(FILTER MUSA_ENGINE_SOURCES EXCLUDE REGEX "/musa-engine/libretro/")
@@ -32,7 +36,8 @@ list(FILTER MUSA_LIBRETRO_SOURCES INCLUDE REGEX "/musa-engine/libretro/")
 add_library(musa_engine STATIC ${MUSA_ENGINE_SOURCES})
 target_include_directories(musa_engine PUBLIC "${CMAKE_SOURCE_DIR}/include")
 target_include_directories(musa_engine SYSTEM PRIVATE "${CGLTF_DIR}" "${STB_DIR}")
-target_link_libraries(musa_engine PUBLIC musa_wren)
+target_link_libraries(musa_engine PUBLIC musa_wren ${CMAKE_DL_LIBS})
+target_link_libraries(musa_engine PRIVATE musa_meshopt)
 target_compile_options(musa_engine PRIVATE
     -Wall -Wextra -Wpedantic -Wno-ignored-attributes
     -fno-exceptions -fno-rtti

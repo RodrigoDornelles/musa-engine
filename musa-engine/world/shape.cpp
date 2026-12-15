@@ -2,12 +2,19 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace musa::world {
 
 using math::Vec3;
 
-Shape fit_shape(const assets::MeshData& mesh, unsigned bands, float tightness) {
+namespace {
+
+constexpr float kPercentile = 0.85f;
+
+}
+
+Shape fit_shape(const assets::MeshData& mesh, unsigned bands, float tightness, float keep) {
     Shape shape;
     if (mesh.vertices.empty()) return shape;
     bands = std::clamp(bands, 1u, kMaxShapeSpheres);
@@ -19,29 +26,42 @@ Shape fit_shape(const assets::MeshData& mesh, unsigned bands, float tightness) {
     }
     const float span = std::max(high - low, 1e-4f);
 
+    std::vector<float> distances;
     for (unsigned band = 0; band < bands; ++band) {
+        if (static_cast<float>(band) / static_cast<float>(bands) >= keep) break;
         const float from = low + span * static_cast<float>(band) / static_cast<float>(bands);
         const float to = low + span * static_cast<float>(band + 1) / static_cast<float>(bands);
-        Vec3 sum;
+        const auto inside = [&](const assets::Vertex& vertex) {
+            const float y = vertex.position[1];
+            return y >= from && (y < to || band + 1 == bands);
+        };
+
+        float sum_x = 0.0f, sum_z = 0.0f;
         unsigned members = 0;
         for (const assets::Vertex& vertex : mesh.vertices) {
-            const float y = vertex.position[1];
-            if (y < from || (y >= to && band + 1 < bands) || y > to) continue;
-            sum = sum + assets::position_of(vertex);
+            if (!inside(vertex)) continue;
+            sum_x += vertex.position[0];
+            sum_z += vertex.position[2];
             ++members;
         }
         if (members < 3) continue;
-        const Vec3 center = sum / static_cast<float>(members);
-        float radius = 0.0f;
+        const float cx = sum_x / static_cast<float>(members), cz = sum_z / static_cast<float>(members);
+
+        distances.clear();
         for (const assets::Vertex& vertex : mesh.vertices) {
-            const float y = vertex.position[1];
-            if (y < from || (y >= to && band + 1 < bands) || y > to) continue;
-            radius = std::max(radius, math::length(assets::position_of(vertex) - center));
+            if (!inside(vertex)) continue;
+            const float dx = vertex.position[0] - cx, dz = vertex.position[2] - cz;
+            distances.push_back(__builtin_sqrtf(dx * dx + dz * dz));
         }
-        Sphere& sphere = shape.spheres[shape.count++];
-        sphere.center = center;
-        sphere.radius = radius * tightness;
-        shape.reach = std::max(shape.reach, __builtin_sqrtf(center.x() * center.x() + center.z() * center.z()) + sphere.radius);
+        const auto nth = distances.begin() + static_cast<std::ptrdiff_t>(static_cast<float>(distances.size() - 1) * kPercentile);
+        std::nth_element(distances.begin(), nth, distances.end());
+
+        Disc& disc = shape.discs[shape.count++];
+        disc.center = Vec3{cx, 0.0f, cz};
+        disc.low = from;
+        disc.high = to;
+        disc.radius = *nth * tightness;
+        shape.reach = std::max(shape.reach, __builtin_sqrtf(cx * cx + cz * cz) + disc.radius);
     }
     return shape;
 }

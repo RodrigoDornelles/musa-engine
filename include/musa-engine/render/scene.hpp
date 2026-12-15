@@ -15,6 +15,7 @@ struct DrawCommand {
     assets::ShaderId shader = 0;
     std::uint32_t transient = 0;
     bool blend = false;
+    float distance = -1.0f;
 };
 
 struct CameraState {
@@ -24,6 +25,14 @@ struct CameraState {
     float fov_y = 1.0471975512f;
     float near_plane = 0.1f;
     float far_plane = 320.0f;
+};
+
+struct TerrainState {
+    float amplitude = 0.0f;
+    float frequency = 0.0f;
+    float phase_a = 0.0f;
+    float phase_b = 0.0f;
+    float phase_c = 0.0f;
 };
 
 struct Light {
@@ -44,6 +53,9 @@ struct Scene {
     Fog fog;
     math::Vec4 clear{0.05f, 0.08f, 0.14f, 1.0f};
     float time = 0.0f;
+    float fps = 0.0f;
+    mutable unsigned instances = 0;
+    TerrainState terrain;
     math::Vec3 wind;
     std::vector<DrawCommand> commands;
     std::vector<assets::MeshData> transients;

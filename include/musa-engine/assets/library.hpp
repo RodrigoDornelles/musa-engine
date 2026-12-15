@@ -15,6 +15,15 @@ using MeshId = std::uint32_t;
 using TextureId = std::uint32_t;
 using ShaderId = std::uint32_t;
 
+inline constexpr ShaderId kShaderCutout = 0xFFFFFF01u;
+inline constexpr ShaderId kShaderBillboard = 0xFFFFFF02u;
+inline constexpr ShaderId kShaderBatchBillboard = 0xFFFFFF03u;
+inline constexpr ShaderId kShaderTerrain = 0xFFFFFF04u;
+inline constexpr ShaderId kShaderGround = 0xFFFFFF05u;
+inline constexpr ShaderId kShaderFlat = 0xFFFFFF06u;
+inline constexpr ShaderId kShaderHud = 0xFFFFFF07u;
+inline constexpr ShaderId kShaderBuiltinFirst = 0xFFFFFF00u;
+
 struct UniformValue {
     std::array<float, 4> values{};
     unsigned size = 1;
@@ -38,7 +47,9 @@ public:
     void release(MeshId id);
 
     const MeshData* mesh(MeshId id) const;
+    MeshData* mesh(MeshId id);
     const TextureData* texture(TextureId id) const;
+    TextureData* texture(TextureId id);
     const ShaderData* shader(ShaderId id) const;
     ShaderData* shader(ShaderId id);
     std::vector<MeshId> take_retired() const;

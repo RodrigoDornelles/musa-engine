@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <string>
 
 namespace musa::render::gl {
 
@@ -56,8 +57,10 @@ using GetProc = void (*(*)(const char*))();
 
 #define MUSA_GL_FUNCTIONS(X)                                                                                                                       \
     X(void, ClearColor, GLfloat, GLfloat, GLfloat, GLfloat)                                                                                        \
+    X(void, ColorMask, GLboolean, GLboolean, GLboolean, GLboolean)                                                                                \
     X(void, Clear, GLbitfield)                                                                                                                     \
     X(void, Viewport, GLint, GLint, GLsizei, GLsizei)                                                                                              \
+    X(void, ReadPixels, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*)                                                                      \
     X(void, Enable, GLenum)                                                                                                                        \
     X(void, Disable, GLenum)                                                                                                                       \
     X(void, DepthFunc, GLenum)                                                                                                                     \
@@ -105,7 +108,7 @@ struct Functions {
     MUSA_GL_FUNCTIONS(MUSA_GL_MEMBER)
 #undef MUSA_GL_MEMBER
 
-    bool load(GetProc get_proc);
+    bool load(GetProc get_proc, std::string& missing);
 };
 
 }

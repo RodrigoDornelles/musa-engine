@@ -185,7 +185,10 @@ class Model {
     _texture = texture
     _tint = Vec4.white
     _shader = null
+    _lods = true
   }
+  lods { _lods }
+  lods=(value) { _lods = value }
   mesh { _mesh }
   texture { _texture }
   texture=(value) { _texture = value }
@@ -193,6 +196,14 @@ class Model {
   tint=(value) { _tint = value }
   shader { _shader }
   shader=(value) { _shader = value }
+  foreign static grass_(count, area, height, seed, base, tip)
+  static grass(count, area, height, seed, base, tip) {
+    var loaded = grass_(count, area, height, seed, base, tip)
+    var model = Model.new_(loaded[0], Texture.new_(loaded[1]))
+    model.shader = Shader.cutout
+    model.lods = false
+    return model
+  }
   foreign static tuft_(blades, area, width, height, seed, base, tip)
   foreign static rock_(rings, segments, radius, roughness, seed, color)
   static meadow(blades, area, width, height, seed, base, tip) { Model.new_(tuft_(blades, area, width, height, seed, base, tip), null) }
@@ -202,6 +213,8 @@ class Model {
   foreign static sphere_(rings, segments, radius, color)
   foreign static mesh_(positions, indices, color)
   foreign static load_(path, node, height, format)
+  foreign static paint_(mesh, color)
+  paintBrown(color) { Model.paint_(_mesh, color) }
   static cube(half) { Model.new_(cube_(half, Vec4.white), null) }
   static cube(half, color) { Model.new_(cube_(half, color), null) }
   static grid(columns, rows, width, depth, amplitude, seed, color, uvRepeat) {
@@ -228,67 +241,65 @@ class Hit {
 }
 
 class Scatter {
+  static keys_ { ["cell", "density", "perCell", "layer", "bands", "tightness", "altLow", "altHigh", "lodNear", "lodFar", "impostor", "jitter", "spacing", "band", "tilt", "trunk", "core", "coreDensity", "flatBand", "flatCosine"] }
   construct new(seed) {
     _id = Scatter.create_(seed)
-    _cell = 10
-    _density = 0.5
-    _perCell = 1
-    _layer = 0
-    _bands = 5
-    _tightness = 0.85
-    _altLow = 0
-    _altHigh = 0
+    _o = {"cell": 10, "density": 0.5, "perCell": 1, "layer": 0, "bands": 5, "tightness": 0.85, "altLow": 0, "altHigh": 0, "lodNear": 0, "lodFar": 0,
+      "impostor": 0, "jitter": 1, "spacing": 0, "band": 0, "tilt": 0, "trunk": 0, "core": 0, "coreDensity": 1, "flatBand": 0, "flatCosine": -2}
     Scatter.all_.add(this)
   }
   static all_ { __all == null ? (__all = []) : __all }
   foreign static create_(seed)
-  foreign static configure_(id, cell, density, perCell, layer, bands, tightness, altLow, altHigh)
-  foreign static add_(id, mesh, texture, weight, minScale, maxScale)
+  foreign static configure_(id, values)
+  foreign static add_(id, mesh, texture, weight, minScale, maxScale, shader, lods)
   foreign static clearing_(id, center, radius)
-  foreign static draw_(id, range, coneCosine)
+  foreign static draw_(id, range, coneCosine, inner)
   foreign static hit_(id, position, radius)
 
-  sync_() { Scatter.configure_(_id, _cell, _density, _perCell, _layer, _bands, _tightness, _altLow, _altHigh) }
-  cell=(value) {
-    _cell = value
-    sync_()
+  set_(key, value) {
+    _o[key] = value is Bool ? (value ? 1 : 0) : value
+    Scatter.configure_(_id, Scatter.keys_.map {|k| _o[k] }.toList)
   }
-  density=(value) {
-    _density = value
-    sync_()
+  cell=(value) { set_("cell", value) }
+  density=(value) { set_("density", value) }
+  perCell=(value) { set_("perCell", value) }
+  layer=(mask) { set_("layer", mask) }
+  layer { _o["layer"] }
+  bands=(value) { set_("bands", value) }
+  tightness=(value) { set_("tightness", value) }
+  impostors=(value) { set_("impostor", value) }
+  band=(value) { set_("band", value) }
+  spacing=(value) { set_("spacing", value) }
+  jitter=(value) { set_("jitter", value) }
+  tilt=(value) { set_("tilt", value) }
+  trunk=(value) { set_("trunk", value) }
+  flat(band, degrees) {
+    _o["flatBand"] = band
+    set_("flatCosine", Math.cos(degrees * 0.017453292519943295))
   }
-  perCell=(value) {
-    _perCell = value
-    sync_()
-  }
-  layer=(mask) {
-    _layer = mask
-    sync_()
-  }
-  layer { _layer }
-  bands=(value) {
-    _bands = value
-    sync_()
-  }
-  tightness=(value) {
-    _tightness = value
-    sync_()
+  thin(halfWidth, keep) {
+    _o["core"] = halfWidth
+    set_("coreDensity", keep)
   }
   altitude(low, high) {
-    _altLow = low
-    _altHigh = high
-    sync_()
+    _o["altLow"] = low
+    set_("altHigh", high)
   }
-  add(model, weight, minScale, maxScale) { Scatter.add_(_id, model.mesh, model.texture == null ? 0 : model.texture.id, weight, minScale, maxScale) }
+  lods(near, far) {
+    _o["lodNear"] = near
+    set_("lodFar", far)
+  }
+  add(model, weight, minScale, maxScale) { Scatter.add_(_id, model.mesh, model.texture == null ? 0 : model.texture.id, weight, minScale, maxScale, model.shader == null ? 0 : model.shader.id, model.lods ? 1 : 0) }
   add(model) { add(model, 1, 1, 1) }
   clearing(center, radius) { Scatter.clearing_(_id, center, radius) }
-  draw(range) { Scatter.draw_(_id, range, 0.5) }
-  draw(range, coneCosine) { Scatter.draw_(_id, range, coneCosine) }
+  draw(range) { Scatter.draw_(_id, range, 0.5, 0) }
+  draw(range, coneCosine) { Scatter.draw_(_id, range, coneCosine, 0) }
+  draw(range, coneCosine, inner) { Scatter.draw_(_id, range, coneCosine, inner) }
   hit(position, radius) {
     var values = Scatter.hit_(_id, position, radius)
     if (values == null) return null
     var hit = Hit.new_(values)
-    hit.layer = _layer
+    hit.layer = _o["layer"]
     return hit
   }
 }
@@ -338,6 +349,10 @@ class Shader {
   foreign static load_(path)
   foreign static set_(id, name, value)
   static load(path) { Shader.new_(load_(path)) }
+  static ground { Shader.new_(4294967045) }
+  static terrain { Shader.new_(4294967044) }
+  static cutout { Shader.new_(4294967041) }
+  static billboard { Shader.new_(4294967042) }
   set(name, value) {
     Shader.set_(_id, name, value)
     return this
@@ -351,6 +366,11 @@ class Options {
       var value = given.containsKey(entry[0]) ? given[entry[0]] : entry[1]
       out.addAll(flat_(value))
     }
+    return out
+  }
+  static merge(spec, given) {
+    var out = {}
+    for (entry in spec) out[entry[0]] = given.containsKey(entry[0]) ? given[entry[0]] : entry[1]
     return out
   }
   static flat_(value) {
@@ -390,8 +410,44 @@ class Particles {
   draw(time) { Particles.emit_(_values, _wind, time, _texture, _shader) }
 }
 
+class Terrain {
+  foreign static set_(amplitude, wavelength, seed, step)
+  foreign static height_(x, z)
+  static set(options) {
+    var o = Options.merge([["amplitude", 0], ["wavelength", 120], ["seed", 1], ["step", 0]], options)
+    set_(o["amplitude"], o["wavelength"], o["seed"], o["step"])
+  }
+  static height(x, z) { height_(x, z) }
+}
+
+class Grass {
+  static spec_ { [
+    ["seed", 13], ["cell", 16], ["clumps", 90], ["height", 1.1], ["range", 60], ["variants", 3],
+    ["base", Vec4.new(0.2, 0.42, 0.13, 1)], ["tip", Vec4.new(0.58, 0.78, 0.28, 1)]
+  ] }
+  construct new(options) {
+    var o = Options.merge(Grass.spec_, options)
+    _range = o["range"]
+    _scatter = Scatter.new(o["seed"])
+    _scatter.cell = o["cell"]
+    _scatter.density = 1
+    _scatter.jitter = 0.3
+    for (i in 0...o["variants"]) {
+      _scatter.add(Model.grass(o["clumps"], o["cell"], o["height"], o["seed"] + i, o["base"], o["tip"]), 1, 1, 1)
+    }
+  }
+  construct new() { Grass.new({}) }
+  draw() { _scatter.draw(_range, 0.3) }
+}
+
 class Draw {
   foreign static model_(mesh, texture, position, rotation, scale, tint, shader)
+  foreign static hud_()
+  foreign static vignette_(strength)
+  foreign static bar_(fraction)
+  static hud() { hud_() }
+  static vignette(strength) { vignette_(strength) }
+  static bar(fraction) { bar_(fraction) }
   foreign static time_(seconds)
   foreign static wind_(velocity)
   foreign static clear_(color)

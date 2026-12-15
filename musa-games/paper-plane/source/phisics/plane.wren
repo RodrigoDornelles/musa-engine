@@ -4,11 +4,14 @@ import "phisics/wind" for Weather
 class Plane is Actor {
   construct new(startX, weather) {
     super()
+    scale = Vec3.new(Tuning.planeScale, Tuning.planeScale, Tuning.planeScale)
     _weather = weather
+    _startX = startX
     position = Vec3.new(startX, Tuning.startHeight, 0)
     _speed = Tuning.cruiseSpeed
     _crashes = 0
     _stun = 0
+    _drift = 0
   }
 
   speed { _speed }
@@ -30,7 +33,7 @@ class Plane is Actor {
     lift = Math.clamp(lift, -1, 1)
 
     var breeze = _weather.at(position)
-    var roll = Math.lerp(rotation.z, turn * Tuning.maxBank, Math.min(1, Tuning.bankRate * dt)) - breeze.x * Tuning.windRoll * dt
+    var roll = Math.lerp(rotation.z, turn * Tuning.maxBank, Math.min(1, (turn == 0 ? Tuning.bankReturn : Tuning.bankRate) * dt)) - breeze.x * Tuning.windRoll * dt
     var pitch = -rotation.x + lift * Tuning.pitchRate * dt
     if (lift == 0) pitch = pitch * (1 - Math.min(1, Tuning.levelRate * dt))
     pitch = Math.clamp(pitch + breeze.y * Tuning.windLift * dt, -Tuning.maxPitch, Tuning.maxPitch)
@@ -40,26 +43,31 @@ class Plane is Actor {
     if (boost) target = target + Tuning.boost
     _speed = Math.lerp(_speed, target, Math.min(1, 1.5 * dt))
 
-    var velocity = Vec3.new(-Math.sin(roll) * _speed * Tuning.bankDrift, Math.sin(pitch) * _speed, Math.cos(pitch) * _speed)
+    _drift = Math.lerp(_drift, -Math.sin(roll) * _speed * Tuning.bankDrift, Math.min(1, Tuning.driftInertia * dt))
+    var velocity = Vec3.new(_drift, Math.sin(pitch) * _speed, Math.cos(pitch) * _speed)
     var moved = position + (velocity + breeze * Tuning.windCarry) * dt
-    moved.y = Math.clamp(moved.y, Tuning.floor, Tuning.ceiling)
+    moved.y = Math.clamp(moved.y, Tuning.floor + Terrain.height(moved.x, moved.z), Tuning.ceiling)
 
-    _stun = Math.max(0, _stun - dt)
-    var hit = Collision.hit(moved, Tuning.bodyRadius, Layer.a)
-    if (hit != null) {
-      moved = moved + hit.push
-      if (_stun == 0) {
-        _crashes = _crashes + 1
-        _speed = Math.max(Tuning.minSpeed, _speed * Tuning.crashSlowdown)
-        _stun = Tuning.stunTime
-      }
-    }
+    var edge = Tuning.corridor
+    var depth = (moved.x.abs - edge * 0.6) / (edge * 0.4)
+    if (depth > 0) moved.x = moved.x - depth * depth * Tuning.driftBack * moved.x.sign * dt
+    moved.x = Math.clamp(moved.x, -edge, edge)
+
+    if (Collision.hit(moved, Tuning.bodyRadius, Layer.a) != null) return crash_()
 
     position = moved
     rotation = Vec3.new(-pitch, yaw, roll)
   }
 
-  save() { [position, rotation, _speed, _crashes, _stun] }
+  crash_() {
+    _crashes = _crashes + 1
+    position = Vec3.new(_startX, Tuning.startHeight, 0)
+    rotation = Vec3.zero
+    _speed = Tuning.cruiseSpeed
+    _drift = 0
+  }
+
+  save() { [position, rotation, _speed, _crashes, _stun, _drift] }
 
   load(state) {
     position = state[0]
@@ -67,5 +75,6 @@ class Plane is Actor {
     _speed = state[2]
     _crashes = state[3]
     _stun = state[4]
+    _drift = state[5]
   }
 }

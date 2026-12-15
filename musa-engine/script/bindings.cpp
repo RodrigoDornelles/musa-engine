@@ -7,8 +7,10 @@
 #include <string>
 #include <string_view>
 
+#include "musa-engine/assets/bake.hpp"
 #include "musa-engine/assets/glb.hpp"
 #include "musa-engine/assets/procedural.hpp"
+#include "musa-engine/assets/simplify.hpp"
 #include "musa-engine/core/files.hpp"
 #include "musa-engine/math/mat4.hpp"
 #include "musa-engine/math/random.hpp"
@@ -470,6 +472,25 @@ void model_load(WrenVM* vm) {
     wrenInsertInList(vm, 0, -1, 1);
 }
 
+void model_paint(WrenVM* vm) {
+    double id = 0;
+    Vec4 color;
+    if (!require_number(vm, 1, id) || !require_color(vm, 2, color)) return;
+    assets::MeshData* mesh = vm_of(vm).host().library.mesh(static_cast<assets::MeshId>(id));
+    if (!mesh) return fail(vm, "paint needs a loaded model");
+    const auto to_byte = [](float v) { return static_cast<std::uint8_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+    unsigned painted = 0;
+    for (assets::Vertex& vertex : mesh->vertices) {
+        const float r = vertex.color[0], g = vertex.color[1], b = vertex.color[2];
+        if (r < g * 1.15f || r < b * 1.2f) continue;
+        vertex.color[0] = to_byte(color.x());
+        vertex.color[1] = to_byte(color.y());
+        vertex.color[2] = to_byte(color.z());
+        ++painted;
+    }
+    wrenSetSlotDouble(vm, 0, static_cast<double>(painted));
+}
+
 void texture_checker(WrenVM* vm) {
     double size = 0, cell = 0;
     Vec4 a, b;
@@ -518,9 +539,113 @@ bool read_numbers(WrenVM* vm, int slot, std::vector<double>& out) {
     return true;
 }
 
+void draw_hud(WrenVM* vm) {
+    constexpr unsigned kDigits[10] = {0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF};
+    render::Scene& scene = vm_of(vm).host().scene;
+    assets::MeshData mesh;
+    const float cx = 0.0075f, cy = 0.0133f;
+    const auto number = [&](unsigned value, float x, float y, Vec4 color) {
+        char text[12];
+        const int length = std::snprintf(text, sizeof text, "%u", value);
+        for (int d = 0; d < length; ++d) {
+            const unsigned bits = kDigits[text[d] - '0'];
+            for (int row = 0; row < 5; ++row) {
+                for (int col = 0; col < 3; ++col) {
+                    if (!(bits >> (14 - (row * 3 + col)) & 1u)) continue;
+                    const float x0 = x + (static_cast<float>(d) * 4.0f + static_cast<float>(col)) * cx;
+                    const float y0 = y - static_cast<float>(row) * cy;
+                    const auto first = static_cast<std::uint16_t>(mesh.vertices.size());
+                    constexpr float kCorner[4][2] = {{0, 0}, {1, 0}, {1, -1}, {0, -1}};
+                    for (const auto& c : kCorner) mesh.vertices.push_back(assets::make_vertex({x0 + c[0] * cx, y0 + c[1] * cy, 0}, {0, 1, 0}, 0, 0, color));
+                    for (std::uint16_t k : {0, 1, 2, 0, 2, 3}) mesh.indices.push_back(static_cast<std::uint16_t>(first + k));
+                }
+            }
+        }
+    };
+    number(static_cast<unsigned>(scene.fps + 0.5f), -0.97f, 0.96f, Vec4{1.0f, 0.9f, 0.2f, 1});
+    number(scene.instances, -0.97f, 0.86f, Vec4{0.3f, 0.95f, 1.0f, 1});
+    scene.transients.push_back(std::move(mesh));
+    render::DrawCommand command;
+    command.transient = static_cast<std::uint32_t>(scene.transients.size());
+    command.blend = true;
+    command.shader = assets::kShaderHud;
+    scene.commands.push_back(command);
+}
+
+void draw_bar(WrenVM* vm) {
+    double fraction = 0;
+    if (!require_number(vm, 1, fraction)) return;
+    fraction = std::clamp(fraction, 0.0, 1.0);
+    assets::MeshData mesh;
+    const auto quad = [&](float x0, float x1, float y0, float y1, Vec4 color) {
+        const auto first = static_cast<std::uint16_t>(mesh.vertices.size());
+        const float xs[4] = {x0, x1, x1, x0}, ys[4] = {y1, y1, y0, y0};
+        for (int i = 0; i < 4; ++i) mesh.vertices.push_back(assets::make_vertex({xs[i], ys[i], 0}, {0, 1, 0}, 0, 0, color));
+        for (std::uint16_t k : {0, 1, 2, 0, 2, 3}) mesh.indices.push_back(static_cast<std::uint16_t>(first + k));
+    };
+    quad(-0.4f, 0.4f, -0.62f, -0.54f, Vec4{0.1f, 0.12f, 0.1f, 1.0f});
+    quad(-0.39f, -0.39f + 0.78f * static_cast<float>(fraction), -0.61f, -0.55f, Vec4{0.45f, 0.85f, 0.35f, 1.0f});
+    render::Scene& scene = vm_of(vm).host().scene;
+    scene.transients.push_back(std::move(mesh));
+    render::DrawCommand command;
+    command.transient = static_cast<std::uint32_t>(scene.transients.size());
+    command.blend = true;
+    command.shader = assets::kShaderHud;
+    scene.commands.push_back(command);
+}
+
+void draw_vignette(WrenVM* vm) {
+    double strength = 0;
+    if (!require_number(vm, 1, strength)) return;
+    constexpr unsigned kSegments = 24;
+    constexpr float kRadius[3] = {0.62f, 1.0f, 1.5f};
+    const float alpha[3] = {0.0f, static_cast<float>(strength) * 0.3f, static_cast<float>(strength)};
+    assets::MeshData mesh;
+    for (unsigned ring = 0; ring < 3; ++ring) {
+        for (unsigned i = 0; i < kSegments; ++i) {
+            const float a = static_cast<float>(i) / static_cast<float>(kSegments) * math::kTau;
+            mesh.vertices.push_back(assets::make_vertex({math::cos(a) * kRadius[ring] * 1.25f, math::sin(a) * kRadius[ring], 0}, {0, 1, 0}, 0, 0, Vec4{0.02f, 0.05f, 0.03f, alpha[ring]}));
+        }
+    }
+    for (unsigned ring = 0; ring < 2; ++ring) {
+        for (unsigned i = 0; i < kSegments; ++i) {
+            const unsigned j = (i + 1) % kSegments;
+            const auto at = [&](unsigned r, unsigned k) { return static_cast<std::uint16_t>(r * kSegments + k); };
+            for (std::uint16_t k : {at(ring, i), at(ring + 1, i), at(ring + 1, j), at(ring, i), at(ring + 1, j), at(ring, j)}) mesh.indices.push_back(k);
+        }
+    }
+    render::Scene& scene = vm_of(vm).host().scene;
+    scene.transients.push_back(std::move(mesh));
+    render::DrawCommand command;
+    command.transient = static_cast<std::uint32_t>(scene.transients.size());
+    command.blend = true;
+    command.shader = assets::kShaderHud;
+    scene.commands.push_back(command);
+}
+
+void terrain_set(WrenVM* vm) {
+    double amplitude = 0, wavelength = 0, seed = 0, step = 0;
+    if (!require_number(vm, 1, amplitude) || !require_number(vm, 2, wavelength) || !require_number(vm, 3, seed) || !require_number(vm, 4, step)) return;
+    world::Terrain& terrain = vm_of(vm).host().terrain;
+    terrain.amplitude = static_cast<float>(amplitude);
+    terrain.wavelength = std::max(1.0f, static_cast<float>(wavelength));
+    terrain.seed = static_cast<std::uint64_t>(static_cast<std::int64_t>(seed));
+    terrain.step = static_cast<float>(step);
+    vm_of(vm).host().scene.terrain = terrain.state();
+}
+
+void terrain_height(WrenVM* vm) {
+    double x = 0, z = 0;
+    if (!require_number(vm, 1, x) || !require_number(vm, 2, z)) return;
+    wrenSetSlotDouble(vm, 0, static_cast<double>(vm_of(vm).host().terrain.height(static_cast<float>(x), static_cast<float>(z))));
+}
+
 void draw_time(WrenVM* vm) {
     double t = 0;
-    if (require_number(vm, 1, t)) vm_of(vm).host().scene.time = static_cast<float>(t);
+    if (!require_number(vm, 1, t)) return;
+    Host& host = vm_of(vm).host();
+    host.scene.time = static_cast<float>(t);
+    host.scene.terrain = host.terrain.state();
 }
 
 void draw_wind(WrenVM* vm) {
@@ -566,6 +691,28 @@ void model_tuft(WrenVM* vm) {
     if (!require_number(vm, 1, blades) || !require_number(vm, 2, area) || !require_number(vm, 3, width) || !require_number(vm, 4, height) || !require_number(vm, 5, seed) ||
         !require_color(vm, 6, base) || !require_color(vm, 7, tip)) return;
     deliver_mesh(vm, assets::build_tuft(static_cast<unsigned>(blades), static_cast<float>(area), static_cast<float>(width), static_cast<float>(height), static_cast<std::uint64_t>(seed), base, tip));
+}
+
+void model_grass(WrenVM* vm) {
+    double count = 0, area = 0, height = 0, seed = 0;
+    Vec4 base, tip;
+    if (!require_number(vm, 1, count) || !require_number(vm, 2, area) || !require_number(vm, 3, height) || !require_number(vm, 4, seed) || !require_color(vm, 5, base) ||
+        !require_color(vm, 6, tip)) return;
+    auto tuft = assets::build_tuft(18, 0.55f, 0.1f, 1.0f, static_cast<std::uint64_t>(seed), base, tip);
+    if (!tuft) return fail(vm, tuft.error());
+    assets::Impostor blade_texture = assets::bake_impostor(*tuft, 64, assets::BakeLight{});
+    const float fit = static_cast<float>(height) / blade_texture.height;
+    auto mesh = assets::build_clumps(static_cast<unsigned>(count), static_cast<float>(area), blade_texture.width * fit, static_cast<float>(height), static_cast<std::uint64_t>(seed), Vec4{1, 1, 1, 1});
+    if (!mesh) return fail(vm, mesh.error());
+    Host& host = vm_of(vm).host();
+    const auto mesh_id = host.library.add(std::move(*mesh));
+    const auto texture_id = host.library.add(std::move(blade_texture.texture));
+    wrenEnsureSlots(vm, 2);
+    wrenSetSlotNewList(vm, 0);
+    wrenSetSlotDouble(vm, 1, mesh_id);
+    wrenInsertInList(vm, 0, -1, 1);
+    wrenSetSlotDouble(vm, 1, texture_id);
+    wrenInsertInList(vm, 0, -1, 1);
 }
 
 void model_rock(WrenVM* vm) {
@@ -654,18 +801,18 @@ void scatter_create(WrenVM* vm) {
     if (!require_number(vm, 1, seed)) return;
     auto& all = vm_of(vm).host().scatters;
     all.push_back(std::make_unique<world::Scatter>());
+    all.back()->ground = &vm_of(vm).host().terrain;
     all.back()->settings.seed = static_cast<std::uint64_t>(static_cast<std::int64_t>(seed));
     wrenSetSlotDouble(vm, 0, static_cast<double>(all.size() - 1));
 }
 
 void scatter_configure(WrenVM* vm) {
     world::Scatter* scatter = scatter_at(vm, 1);
-    double v[8];
-    for (int i = 0; scatter && i < 8; ++i) {
-        if (!require_number(vm, i + 2, v[i])) return;
-    }
     if (!scatter) return;
+    std::vector<double> v;
+    if (!read_numbers(vm, 2, v) || v.size() != 20) return fail(vm, "scatter configure needs 20 values");
     if (v[0] <= 0 || v[2] < 1 || v[2] > 16) return fail(vm, "scatter needs cell > 0 and 1..16 per cell");
+    scatter->invalidate();
     world::ScatterSettings& s = scatter->settings;
     s.cell = static_cast<float>(v[0]);
     s.density = static_cast<float>(v[1]);
@@ -675,12 +822,26 @@ void scatter_configure(WrenVM* vm) {
     s.tightness = static_cast<float>(v[5]);
     s.altitude_low = static_cast<float>(v[6]);
     s.altitude_high = static_cast<float>(v[7]);
+    s.lod_near = static_cast<float>(v[8]);
+    s.lod_far = static_cast<float>(v[9]);
+    s.impostor = v[10] != 0.0;
+    s.jitter = static_cast<float>(v[11]);
+    s.spacing = static_cast<float>(v[12]);
+    s.band = static_cast<float>(v[13]);
+    s.tilt = static_cast<float>(v[14]);
+    s.trunk = static_cast<float>(v[15]);
+    s.core = static_cast<float>(v[16]);
+    s.core_density = static_cast<float>(v[17]);
+    s.flat_band = static_cast<float>(v[18]);
+    s.flat_cosine = static_cast<float>(v[19]);
 }
+
+constexpr int kImpostorSize = 128;
 
 void scatter_add(WrenVM* vm) {
     world::Scatter* scatter = scatter_at(vm, 1);
-    double v[5];
-    for (int i = 0; scatter && i < 5; ++i) {
+    double v[7];
+    for (int i = 0; scatter && i < 7; ++i) {
         if (!require_number(vm, i + 2, v[i])) return;
     }
     if (!scatter) return;
@@ -692,7 +853,35 @@ void scatter_add(WrenVM* vm) {
     kind.weight = static_cast<float>(v[2]);
     kind.min_scale = static_cast<float>(v[3]);
     kind.max_scale = static_cast<float>(v[4]);
-    kind.shape = world::fit_shape(*mesh, scatter->settings.bands, scatter->settings.tightness);
+    kind.shape = world::fit_shape(*mesh, scatter->settings.bands, scatter->settings.tightness, scatter->settings.trunk > 0.0f ? scatter->settings.trunk : 1.0f);
+    kind.shader = static_cast<assets::ShaderId>(v[5]);
+    Host& host = vm_of(vm).host();
+    if (v[6] != 0.0 && scatter->settings.impostor && scatter->atlas_rows < world::kImpostorRows) {
+        const render::Light& light = host.scene.light;
+        assets::BakeLight bake_light{-math::normalized(light.direction), light.color, light.ambient, true};
+        assets::Impostor sheet = assets::bake_views(*mesh, world::kImpostorCell, world::kImpostorViews, bake_light);
+        if (!scatter->atlas) {
+            assets::TextureData atlas = assets::make_texture(world::kImpostorCell * world::kImpostorViews, world::kImpostorCell * static_cast<int>(world::kImpostorRows), assets::PixelFormat::Rgb565);
+            atlas.smooth = true;
+            for (std::size_t i = 0; i + 1 < atlas.bytes.size(); i += 2) {
+                const std::uint16_t fill = assets::pack_rgb565(70, 110, 60);
+                atlas.bytes[i] = static_cast<std::uint8_t>(fill & 0xFF);
+                atlas.bytes[i + 1] = static_cast<std::uint8_t>(fill >> 8);
+            }
+            scatter->atlas = host.library.add(std::move(atlas));
+        }
+        assets::TextureData* atlas = host.library.texture(scatter->atlas);
+        const std::size_t row_bytes = sheet.texture.bytes.size() / world::kImpostorCell;
+        kind.row = scatter->atlas_rows++;
+        for (int y = 0; y < world::kImpostorCell; ++y) {
+            std::copy_n(sheet.texture.bytes.data() + static_cast<std::size_t>(y) * row_bytes, row_bytes,
+                        atlas->bytes.data() + (static_cast<std::size_t>(kind.row) * world::kImpostorCell + static_cast<std::size_t>(y)) * row_bytes);
+        }
+        kind.silhouette = std::move(sheet.silhouette);
+        kind.billboard_height = sheet.height;
+        kind.billboard_aspect = sheet.width / sheet.height;
+        world::build_impostor_templates(kind);
+    }
     wrenSetSlotDouble(vm, 0, scatter->add_kind(kind));
 }
 
@@ -705,10 +894,10 @@ void scatter_clearing(WrenVM* vm) {
 
 void scatter_draw(WrenVM* vm) {
     world::Scatter* scatter = scatter_at(vm, 1);
-    double range = 0, cone = 0;
-    if (!scatter || !require_number(vm, 2, range) || !require_number(vm, 3, cone)) return;
+    double range = 0, cone = 0, inner = 0;
+    if (!scatter || !require_number(vm, 2, range) || !require_number(vm, 3, cone) || !require_number(vm, 4, inner)) return;
     Host& host = vm_of(vm).host();
-    scatter->draw(host.scene.camera, static_cast<float>(range), static_cast<float>(cone), host.scene.commands);
+    scatter->draw(static_cast<float>(range), static_cast<float>(cone), static_cast<float>(inner), host.scene);
 }
 
 void scatter_hit(WrenVM* vm) {
@@ -829,22 +1018,29 @@ const std::map<std::string, WrenForeignMethodFn, std::less<>>& table() {
         add(true, "Model", "sphere_(_,_,_,_)", model_sphere);
         add(true, "Model", "mesh_(_,_,_)", model_mesh);
         add(true, "Model", "load_(_,_,_,_)", model_load);
+        add(true, "Model", "paint_(_,_)", model_paint);
         add(true, "Texture", "checker_(_,_,_,_,_)", texture_checker);
         add(true, "Texture", "noise_(_,_,_,_,_)", texture_noise);
         add(true, "Texture", "load_(_,_)", texture_load);
         add(true, "Scatter", "create_(_)", scatter_create);
-        add(true, "Scatter", "configure_(_,_,_,_,_,_,_,_,_)", scatter_configure);
-        add(true, "Scatter", "add_(_,_,_,_,_,_)", scatter_add);
+        add(true, "Scatter", "configure_(_,_)", scatter_configure);
+        add(true, "Scatter", "add_(_,_,_,_,_,_,_,_)", scatter_add);
         add(true, "Scatter", "clearing_(_,_,_)", scatter_clearing);
-        add(true, "Scatter", "draw_(_,_,_)", scatter_draw);
+        add(true, "Scatter", "draw_(_,_,_,_)", scatter_draw);
         add(true, "Scatter", "hit_(_,_,_)", scatter_hit);
         add(true, "Draw", "model_(_,_,_,_,_,_,_)", draw_model);
+        add(true, "Draw", "hud_()", draw_hud);
+        add(true, "Draw", "vignette_(_)", draw_vignette);
+        add(true, "Draw", "bar_(_)", draw_bar);
+        add(true, "Terrain", "set_(_,_,_,_)", terrain_set);
+        add(true, "Terrain", "height_(_,_)", terrain_height);
         add(true, "Draw", "time_(_)", draw_time);
         add(true, "Draw", "wind_(_)", draw_wind);
         add(true, "Shader", "load_(_)", shader_load);
         add(true, "Shader", "set_(_,_,_)", shader_set);
         add(true, "Model", "tuft_(_,_,_,_,_,_,_)", model_tuft);
         add(true, "Model", "rock_(_,_,_,_,_,_)", model_rock);
+        add(true, "Model", "grass_(_,_,_,_,_,_)", model_grass);
         add(true, "Wind", "create_(_)", wind_create);
         add(true, "Wind", "at_(_,_,_)", wind_at);
         add(true, "Particles", "emit_(_,_,_,_,_)", particles_emit);

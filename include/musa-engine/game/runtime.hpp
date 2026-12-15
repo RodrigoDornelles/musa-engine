@@ -28,6 +28,7 @@ public:
     void update(const InputFrame& input);
     void draw();
 
+    void set_fps(float fps);
     const render::Scene& scene() const;
     const assets::Library& library() const;
     bool faulted() const { return faulted_; }

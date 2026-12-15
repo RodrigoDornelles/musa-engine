@@ -1,5 +1,7 @@
 #include "musa-engine/render/renderer.hpp"
 
+#include <algorithm>
+#include <cstdio>
 #include <cstddef>
 
 #include "musa-engine/render/shader_source.hpp"
@@ -17,7 +19,8 @@ bool power_of_two(int v) { return v > 0 && (v & (v - 1)) == 0; }
 Result<std::unique_ptr<Renderer>> Renderer::create(gl::GetProc get_proc) {
     std::unique_ptr<Renderer> renderer{new Renderer()};
     gl::Functions& g = renderer->gl_;
-    if (!g.load(get_proc)) return failure("the graphics context lacks required OpenGL ES 2.0 functions");
+    std::string missing;
+    if (!g.load(get_proc, missing)) return failure("the graphics context lacks OpenGL ES 2.0 functions:" + missing);
 
     const std::uint8_t white[4] = {255, 255, 255, 255};
     g.GenTextures(1, &renderer->white_);
@@ -67,17 +70,20 @@ Renderer::Program& Renderer::program_for(assets::ShaderId id, const assets::Libr
     if (const auto found = programs_.find(id); found != programs_.end()) return found->second;
     Program& program = programs_[id];
 
-    Result<assets::ShaderData> parts = id == 0 ? split_shader(default_shader()) : Result<assets::ShaderData>{failure("unknown shader")};
-    if (id != 0) {
-        if (const assets::ShaderData* data = library.shader(id)) parts = *data;
+    const bool builtin = id == 0 || id >= assets::kShaderBuiltinFirst;
+    Result<assets::ShaderData> parts = failure("unknown shader");
+    if (builtin) {
+        parts = split_shader(builtin_shader(id));
+    } else if (const assets::ShaderData* data = library.shader(id)) {
+        parts = *data;
     }
     if (!parts) {
         program.failed = true;
         errors_.push_back(parts.error());
         return program;
     }
-    auto vertex = compile(gl::kVertexShader, std::string{vertex_prefix()} + parts->vertex);
-    auto fragment = compile(gl::kFragmentShader, std::string{fragment_prefix()} + parts->fragment);
+    auto vertex = compile(gl::kVertexShader, std::string{vertex_prefix()} + (builtin ? lighting_prefix() : "") + parts->vertex);
+    auto fragment = compile(gl::kFragmentShader, std::string{builtin ? fragment_minimal_prefix() : fragment_prefix()} + parts->fragment);
     if (!vertex || !fragment) {
         if (vertex) gl_.DeleteShader(*vertex);
         if (fragment) gl_.DeleteShader(*fragment);
@@ -113,6 +119,8 @@ Renderer::Program& Renderer::program_for(assets::ShaderId id, const assets::Libr
     program.time = at("u_time");
     program.wind = at("u_wind");
     program.camera = at("u_camera");
+    program.terrain = at("u_terrain");
+    program.terrain_c = at("u_terrain_c");
     program.texture = at("u_texture");
     program.tint = at("u_tint");
     program.light_dir = at("u_light_dir");
@@ -135,6 +143,9 @@ void Renderer::prepare(Program& program, const Scene& scene, const assets::Shade
     const math::Vec3 toward_light = -scene.light.direction;
     gl_.UniformMatrix4fv(program.viewproj, 1, 0, view_projection.data());
     gl_.Uniform1f(program.time, scene.time);
+    const float terrain[4] = {scene.terrain.amplitude, scene.terrain.frequency, scene.terrain.phase_a, scene.terrain.phase_b};
+    gl_.Uniform4fv(program.terrain, 1, terrain);
+    gl_.Uniform1f(program.terrain_c, scene.terrain.phase_c);
     gl_.Uniform3fv(program.wind, 1, reinterpret_cast<const float*>(&scene.wind));
     gl_.Uniform3fv(program.camera, 1, reinterpret_cast<const float*>(&scene.camera.eye));
     gl_.Uniform3fv(program.light_dir, 1, reinterpret_cast<const float*>(&toward_light));
@@ -207,11 +218,13 @@ gl::GLuint Renderer::upload_texture(assets::TextureId id, const assets::Library&
     }
     gl_.TexImage2D(gl::kTexture2d, 0, static_cast<gl::GLint>(format), data->width, data->height, 0, format, type, data->bytes.data());
     const bool tiles = power_of_two(data->width) && power_of_two(data->height);
-    gl_.TexParameteri(gl::kTexture2d, gl::kTextureMinFilter, gl::kNearest);
-    gl_.TexParameteri(gl::kTexture2d, gl::kTextureMagFilter, gl::kNearest);
+    const auto filter = static_cast<gl::GLint>(data->smooth ? gl::kLinear : gl::kNearest);
+    gl_.TexParameteri(gl::kTexture2d, gl::kTextureMinFilter, filter);
+    gl_.TexParameteri(gl::kTexture2d, gl::kTextureMagFilter, filter);
     gl_.TexParameteri(gl::kTexture2d, gl::kTextureWrapS, tiles ? gl::kRepeat : gl::kClampToEdge);
     gl_.TexParameteri(gl::kTexture2d, gl::kTextureWrapT, tiles ? gl::kRepeat : gl::kClampToEdge);
     textures_.emplace(id, texture);
+    bound_texture_ = texture;
     return texture;
 }
 
@@ -224,15 +237,37 @@ void Renderer::bind_vertex_layout() {
 }
 
 void Renderer::draw_pass(const Scene& scene, const assets::Library& library, const math::Mat4& view_projection, bool blended) {
-    for (const DrawCommand& command : scene.commands) {
-        if (command.blend != blended) continue;
-        Program& program = program_for(command.shader, library);
+    order_.clear();
+    for (std::uint32_t i = 0; i < scene.commands.size(); ++i) {
+        if (scene.commands[i].blend == blended) order_.push_back(i);
+    }
+    if (!blended) {
+        const math::Vec3 eye = scene.camera.eye;
+        const auto key = [&](const DrawCommand& command) {
+            const bool tested = command.shader == assets::kShaderCutout || command.shader == assets::kShaderBillboard || command.shader == assets::kShaderHud;
+            const float* m = command.model.data();
+            const float dx = m[12] - eye.x(), dy = m[13] - eye.y(), dz = m[14] - eye.z();
+            const float distance = command.distance >= 0.0f ? command.distance : dx * dx + dy * dy + dz * dz;
+            return std::pair{tested, distance};
+        };
+        std::stable_sort(order_.begin(), order_.end(), [&](std::uint32_t a, std::uint32_t b) { return key(scene.commands[a]) < key(scene.commands[b]); });
+    }
+
+    assets::MeshId last_mesh = 0;
+    for (const std::uint32_t index : order_) {
+        const DrawCommand& command = scene.commands[index];
+        const assets::ShaderId shader = command.shader == 0 && command.texture == 0 && !command.transient ? assets::kShaderFlat : command.shader;
+        Program& program = program_for(shader, library);
         if (program.failed) continue;
-        prepare(program, scene, library.shader(command.shader), view_projection);
+        prepare(program, scene, library.shader(shader), view_projection);
 
         gl_.UniformMatrix4fv(program.model, 1, 0, command.model.data());
         gl_.Uniform4fv(program.tint, 1, reinterpret_cast<const float*>(&command.tint));
-        gl_.BindTexture(gl::kTexture2d, upload_texture(command.texture, library));
+        const gl::GLuint texture = upload_texture(command.texture, library);
+        if (texture != bound_texture_) {
+            gl_.BindTexture(gl::kTexture2d, texture);
+            bound_texture_ = texture;
+        }
 
         gl::GLsizei count = 0;
         if (command.transient) {
@@ -244,20 +279,52 @@ void Renderer::draw_pass(const Scene& scene, const assets::Library& library, con
             gl_.BindBuffer(gl::kElementArrayBuffer, stream_indices_);
             gl_.BufferData(gl::kElementArrayBuffer, static_cast<gl::GLsizeiptr>(data.indices.size() * sizeof(std::uint16_t)), data.indices.data(), gl::kStreamDraw);
             count = static_cast<gl::GLsizei>(data.indices.size());
+            bind_vertex_layout();
+            last_mesh = 0;
         } else {
             const GpuMesh* mesh = upload_mesh(command.mesh, library);
             if (!mesh) continue;
-            gl_.BindBuffer(gl::kArrayBuffer, mesh->vertices);
-            gl_.BindBuffer(gl::kElementArrayBuffer, mesh->indices);
+            if (command.mesh != last_mesh) {
+                gl_.BindBuffer(gl::kArrayBuffer, mesh->vertices);
+                gl_.BindBuffer(gl::kElementArrayBuffer, mesh->indices);
+                bind_vertex_layout();
+                last_mesh = command.mesh;
+            }
             count = mesh->count;
         }
-        bind_vertex_layout();
         gl_.DrawElements(gl::kTriangles, count, gl::kUnsignedShort, nullptr);
+        triangles_ += static_cast<std::uint64_t>(count) / 3;
+        ++draws_;
     }
+}
+
+bool Renderer::capture_ppm(const char* path, int width, int height) {
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4);
+    gl_.ReadPixels(0, 0, width, height, gl::kRgba, gl::kUnsignedByte, pixels.data());
+    std::FILE* file = std::fopen(path, "wb");
+    if (!file) return false;
+    std::fprintf(file, "P6\n%d %d\n255\n", width, height);
+    std::vector<std::uint8_t> row(static_cast<std::size_t>(width) * 3);
+    for (int y = height - 1; y >= 0; --y) {
+        const std::uint8_t* source = pixels.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(width) * 4;
+        for (int x = 0; x < width; ++x) {
+            row[static_cast<std::size_t>(x) * 3] = source[x * 4];
+            row[static_cast<std::size_t>(x) * 3 + 1] = source[x * 4 + 1];
+            row[static_cast<std::size_t>(x) * 3 + 2] = source[x * 4 + 2];
+        }
+        std::fwrite(row.data(), 1, row.size(), file);
+    }
+    std::fclose(file);
+    std::size_t transparent = 0;
+    for (std::size_t i = 3; i < pixels.size(); i += 4) transparent += pixels[i] != 255;
+    std::fprintf(stderr, "capture: %zu of %zu pixels with alpha below 255\n", transparent, pixels.size() / 4);
+    return true;
 }
 
 void Renderer::render(const Scene& scene, const assets::Library& library, Target target) {
     ++frame_;
+    triangles_ = 0;
+    draws_ = 0;
     if (library.uid() != library_uid_) {
         forget_content();
         library_uid_ = library.uid();
@@ -274,7 +341,9 @@ void Renderer::render(const Scene& scene, const assets::Library& library, Target
     gl_.Viewport(0, 0, target.width, target.height);
     gl_.ClearColor(scene.clear.x(), scene.clear.y(), scene.clear.z(), scene.clear.w());
     gl_.DepthMask(1);
+    gl_.ColorMask(1, 1, 1, 1);
     gl_.Clear(gl::kColorBufferBit | gl::kDepthBufferBit);
+    gl_.ColorMask(1, 1, 1, 0);
     gl_.Enable(gl::kDepthTest);
     gl_.DepthFunc(gl::kLessOrEqual);
     gl_.Disable(gl::kBlend);
@@ -287,6 +356,7 @@ void Renderer::render(const Scene& scene, const assets::Library& library, Target
                                        math::Mat4::look_at(camera.eye, camera.target, camera.up);
 
     bound_program_ = 0;
+    bound_texture_ = 0;
     draw_pass(scene, library, view_projection, false);
 
     gl_.Enable(gl::kBlend);
@@ -294,6 +364,7 @@ void Renderer::render(const Scene& scene, const assets::Library& library, Target
     gl_.DepthMask(0);
     draw_pass(scene, library, view_projection, true);
     gl_.DepthMask(1);
+    gl_.ColorMask(1, 1, 1, 1);
     gl_.Disable(gl::kBlend);
 }
 

@@ -20,12 +20,15 @@ class PaperPlane3D is Game {
       [0, 1, 4, 0, 4, 2, 0, 3, 4],
       Vec4.new(0.95, 0.45, 0.4, 1)
     )
+    Draw.light(Tuning.sunDirection, Tuning.sunColor, Tuning.skyLight)
     _scenery = Scenery.new()
-    Camera.setTarget(_planes[Multiplayer.playerId % 2], Vec3.new(0, 2.2, -7))
-    Camera.fov = 65
+    _cube = Model.cube(Vec3.new(0.7, 0.7, 0.7), Vec4.new(0.45, 0.85, 0.35, 1))
+    Camera.setTarget(_planes[Multiplayer.playerId % 2], Vec3.new(0, 1.3, -4))
+    Camera.fov = 48
   }
 
   update(dt) {
+    if (!_scenery.ready) return _scenery.step()
     var player = 0
     for (plane in _planes) {
       var before = (plane.distance / 100).floor
@@ -35,16 +38,28 @@ class PaperPlane3D is Game {
     }
   }
 
+  loading_() {
+    Draw.clear(Vec4.new(0.08, 0.12, 0.1, 1))
+    Draw.fog(Vec3.new(0.08, 0.12, 0.1), 900, 1000)
+    Draw.light(Tuning.sunDirection, Tuning.sunColor, Tuning.skyLight)
+    Draw.camera_(Vec3.new(0, 0.4, -4.5), Vec3.zero, 45)
+    Draw.model(_cube, Vec3.zero, Vec3.new(Game.time * 0.9, Game.time * 1.3, 0), Vec3.one)
+    Draw.bar(_scenery.progress)
+  }
+
   draw() {
+    if (!_scenery.ready) return loading_()
     var sky = Vec4.new(0.55, 0.75, 0.95, 1)
     Draw.clear(sky)
     Draw.fog(Vec3.new(sky.x, sky.y, sky.z), Tuning.fogStart, Tuning.fogEnd)
-    Draw.light(Vec3.new(-0.4, -1, -0.5), Vec3.new(0.85, 0.85, 0.8), Vec3.new(0.35, 0.38, 0.45))
+    Draw.light(Tuning.sunDirection, Tuning.sunColor, Tuning.skyLight)
     _scenery.draw(_planes[Multiplayer.playerId % 2].position)
     Draw.actor(_paper, _planes[0])
     Draw.actor(_redPaper, _planes[1])
     Draw.wind(_weather.at(Camera.position))
     Effects.draw(_effects)
+    Draw.vignette(Tuning.vignette)
+    Draw.hud()
   }
 
   save() {
@@ -54,6 +69,7 @@ class PaperPlane3D is Game {
   }
 
   load(state) {
+    _scenery.finish()
     for (i in 0..._planes.count) _planes[i].load(state[i])
   }
 }

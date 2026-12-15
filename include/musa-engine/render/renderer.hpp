@@ -26,6 +26,9 @@ public:
 
     void render(const Scene& scene, const assets::Library& library, Target target);
     std::vector<std::string> take_errors();
+    bool capture_ppm(const char* path, int width, int height);
+    std::uint64_t last_triangles() const { return triangles_; }
+    std::uint32_t last_draws() const { return draws_; }
 
 private:
     struct GpuMesh {
@@ -38,7 +41,7 @@ private:
         gl::GLuint id = 0;
         bool failed = false;
         std::uint64_t prepared_frame = 0;
-        gl::GLint viewproj = -1, model = -1, time = -1, wind = -1, camera = -1;
+        gl::GLint viewproj = -1, model = -1, time = -1, wind = -1, camera = -1, terrain = -1, terrain_c = -1;
         gl::GLint texture = -1, tint = -1, light_dir = -1, light_color = -1, ambient = -1, fog_color = -1, fog_range = -1;
         std::unordered_map<std::string, gl::GLint> custom;
     };
@@ -59,8 +62,12 @@ private:
     gl::GLuint stream_vertices_ = 0;
     gl::GLuint stream_indices_ = 0;
     std::uint64_t frame_ = 0;
+    std::uint64_t triangles_ = 0;
+    std::uint32_t draws_ = 0;
     std::uint64_t library_uid_ = 0;
     gl::GLuint bound_program_ = 0;
+    gl::GLuint bound_texture_ = 0;
+    std::vector<std::uint32_t> order_;
     std::vector<std::string> errors_;
     std::unordered_map<assets::ShaderId, Program> programs_;
     std::unordered_map<assets::MeshId, GpuMesh> meshes_;

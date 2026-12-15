@@ -78,8 +78,12 @@ void Runtime::draw() {
     if (faulted_) return;
     Instance& i = *instance_;
     i.scene.commands.clear();
+    i.scene.transients.clear();
+    i.scene.instances = 0;
     if (auto ok = i.vm->draw(); !ok) fault(ok.error());
 }
+
+void Runtime::set_fps(float fps) { instance_->scene.fps = fps; }
 
 const render::Scene& Runtime::scene() const { return instance_->scene; }
 

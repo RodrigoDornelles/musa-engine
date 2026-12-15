@@ -1,3 +1,5 @@
+#include <chrono>
+#include <cstdlib>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -210,14 +212,52 @@ RETRO_API void retro_reset() {
     core->frame = 0;
 }
 
+namespace {
+
+using Clock = std::chrono::steady_clock;
+
+struct Perf {
+    static constexpr unsigned kWindow = 300;
+    Clock::time_point window_start = Clock::now();
+    double update = 0, script_draw = 0, gl = 0;
+    unsigned frames = 0;
+
+    static double ms(Clock::time_point from, Clock::time_point to) { return std::chrono::duration<double, std::milli>(to - from).count(); }
+
+    void report(std::size_t commands, std::uint64_t triangles) {
+        if (++frames < kWindow) return;
+        const auto now = Clock::now();
+        const double wall = ms(window_start, now);
+        char text[160];
+        std::snprintf(text, sizeof text, "perf: %.1f fps, per frame update %.2f ms, script draw %.2f ms, gl submit %.2f ms, %zu draw commands, %llu triangles", frames * 1000.0 / wall,
+                      update / frames, script_draw / frames, gl / frames, commands, static_cast<unsigned long long>(triangles));
+        log(RETRO_LOG_INFO, text);
+        window_start = now;
+        update = script_draw = gl = 0;
+        frames = 0;
+    }
+};
+
+Perf perf;
+
+}
+
 RETRO_API void retro_run() {
     if (!core) return;
     bool options_changed = false;
     if (environment(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &options_changed) && options_changed) refresh_options();
 
+    const auto t0 = Clock::now();
     input_poll();
     core->session->update(1.0f / 60.0f);
-    core->runtime->update(read_input());
+    static Clock::time_point last_run = t0;
+    const double wall = Perf::ms(last_run, t0) / 1000.0;
+    last_run = t0;
+    unsigned steps = 1;
+    if (core->session->player_count() <= 1 && wall > 1.5 / 60.0) steps = static_cast<unsigned>(std::min(wall * 60.0 + 0.5, 4.0));
+    const auto input = read_input();
+    for (unsigned step = 0; step < steps; ++step) core->runtime->update(input);
+    perf.update += Perf::ms(t0, Clock::now());
 
     if (core->hot_reload && ++core->frame % kReloadPollFrames == 0 && core->runtime->script_changed()) {
         switch (core->runtime->reload()) {
@@ -228,11 +268,29 @@ RETRO_API void retro_run() {
     }
 
     if (!video_enabled()) return;
+    const auto t1 = Clock::now();
+    static Clock::time_point last_frame = t1;
+    static float smooth_fps = 60.0f;
+    const float dt = static_cast<float>(Perf::ms(last_frame, t1));
+    last_frame = t1;
+    if (dt > 0.1f) smooth_fps += (1000.0f / dt - smooth_fps) * 0.05f;
+    core->runtime->set_fps(smooth_fps);
     core->runtime->draw();
+    const auto t2 = Clock::now();
+    perf.script_draw += Perf::ms(t1, t2);
     if (core->renderer) {
         core->renderer->render(core->runtime->scene(), core->runtime->library(), {static_cast<unsigned>(hardware.get_current_framebuffer()), static_cast<int>(core->width), static_cast<int>(core->height)});
         for (const std::string& error : core->renderer->take_errors()) log(RETRO_LOG_ERROR, error);
+        static const char* shot_path = std::getenv("MUSA_SHOT");
+        static const long shot_frame = std::getenv("MUSA_SHOT_FRAME") ? std::atol(std::getenv("MUSA_SHOT_FRAME")) : 600;
+        static long shot_counter = 0;
+        if (shot_path && ++shot_counter == shot_frame) {
+            const bool saved = core->renderer->capture_ppm(shot_path, static_cast<int>(core->width), static_cast<int>(core->height));
+            log(RETRO_LOG_INFO, saved ? "framebuffer captured" : "framebuffer capture failed");
+        }
         video_refresh(RETRO_HW_FRAME_BUFFER_VALID, core->width, core->height, 0);
+        perf.gl += Perf::ms(t2, Clock::now());
+        perf.report(core->runtime->scene().commands.size(), core->renderer->last_triangles());
     } else {
         video_refresh(nullptr, core->width, core->height, 0);
     }

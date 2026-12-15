@@ -112,6 +112,36 @@ Result<MeshData> build_tuft(unsigned blades, float area, float width, float heig
     return checked(std::move(mesh));
 }
 
+Result<MeshData> build_clumps(unsigned count, float area, float width, float height, std::uint64_t seed, Vec4 tint) {
+    if (count < 1 || count > 8000) return failure("clumps needs 1..8000 clumps");
+    math::Random random{seed};
+    MeshData mesh;
+    mesh.vertices.reserve(count * 8);
+    for (unsigned i = 0; i < count; ++i) {
+        const Vec3 root{(random.unit() - 0.5f) * area, 0.0f, (random.unit() - 0.5f) * area};
+        const float yaw = random.unit() * math::kTau;
+        const float size = random.range(0.75f, 1.25f);
+        const float shade = random.range(0.85f, 1.1f);
+        const Vec4 color{tint.x() * shade, tint.y() * shade, tint.z() * shade, tint.w()};
+        for (int quad = 0; quad < 2; ++quad) {
+            const float angle = yaw + static_cast<float>(quad) * math::kPi * 0.5f;
+            const Vec3 across{math::cos(angle), 0, math::sin(angle)};
+            const float half = width * size * 0.5f;
+            const float tall = height * size;
+            const auto first = static_cast<std::uint16_t>(mesh.vertices.size());
+            const Vec3 corners[4] = {root - across * half, root + across * half, root + across * half + Vec3{0, tall, 0}, root - across * half + Vec3{0, tall, 0}};
+            const float uv[4][2] = {{0, 1}, {1, 1}, {1, 0}, {0, 0}};
+            for (int k = 0; k < 4; ++k) {
+                Vertex vertex = make_vertex(corners[k], {0, 1, 0}, uv[k][0], uv[k][1], color);
+                set_sway(vertex, k < 2 ? 0.0f : kBladeSway);
+                mesh.vertices.push_back(vertex);
+            }
+            for (std::uint16_t k : {0, 1, 2, 0, 2, 3}) mesh.indices.push_back(static_cast<std::uint16_t>(first + k));
+        }
+    }
+    return checked(std::move(mesh));
+}
+
 Result<MeshData> build_rock(unsigned rings, unsigned segments, float radius, float roughness, std::uint64_t seed, Vec4 color) {
     auto sphere = build_sphere(rings, segments, 1.0f, color);
     if (!sphere) return sphere;

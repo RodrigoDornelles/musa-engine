@@ -48,7 +48,11 @@ void Library::release(MeshId id) {
 
 const MeshData* Library::mesh(MeshId id) const { return id >= 1 && id <= meshes_.size() && alive_[id - 1] ? &meshes_[id - 1] : nullptr; }
 
+MeshData* Library::mesh(MeshId id) { return id >= 1 && id <= meshes_.size() && alive_[id - 1] ? &meshes_[id - 1] : nullptr; }
+
 const TextureData* Library::texture(TextureId id) const { return id >= 1 && id <= textures_.size() ? &textures_[id - 1] : nullptr; }
+
+TextureData* Library::texture(TextureId id) { return id >= 1 && id <= textures_.size() ? &textures_[id - 1] : nullptr; }
 
 const ShaderData* Library::shader(ShaderId id) const { return id >= 1 && id <= shaders_.size() ? &shaders_[id - 1] : nullptr; }
 

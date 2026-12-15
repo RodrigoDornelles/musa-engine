@@ -21,6 +21,7 @@ struct TextureData {
     int width = 0;
     int height = 0;
     PixelFormat format = PixelFormat::Rgb565;
+    bool smooth = false;
     std::vector<std::uint8_t> bytes;
 
     void put(int x, int y, unsigned r, unsigned g, unsigned b, unsigned a = 255);
