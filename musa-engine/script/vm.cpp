@@ -15,7 +15,7 @@ namespace {
 constexpr int kSlots = 64;
 constexpr const char* kEngineModule = "musa";
 constexpr const char* kEngineImports =
-    "import \"musa\" for Math, Vec2, Vec3, Vec4, Random, Engine, Button, Axis, Input, Multiplayer, PixelFormat, Texture, Model, Actor, Draw, Camera, Game, Scatter, Collision, Layer, Hit, Shader, Wind, Particles, Grass, Terrain, Sun, Load, Scheduler, Task\n";
+    "import \"musa\" for Math, Vec2, Vec3, Vec4, Random, Engine, Button, Axis, Input, Multiplayer, PixelFormat, Texture, Model, Voxels, Actor, Draw, Camera, Game, Scatter, Collision, Layer, Hit, Shader, Wind, Particles, Grass, Terrain, Sun, Load, Scheduler, Task\n";
 constexpr int kMaxDepth = 40;
 
 Vm& self(WrenVM* vm) { return *static_cast<Vm*>(wrenGetUserData(vm)); }

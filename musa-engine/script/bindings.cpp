@@ -451,6 +451,40 @@ void model_mesh(WrenVM* vm) {
     deliver_mesh(vm, assets::build_from_triangles(positions, indices, color));
 }
 
+void model_voxels(WrenVM* vm) {
+    wrenEnsureSlots(vm, 8);
+    double dims[4];
+    for (int i = 0; i < 4; ++i) {
+        if (!require_number(vm, 1 + i, dims[i])) return;
+    }
+    double shade = 0;
+    if (!require_number(vm, 7, shade)) return;
+    if (wrenGetSlotType(vm, 5) != WREN_TYPE_LIST || wrenGetSlotType(vm, 6) != WREN_TYPE_LIST) return fail(vm, "voxels need a list of cells and a list of colors");
+    std::vector<std::uint8_t> cells;
+    const int cell_count = wrenGetListCount(vm, 5);
+    cells.reserve(static_cast<std::size_t>(cell_count));
+    for (int i = 0; i < cell_count; ++i) {
+        wrenGetListElement(vm, 5, i, 0);
+        double value = 0;
+        if (!require_number(vm, 0, value)) return;
+        cells.push_back(static_cast<std::uint8_t>(value));
+    }
+    std::vector<Vec4> palette;
+    const int color_count = wrenGetListCount(vm, 6);
+    for (int i = 0; i < color_count; ++i) {
+        wrenGetListElement(vm, 6, i, 0);
+        Vec4 color;
+        if (!require_color(vm, 0, color)) return;
+        palette.push_back(color);
+    }
+    deliver_mesh(vm, assets::build_voxels(static_cast<unsigned>(dims[0]), static_cast<unsigned>(dims[1]), static_cast<unsigned>(dims[2]), static_cast<float>(dims[3]), cells, palette, static_cast<float>(shade)));
+}
+
+void model_release(WrenVM* vm) {
+    double id = 0;
+    if (require_number(vm, 1, id)) vm_of(vm).host().library.release(static_cast<assets::MeshId>(id));
+}
+
 void model_load(WrenVM* vm) {
     std::string relative, node;
     double height = 0;
@@ -1250,6 +1284,8 @@ const std::map<std::string, WrenForeignMethodFn, std::less<>>& table() {
         add(true, "Shader", "set_(_,_,_)", shader_set);
         add(true, "Model", "tuft_(_,_,_,_,_,_,_)", model_tuft);
         add(true, "Model", "rock_(_,_,_,_,_,_)", model_rock);
+        add(true, "Model", "voxels_(_,_,_,_,_,_,_)", model_voxels);
+        add(true, "Model", "release_(_)", model_release);
         add(true, "Model", "grass_(_,_,_,_,_,_)", model_grass);
         add(true, "Wind", "create_(_)", wind_create);
         add(true, "Wind", "at_(_,_,_)", wind_at);

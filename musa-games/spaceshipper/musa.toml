@@ -1,0 +1,6 @@
+[musa.options]
+game="source/game.wren"
+
+[core.options]
+musa-resolution="1280x720"
+musa-workers="2"
