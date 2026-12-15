@@ -11,6 +11,7 @@ struct BakeLight {
     math::Vec3 toward{0, 1, 0};
     math::Vec3 color{1, 1, 1};
     math::Vec3 ambient{0, 0, 0};
+    math::Vec3 ground{0, 0, 0};
     bool lit = false;
 };
 

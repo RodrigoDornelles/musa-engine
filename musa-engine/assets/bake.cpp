@@ -44,8 +44,9 @@ void rasterize(const Vertex (&v)[3], const float low[3], float cx, float width, 
     if (light.lit) {
         const Vec3 a = position_of(v[0]), b = position_of(v[1]), c = position_of(v[2]);
         const Vec3 n = math::normalized(math::cross(b - a, c - a));
-        const float diffuse = std::fabs(math::dot(n, light.toward));
-        for (int k = 0; k < 3; ++k) shade[k] = std::min(1.0f, light.ambient[k] + light.color[k] * diffuse);
+        const float diffuse = std::max(math::dot(n, light.toward) + 0.2f, 0.0f) * 0.8333f;
+        const float up = n.y() * 0.5f + 0.5f;
+        for (int k = 0; k < 3; ++k) shade[k] = std::min(1.0f, light.ground[k] + (light.ambient[k] - light.ground[k]) * up + light.color[k] * diffuse);
     }
 
     const int x0 = std::max(0, static_cast<int>(std::floor(std::min({sx[0], sx[1], sx[2]}))));

@@ -213,8 +213,13 @@ class Model {
   foreign static sphere_(rings, segments, radius, color)
   foreign static mesh_(positions, indices, color)
   foreign static load_(path, node, height, format)
-  foreign static paint_(mesh, color)
-  paintBrown(color) { Model.paint_(_mesh, color) }
+  foreign static paint_(mesh, color, leaves)
+  foreign static facet_(mesh)
+  foreign static shade_(mesh, floor)
+  paintBrown(color) { Model.paint_(_mesh, color, 0) }
+  paintLeaves(color) { Model.paint_(_mesh, color, 1) }
+  facet() { Model.facet_(_mesh) }
+  shade(floor) { Model.shade_(_mesh, floor) }
   static cube(half) { Model.new_(cube_(half, Vec4.white), null) }
   static cube(half, color) { Model.new_(cube_(half, color), null) }
   static grid(columns, rows, width, depth, amplitude, seed, color, uvRepeat) {
@@ -241,11 +246,11 @@ class Hit {
 }
 
 class Scatter {
-  static keys_ { ["cell", "density", "perCell", "layer", "bands", "tightness", "altLow", "altHigh", "lodNear", "lodFar", "impostor", "jitter", "spacing", "band", "tilt", "trunk", "core", "coreDensity", "flatBand", "flatCosine"] }
+  static keys_ { ["cell", "density", "perCell", "layer", "bands", "tightness", "altLow", "altHigh", "lodNear", "lodFar", "impostor", "jitter", "spacing", "band", "tilt", "trunk", "core", "coreDensity", "flatBand", "flatCosine", "shadow", "shadowRange"] }
   construct new(seed) {
     _id = Scatter.create_(seed)
     _o = {"cell": 10, "density": 0.5, "perCell": 1, "layer": 0, "bands": 5, "tightness": 0.85, "altLow": 0, "altHigh": 0, "lodNear": 0, "lodFar": 0,
-      "impostor": 0, "jitter": 1, "spacing": 0, "band": 0, "tilt": 0, "trunk": 0, "core": 0, "coreDensity": 1, "flatBand": 0, "flatCosine": -2}
+      "impostor": 0, "jitter": 1, "spacing": 0, "band": 0, "tilt": 0, "trunk": 0, "core": 0, "coreDensity": 1, "flatBand": 0, "flatCosine": -2, "shadow": 0, "shadowRange": 0}
     Scatter.all_.add(this)
   }
   static all_ { __all == null ? (__all = []) : __all }
@@ -276,6 +281,10 @@ class Scatter {
   flat(band, degrees) {
     _o["flatBand"] = band
     set_("flatCosine", Math.cos(degrees * 0.017453292519943295))
+  }
+  shadows(strength, range) {
+    _o["shadow"] = strength
+    set_("shadowRange", range)
   }
   thin(halfWidth, keep) {
     _o["core"] = halfWidth
@@ -452,6 +461,9 @@ class Draw {
   foreign static wind_(velocity)
   foreign static clear_(color)
   foreign static light_(direction, color, ambient)
+  foreign static bounce_(color)
+  foreign static shadowModel_(mesh, position, rotation, scale, strength)
+  foreign static shadow_(position, radius, strength)
   foreign static fog_(color, start, end)
   foreign static camera_(eye, target, fovDegrees)
   static model(model, position, rotation, scale) {
@@ -462,7 +474,19 @@ class Draw {
   static clear(color) { clear_(color) }
   static wind(velocity) { wind_(velocity) }
   static light(direction, color, ambient) { light_(direction, color, ambient) }
+  static bounce(color) { bounce_(color) }
+  static shadowActor(model, actor, strength) { shadowModel_(model.mesh, actor.position, actor.rotation, actor.scale, strength) }
+  static shadow(position, radius, strength) { shadow_(position, radius, strength) }
   static fog(color, start, end) { fog_(color, start, end) }
+}
+
+class Sun {
+  static direction(azimuth, elevation) {
+    var a = azimuth * 0.017453292519943295
+    var e = elevation * 0.017453292519943295
+    var c = Math.cos(e)
+    return Vec3.new(-Math.sin(a) * c, -Math.sin(e), -Math.cos(a) * c)
+  }
 }
 
 class Camera {

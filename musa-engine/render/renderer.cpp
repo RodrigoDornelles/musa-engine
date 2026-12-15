@@ -126,6 +126,7 @@ Renderer::Program& Renderer::program_for(assets::ShaderId id, const assets::Libr
     program.light_dir = at("u_light_dir");
     program.light_color = at("u_light_color");
     program.ambient = at("u_ambient");
+    program.ground = at("u_ground");
     program.fog_color = at("u_fog_color");
     program.fog_range = at("u_fog_range");
     return program;
@@ -151,6 +152,7 @@ void Renderer::prepare(Program& program, const Scene& scene, const assets::Shade
     gl_.Uniform3fv(program.light_dir, 1, reinterpret_cast<const float*>(&toward_light));
     gl_.Uniform3fv(program.light_color, 1, reinterpret_cast<const float*>(&scene.light.color));
     gl_.Uniform3fv(program.ambient, 1, reinterpret_cast<const float*>(&scene.light.ambient));
+    gl_.Uniform3fv(program.ground, 1, reinterpret_cast<const float*>(&scene.light.ground));
     gl_.Uniform3fv(program.fog_color, 1, reinterpret_cast<const float*>(&scene.fog.color));
     gl_.Uniform2fv(program.fog_range, 1, fog_range);
     gl_.Uniform1i(program.texture, 0);

@@ -30,9 +30,28 @@ class Tuning {
   static treeBands { 12 }
   static treeTightness { 0.85 }
   static treeDensity { 0.62 }
-  static sunDirection { Vec3.new(-0.4, -1, -0.5) }
-  static sunColor { Vec3.new(0.85, 0.85, 0.8) }
-  static skyLight { Vec3.new(0.35, 0.38, 0.45) }
+  static sunAzimuth { 60 }
+  static sunElevation { 46 }
+  static dayLength { 240 }
+  static timeSpeed { 1 }
+  static dayStart { 10 }
+  static fixedHour { -1 }
+  static overcast { 0 }
+  static sunMaxElevation { 62 }
+  static moonMaxElevation { 48 }
+  static moonStrength { 0.55 }
+  static sunDirection(time) { Sun.direction(sunAzimuth, sunElevation) }
+  static sunColor { Vec3.new(0.98, 0.9, 0.74) }
+  static skyLight { Vec3.new(0.4, 0.47, 0.62) }
+  static bounceLight { Vec3.new(0.3, 0.34, 0.2) }
+  static leafColors { [Vec4.new(0.3, 0.58, 0.22, 1), Vec4.new(0.24, 0.52, 0.25, 1), Vec4.new(0.36, 0.62, 0.2, 1), Vec4.new(0.2, 0.46, 0.28, 1), Vec4.new(0.42, 0.62, 0.22, 1), Vec4.new(0.28, 0.55, 0.3, 1)] }
+  static treeShade { 0.62 }
+  static treeShadow { 0.5 }
+  static treeShadowRange { 95 }
+  static rockShadowRange { 60 }
+  static cloudShadow { 0.25 }
+  static cloudShadowRange { 220 }
+  static planeShadow { 0.9 }
 
   static hillHeight { 7 }
   static hillLength { 140 }

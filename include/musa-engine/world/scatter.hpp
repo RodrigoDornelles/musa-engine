@@ -20,6 +20,9 @@ struct Kind {
     std::vector<assets::Vertex> templates;
     float billboard_height = 0.0f;
     float billboard_aspect = 1.0f;
+    float shadow_height = 0.0f;
+    float shadow_canopy = 0.0f;
+    float shadow_trunk = 0.0f;
     assets::ShaderId shader = 0;
     assets::TextureId texture = 0;
     Shape shape;
@@ -76,6 +79,8 @@ struct ScatterSettings {
     float core_density = 1.0f;
     float flat_band = 0.0f;
     float flat_cosine = -2.0f;
+    float shadow = 0.0f;
+    float shadow_range = 0.0f;
 };
 
 class Scatter {
@@ -84,6 +89,8 @@ public:
     const Terrain* ground = nullptr;
     assets::TextureId atlas = 0;
     unsigned atlas_rows = 0;
+    render::Light baked_light;
+    bool baked = false;
 
     unsigned add_kind(Kind kind);
     void add_clearing(Clearing clearing) {

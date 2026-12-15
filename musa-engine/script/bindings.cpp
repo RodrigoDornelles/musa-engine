@@ -18,6 +18,7 @@
 #include "musa-engine/render/shader_source.hpp"
 #include "musa-engine/script/vm.hpp"
 #include "musa-engine/world/particles.hpp"
+#include "musa-engine/world/shadow.hpp"
 
 namespace musa::script {
 
@@ -473,22 +474,41 @@ void model_load(WrenVM* vm) {
 }
 
 void model_paint(WrenVM* vm) {
-    double id = 0;
+    double id = 0, leaves = 0;
     Vec4 color;
-    if (!require_number(vm, 1, id) || !require_color(vm, 2, color)) return;
+    if (!require_number(vm, 1, id) || !require_color(vm, 2, color) || !require_number(vm, 3, leaves)) return;
     assets::MeshData* mesh = vm_of(vm).host().library.mesh(static_cast<assets::MeshId>(id));
     if (!mesh) return fail(vm, "paint needs a loaded model");
     const auto to_byte = [](float v) { return static_cast<std::uint8_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
     unsigned painted = 0;
     for (assets::Vertex& vertex : mesh->vertices) {
         const float r = vertex.color[0], g = vertex.color[1], b = vertex.color[2];
-        if (r < g * 1.15f || r < b * 1.2f) continue;
+        const bool leaf = g > r + 10.0f && g > b + 10.0f;
+        if (leaves != 0.0 ? !leaf : (r < g * 1.15f || r < b * 1.2f)) continue;
         vertex.color[0] = to_byte(color.x());
         vertex.color[1] = to_byte(color.y());
         vertex.color[2] = to_byte(color.z());
         ++painted;
     }
     wrenSetSlotDouble(vm, 0, static_cast<double>(painted));
+}
+
+void model_facet(WrenVM* vm) {
+    double id = 0;
+    if (!require_number(vm, 1, id)) return;
+    assets::MeshData* mesh = vm_of(vm).host().library.mesh(static_cast<assets::MeshId>(id));
+    if (!mesh) return fail(vm, "facet needs a loaded model");
+    assets::orient_outward(*mesh);
+    if (mesh->indices.size() <= assets::kMaxVertices) *mesh = assets::flatten(*mesh);
+    wrenSetSlotDouble(vm, 0, static_cast<double>(mesh->vertices.size()));
+}
+
+void model_shade(WrenVM* vm) {
+    double id = 0, floor = 0;
+    if (!require_number(vm, 1, id) || !require_number(vm, 2, floor)) return;
+    assets::MeshData* mesh = vm_of(vm).host().library.mesh(static_cast<assets::MeshId>(id));
+    if (!mesh) return fail(vm, "shade needs a loaded model");
+    assets::bake_height_shade(*mesh, static_cast<float>(floor));
 }
 
 void texture_checker(WrenVM* vm) {
@@ -810,7 +830,7 @@ void scatter_configure(WrenVM* vm) {
     world::Scatter* scatter = scatter_at(vm, 1);
     if (!scatter) return;
     std::vector<double> v;
-    if (!read_numbers(vm, 2, v) || v.size() != 20) return fail(vm, "scatter configure needs 20 values");
+    if (!read_numbers(vm, 2, v) || v.size() != 22) return fail(vm, "scatter configure needs 22 values");
     if (v[0] <= 0 || v[2] < 1 || v[2] > 16) return fail(vm, "scatter needs cell > 0 and 1..16 per cell");
     scatter->invalidate();
     world::ScatterSettings& s = scatter->settings;
@@ -834,6 +854,8 @@ void scatter_configure(WrenVM* vm) {
     s.core_density = static_cast<float>(v[17]);
     s.flat_band = static_cast<float>(v[18]);
     s.flat_cosine = static_cast<float>(v[19]);
+    s.shadow = static_cast<float>(v[20]);
+    s.shadow_range = static_cast<float>(v[21]);
 }
 
 constexpr int kImpostorSize = 128;
@@ -855,10 +877,25 @@ void scatter_add(WrenVM* vm) {
     kind.max_scale = static_cast<float>(v[4]);
     kind.shape = world::fit_shape(*mesh, scatter->settings.bands, scatter->settings.tightness, scatter->settings.trunk > 0.0f ? scatter->settings.trunk : 1.0f);
     kind.shader = static_cast<assets::ShaderId>(v[5]);
+    {
+        float top = 0.0f;
+        for (const assets::Vertex& vertex : mesh->vertices) top = std::max(top, vertex.position[1]);
+        float canopy = 0.0f, trunk = 0.0f;
+        for (const assets::Vertex& vertex : mesh->vertices) {
+            const float radius = __builtin_sqrtf(vertex.position[0] * vertex.position[0] + vertex.position[2] * vertex.position[2]);
+            if (vertex.position[1] > top * 0.4f) canopy = std::max(canopy, radius);
+            if (vertex.position[1] < top * 0.15f) trunk = std::max(trunk, radius);
+        }
+        kind.shadow_height = top;
+        kind.shadow_canopy = canopy * 0.85f;
+        kind.shadow_trunk = std::clamp(trunk * 0.9f, 0.04f, std::max(0.04f, kind.shadow_canopy * 0.25f));
+    }
     Host& host = vm_of(vm).host();
     if (v[6] != 0.0 && scatter->settings.impostor && scatter->atlas_rows < world::kImpostorRows) {
         const render::Light& light = host.scene.light;
-        assets::BakeLight bake_light{-math::normalized(light.direction), light.color, light.ambient, true};
+        assets::BakeLight bake_light{-math::normalized(light.direction), light.color, light.ambient, light.ground, true};
+        scatter->baked_light = light;
+        scatter->baked = true;
         assets::Impostor sheet = assets::bake_views(*mesh, world::kImpostorCell, world::kImpostorViews, bake_light);
         if (!scatter->atlas) {
             assets::TextureData atlas = assets::make_texture(world::kImpostorCell * world::kImpostorViews, world::kImpostorCell * static_cast<int>(world::kImpostorRows), assets::PixelFormat::Rgb565);
@@ -940,7 +977,39 @@ void draw_clear(WrenVM* vm) {
 void draw_light(WrenVM* vm) {
     Vec3 direction, color, ambient;
     if (!require_vec(vm, 1, 3, direction) || !require_vec(vm, 2, 3, color) || !require_vec(vm, 3, 3, ambient)) return;
-    vm_of(vm).host().scene.light = {math::normalized(direction), color, ambient};
+    vm_of(vm).host().scene.light = {math::normalized(direction), color, ambient, ambient};
+}
+
+void draw_shadow_model(WrenVM* vm) {
+    double mesh_id = 0, strength = 0;
+    Vec3 position, rotation, scale;
+    if (!require_number(vm, 1, mesh_id) || !require_vec(vm, 2, 3, position) || !require_vec(vm, 3, 3, rotation) || !require_vec(vm, 4, 3, scale) || !require_number(vm, 5, strength)) return;
+    Host& host = vm_of(vm).host();
+    const assets::MeshData* mesh = host.library.mesh(static_cast<assets::MeshId>(mesh_id));
+    if (!mesh) return;
+    world::ShadowBatch batch{&host.terrain, host.scene.light, host.scene.camera.eye};
+    const math::Mat4 model = math::Mat4::translation(position) * math::Mat4::rotation_y(rotation.y()) * math::Mat4::rotation_x(rotation.x()) * math::Mat4::rotation_z(rotation.z()) * math::Mat4::scaling(scale);
+    const float height = std::max(position.y() - batch.project(position).y(), 0.0f);
+    batch.silhouette(*mesh, model, static_cast<float>(strength) * batch.strength() * std::clamp(1.0f - height / 40.0f, 0.3f, 1.0f));
+    batch.flush(host.scene);
+}
+
+void draw_bounce(WrenVM* vm) {
+    Vec3 color;
+    if (require_vec(vm, 1, 3, color)) vm_of(vm).host().scene.light.ground = color;
+}
+
+void draw_shadow(WrenVM* vm) {
+    Vec3 position;
+    double radius = 0, strength = 0;
+    if (!require_vec(vm, 1, 3, position) || !require_number(vm, 2, radius) || !require_number(vm, 3, strength)) return;
+    Host& host = vm_of(vm).host();
+    world::ShadowBatch batch{&host.terrain, host.scene.light, host.scene.camera.eye};
+    const Vec3 ground = batch.project(position);
+    const float height = std::max(position.y() - ground.y(), 0.0f);
+    const float fade = std::clamp(1.0f - height / 40.0f, 0.3f, 1.0f);
+    batch.blob(ground, static_cast<float>(radius) * (1.0f + height * 0.03f), static_cast<float>(strength) * batch.strength() * fade);
+    batch.flush(host.scene);
 }
 
 void draw_fog(WrenVM* vm) {
@@ -1018,7 +1087,9 @@ const std::map<std::string, WrenForeignMethodFn, std::less<>>& table() {
         add(true, "Model", "sphere_(_,_,_,_)", model_sphere);
         add(true, "Model", "mesh_(_,_,_)", model_mesh);
         add(true, "Model", "load_(_,_,_,_)", model_load);
-        add(true, "Model", "paint_(_,_)", model_paint);
+        add(true, "Model", "paint_(_,_,_)", model_paint);
+        add(true, "Model", "facet_(_)", model_facet);
+        add(true, "Model", "shade_(_,_)", model_shade);
         add(true, "Texture", "checker_(_,_,_,_,_)", texture_checker);
         add(true, "Texture", "noise_(_,_,_,_,_)", texture_noise);
         add(true, "Texture", "load_(_,_)", texture_load);
@@ -1046,6 +1117,9 @@ const std::map<std::string, WrenForeignMethodFn, std::less<>>& table() {
         add(true, "Particles", "emit_(_,_,_,_,_)", particles_emit);
         add(true, "Draw", "clear_(_)", draw_clear);
         add(true, "Draw", "light_(_,_,_)", draw_light);
+        add(true, "Draw", "bounce_(_)", draw_bounce);
+        add(true, "Draw", "shadowModel_(_,_,_,_,_)", draw_shadow_model);
+        add(true, "Draw", "shadow_(_,_,_)", draw_shadow);
         add(true, "Draw", "fog_(_,_,_)", draw_fog);
         add(true, "Draw", "camera_(_,_,_)", draw_camera);
         return m;

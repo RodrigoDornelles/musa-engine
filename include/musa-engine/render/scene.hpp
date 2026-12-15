@@ -39,6 +39,7 @@ struct Light {
     math::Vec3 direction{-0.4f, -1.0f, -0.3f};
     math::Vec3 color{1.0f, 1.0f, 1.0f};
     math::Vec3 ambient{0.25f, 0.25f, 0.3f};
+    math::Vec3 ground{0.25f, 0.25f, 0.3f};
 };
 
 struct Fog {

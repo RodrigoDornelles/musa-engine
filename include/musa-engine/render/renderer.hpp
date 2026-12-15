@@ -42,7 +42,7 @@ private:
         bool failed = false;
         std::uint64_t prepared_frame = 0;
         gl::GLint viewproj = -1, model = -1, time = -1, wind = -1, camera = -1, terrain = -1, terrain_c = -1;
-        gl::GLint texture = -1, tint = -1, light_dir = -1, light_color = -1, ambient = -1, fog_color = -1, fog_range = -1;
+        gl::GLint texture = -1, tint = -1, light_dir = -1, light_color = -1, ambient = -1, ground = -1, fog_color = -1, fog_range = -1;
         std::unordered_map<std::string, gl::GLint> custom;
     };
 

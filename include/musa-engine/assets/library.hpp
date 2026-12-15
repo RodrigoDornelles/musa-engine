@@ -22,6 +22,7 @@ inline constexpr ShaderId kShaderTerrain = 0xFFFFFF04u;
 inline constexpr ShaderId kShaderGround = 0xFFFFFF05u;
 inline constexpr ShaderId kShaderFlat = 0xFFFFFF06u;
 inline constexpr ShaderId kShaderHud = 0xFFFFFF07u;
+inline constexpr ShaderId kShaderShadow = 0xFFFFFF08u;
 inline constexpr ShaderId kShaderBuiltinFirst = 0xFFFFFF00u;
 
 struct UniformValue {

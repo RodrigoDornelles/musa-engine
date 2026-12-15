@@ -6,6 +6,7 @@
 #include "musa-engine/assets/bake.hpp"
 #include "musa-engine/math/random.hpp"
 #include "musa-engine/math/trig.hpp"
+#include "musa-engine/world/shadow.hpp"
 
 namespace musa::world {
 
@@ -64,7 +65,7 @@ float fast_angle(float x, float z) {
 unsigned Scatter::add_kind(Kind kind) {
     total_weight_ += kind.weight;
     max_reach_ = std::max(max_reach_, kind.shape.reach * kind.max_scale);
-    max_tall_ = std::max(max_tall_, kind.billboard_height * kind.max_scale);
+    max_tall_ = std::max(max_tall_, std::max(kind.billboard_height, kind.shadow_height) * kind.max_scale);
     kinds_.push_back(kind);
     invalidate();
     return static_cast<unsigned>(kinds_.size() - 1);
@@ -149,7 +150,11 @@ void Scatter::draw(float range, float cone_cosine, float inner, render::Scene& s
     const auto lo_z = static_cast<std::int64_t>(std::floor((camera.eye.z() - range) / settings.cell));
     const auto hi_z = static_cast<std::int64_t>(std::floor((camera.eye.z() + range) / settings.cell));
 
-    const float cell_bound = settings.cell * 0.75f + 4.0f;
+    ShadowBatch shadows{ground, scene.light, camera.eye};
+    const bool shading = settings.shadow > 0.0f && settings.shadow_range > 0.0f;
+    const float shadow_alpha = settings.shadow * shadows.strength();
+    const bool floating = settings.altitude_high > 0.0f;
+    const float cell_bound = settings.cell * 0.75f + 4.0f + (shading ? shadows.length_of(max_tall_) : 0.0f);
     for (std::int64_t cz = lo_z; cz <= hi_z; ++cz) {
         for (std::int64_t cx = lo_x; cx <= hi_x; ++cx) {
             const Vec3 middle{(static_cast<float>(cx) + 0.5f) * settings.cell, camera.eye.y(), (static_cast<float>(cz) + 0.5f) * settings.cell};
@@ -164,6 +169,15 @@ void Scatter::draw(float range, float cone_cosine, float inner, render::Scene& s
                 const Vec3 offset = instance->position - camera.eye;
                 const float distance = math::length(offset);
                 const float bound = kind.shape.reach * instance->scale + kind.billboard_height * instance->scale + 2.0f;
+                const float reach = shading ? bound + shadows.length_of(kind.shadow_height * instance->scale) + kind.shadow_canopy * instance->scale : bound;
+                if (shading && distance < settings.shadow_range + reach && !(distance > reach && math::dot(offset, forward) < cone_cosine * distance - reach)) {
+                    const float fade = std::clamp((settings.shadow_range - distance) / (settings.shadow_range * 0.35f), 0.0f, 1.0f);
+                    if (floating) {
+                        shadows.blob(shadows.project(instance->position), kind.shadow_canopy * instance->scale, shadow_alpha * fade);
+                    } else {
+                        shadows.caster(instance->position, kind.shadow_height * instance->scale, kind.shadow_canopy * instance->scale, kind.shadow_trunk * instance->scale, shadow_alpha * fade);
+                    }
+                }
                 if (distance > range + bound || distance < inner) continue;
                 if (distance > bound && math::dot(offset, forward) < cone_cosine * distance - bound) continue;
 
@@ -213,8 +227,16 @@ void Scatter::draw(float range, float cone_cosine, float inner, render::Scene& s
         command.texture = atlas;
         command.shader = assets::kShaderBatchBillboard;
         command.distance = settings.lod_far * settings.lod_far;
+        if (baked) {
+            const render::Light& now = scene.light;
+            for (int k = 0; k < 3; ++k) {
+                const float then = baked_light.ambient[k] + baked_light.color[k] * 0.6f;
+                command.tint.at(k) = then > 1e-3f ? std::clamp((now.ambient[k] + now.color[k] * 0.6f) / then, 0.25f, 2.5f) : 1.0f;
+            }
+        }
         out.push_back(command);
     }
+    shadows.flush(scene);
 }
 
 std::optional<Hit> Scatter::hit(Vec3 center, float radius) const {

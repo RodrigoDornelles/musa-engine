@@ -1,5 +1,8 @@
 #include "musa-engine/assets/mesh.hpp"
 
+#include <algorithm>
+#include <utility>
+
 namespace musa::assets {
 
 using math::Vec3;
@@ -64,6 +67,40 @@ MeshData flatten(const MeshData& mesh) {
         }
     }
     return out;
+}
+
+void orient_outward(MeshData& mesh) {
+    if (mesh.vertices.empty()) return;
+    float low = 1e30f, high = -1e30f;
+    for (const Vertex& vertex : mesh.vertices) {
+        low = std::min(low, vertex.position[1]);
+        high = std::max(high, vertex.position[1]);
+    }
+    const float span = std::max(high - low, 1e-4f);
+    for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+        const Vec3 a = position_of(mesh.vertices[mesh.indices[i]]);
+        const Vec3 b = position_of(mesh.vertices[mesh.indices[i + 1]]);
+        const Vec3 c = position_of(mesh.vertices[mesh.indices[i + 2]]);
+        const Vec3 normal = math::cross(b - a, c - a);
+        const Vec3 centre = (a + b + c) * (1.0f / 3.0f);
+        const float axis_y = low + span * math::clamp((centre.y() - low) / span, 0.25f, 0.7f);
+        const Vec3 outward = centre - Vec3{0.0f, axis_y, 0.0f};
+        if (math::dot(normal, outward) < 0.0f) std::swap(mesh.indices[i + 1], mesh.indices[i + 2]);
+    }
+}
+
+void bake_height_shade(MeshData& mesh, float floor) {
+    float low = 1e30f, high = -1e30f;
+    for (const Vertex& vertex : mesh.vertices) {
+        low = std::min(low, vertex.position[1]);
+        high = std::max(high, vertex.position[1]);
+    }
+    const float span = std::max(high - low, 1e-4f);
+    for (Vertex& vertex : mesh.vertices) {
+        const float t = math::clamp((vertex.position[1] - low) / span / 0.6f, 0.0f, 1.0f);
+        const float shade = floor + (1.0f - floor) * t * t * (3.0f - 2.0f * t);
+        for (int k = 0; k < 3; ++k) vertex.color[k] = static_cast<std::uint8_t>(static_cast<float>(vertex.color[k]) * shade + 0.5f);
+    }
 }
 
 }

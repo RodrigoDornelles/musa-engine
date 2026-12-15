@@ -14,15 +14,35 @@ render::TerrainState Terrain::state() const {
 
 float Terrain::height(float x, float z) const {
     if (step <= 0.0f) return exact(x, z);
-    const float gx = std::floor(x / step) * step, gz = std::floor(z / step) * step;
-    const float fx = (x - gx) / step, fz = (z - gz) / step;
-    const float a = exact(gx, gz), b = exact(gx + step, gz), c = exact(gx, gz + step), e = exact(gx + step, gz + step);
+    const float cx = std::floor(x / step), cz = std::floor(z / step);
+    const float fx = x / step - cx, fz = z / step - cz;
+    const auto ix = static_cast<std::int64_t>(cx), iz = static_cast<std::int64_t>(cz);
+    const float a = corner(ix, iz), b = corner(ix + 1, iz), c = corner(ix, iz + 1), e = corner(ix + 1, iz + 1);
     return (a * (1.0f - fx) + b * fx) * (1.0f - fz) + (c * (1.0f - fx) + e * fx) * fz;
+}
+
+float Terrain::corner(std::int64_t ix, std::int64_t iz) const {
+    constexpr std::size_t kSize = 4096;
+    if (corners.empty() || cached_seed != seed || cached_wavelength != wavelength || cached_amplitude != amplitude) {
+        corners.assign(kSize, Corner{});
+        cached_amplitude = amplitude;
+        cached = state();
+        cached_seed = seed;
+        cached_wavelength = wavelength;
+    }
+    Corner& slot = corners[static_cast<std::size_t>((static_cast<std::uint64_t>(ix) * 73856093u) ^ (static_cast<std::uint64_t>(iz) * 19349663u)) & (kSize - 1)];
+    if (!slot.valid || slot.x != ix || slot.z != iz) slot = Corner{ix, iz, exact(static_cast<float>(ix) * step, static_cast<float>(iz) * step), true};
+    return slot.value;
 }
 
 float Terrain::exact(float x, float z) const {
     if (amplitude == 0.0f) return 0.0f;
-    const render::TerrainState s = state();
+    if (cached_seed != seed || cached_wavelength != wavelength) {
+        cached = state();
+        cached_seed = seed;
+        cached_wavelength = wavelength;
+    }
+    const render::TerrainState& s = cached;
     const float k = s.frequency;
     return s.amplitude * (0.6f * math::sin(x * k + s.phase_a) * math::sin(z * k * 0.8f + s.phase_b) + 0.4f * math::sin((x + z) * k * 0.45f + s.phase_c));
 }

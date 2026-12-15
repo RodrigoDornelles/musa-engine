@@ -58,11 +58,18 @@ uniform vec4 u_tint;
 uniform vec3 u_light_dir;
 uniform vec3 u_light_color;
 uniform vec3 u_ambient;
+uniform vec3 u_ground;
 uniform vec3 u_fog_color;
 uniform vec2 u_fog_range;
 varying vec3 v_add;
 #define MUSA_FOG(depth) { float f_ = clamp(((depth) - u_fog_range.x) / (u_fog_range.y - u_fog_range.x), 0.0, 1.0); v_color.rgb *= 1.0 - f_; v_add = u_fog_color * f_; }
 vec4 musa_vertex_color(vec4 color, vec3 normal) {
+    vec3 n = normalize(normal);
+    float diffuse = max(dot(n, u_light_dir) + 0.2, 0.0) * 0.8333;
+    vec3 sky = mix(u_ground, u_ambient, n.y * 0.5 + 0.5);
+    return vec4(color.rgb * u_tint.rgb * (sky + u_light_color * diffuse), color.a * u_tint.a);
+}
+vec4 musa_foliage_color(vec4 color, vec3 normal) {
     float diffuse = abs(dot(normalize(normal), u_light_dir));
     return vec4(color.rgb * u_tint.rgb * (u_ambient + u_light_color * diffuse), color.a * u_tint.a);
 }
@@ -121,6 +128,34 @@ void main() {
     v_uv = a_uv;
     gl_Position = u_viewproj * world;
     MUSA_FOG(gl_Position.w)
+}
+)glsl";
+
+constexpr const char* kVertexFoliage = R"glsl(
+//@vertex
+varying vec4 v_color;
+varying vec2 v_uv;
+void main() {
+    vec4 world = u_model * vec4(a_position, 1.0);
+    if (a_normal.w > 0.0) world.xyz += musa_sway(world.xyz, a_normal.w * 2.0);
+    v_color = musa_foliage_color(a_color, (u_model * vec4(a_normal.xyz, 0.0)).xyz);
+    v_uv = a_uv;
+    gl_Position = u_viewproj * world;
+    MUSA_FOG(gl_Position.w)
+}
+)glsl";
+
+constexpr const char* kVertexShadow = R"glsl(
+//@vertex
+varying vec4 v_color;
+varying vec2 v_uv;
+void main() {
+    vec4 clip = u_viewproj * vec4(a_position, 1.0);
+    float f_ = clamp((clip.w - u_fog_range.x) / (u_fog_range.y - u_fog_range.x), 0.0, 1.0);
+    v_add = vec3(0.0);
+    v_color = vec4(a_color.rgb, a_color.a * (1.0 - f_));
+    v_uv = a_uv;
+    gl_Position = clip;
 }
 )glsl";
 
@@ -189,7 +224,7 @@ void main() {
     vec3 forward = normalize(vec3(a_position.x - u_camera.x, 0.0, a_position.z - u_camera.z));
     vec3 right = vec3(-forward.z, 0.0, forward.x);
     vec3 world = a_position + right * (a_normal.x * size * a_color.r * 2.0) + vec3(0.0, a_normal.y * size, 0.0);
-    v_color = vec4(1.0);
+    v_color = vec4(u_tint.rgb, 1.0);
     v_uv = a_uv;
     gl_Position = u_viewproj * vec4(world, 1.0);
     MUSA_FOG(gl_Position.w)
@@ -217,7 +252,8 @@ void main() {
 
 std::string builtin_shader(assets::ShaderId id) {
     switch (id) {
-        case assets::kShaderCutout: return std::string{kVertexLit} + kFragmentCutout;
+        case assets::kShaderCutout: return std::string{kVertexFoliage} + kFragmentCutout;
+        case assets::kShaderShadow: return std::string{kVertexShadow} + kFragmentFlat;
         case assets::kShaderBillboard: return std::string{kVertexBillboard} + kFragmentCutout;
         case assets::kShaderBatchBillboard: return std::string{kVertexBatch} + kFragmentOpaque;
         case assets::kShaderHud: return std::string{kVertexHud} + kFragmentFlat;

@@ -32,5 +32,7 @@ Vertex make_vertex(math::Vec3 position, math::Vec3 normal, float u, float v, mat
 math::Vec3 position_of(const Vertex& vertex);
 void recompute_smooth_normals(MeshData& mesh);
 MeshData flatten(const MeshData& mesh);
+void orient_outward(MeshData& mesh);
+void bake_height_shade(MeshData& mesh, float floor);
 
 }
