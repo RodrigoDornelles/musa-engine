@@ -209,6 +209,8 @@ class Model {
   static meadow(blades, area, width, height, seed, base, tip) { Model.new_(tuft_(blades, area, width, height, seed, base, tip), null) }
   static rock(radius, roughness, seed, color) { Model.new_(rock_(5, 8, radius, roughness, seed, color), null) }
   foreign static cube_(half, color)
+  foreign static voxels_(nx, ny, nz, cell, cells, palette, shade)
+  foreign static release_(mesh)
   foreign static grid_(columns, rows, width, depth, amplitude, seed, color, uvRepeat)
   foreign static sphere_(rings, segments, radius, color)
   foreign static mesh_(positions, indices, color)
@@ -220,6 +222,8 @@ class Model {
   paintLeaves(color) { Model.paint_(_mesh, color, 1) }
   facet() { Model.facet_(_mesh) }
   shade(floor) { Model.shade_(_mesh, floor) }
+  static voxels(grid) { Model.new_(voxels_(grid.width, grid.height, grid.depth, grid.cell, grid.cells, grid.palette, grid.shade), null) }
+  release() { Model.release_(_mesh) }
   static cube(half) { Model.new_(cube_(half, Vec4.white), null) }
   static cube(half, color) { Model.new_(cube_(half, color), null) }
   static grid(columns, rows, width, depth, amplitude, seed, color, uvRepeat) {
@@ -232,6 +236,60 @@ class Model {
   static load(path, node, height, format) {
     var loaded = load_(path, node, height, format)
     return Model.new_(loaded[0], loaded[1] == 0 ? null : Texture.new_(loaded[1]))
+  }
+}
+
+class Voxels {
+  construct new(width, height, depth, cell, palette) {
+    _width = width
+    _height = height
+    _depth = depth
+    _cell = cell
+    _palette = palette
+    _shade = 0.12
+    _cells = List.filled(width * height * depth, 0)
+    _model = null
+    _dirty = true
+  }
+  width { _width }
+  height { _height }
+  depth { _depth }
+  cell { _cell }
+  palette { _palette }
+  shade { _shade }
+  shade=(value) { _shade = value }
+  cells { _cells }
+  cells=(value) {
+    _cells = value
+    _dirty = true
+  }
+  count { _cells.count {|c| c != 0 } }
+  inside(x, y, z) { x >= 0 && y >= 0 && z >= 0 && x < _width && y < _height && z < _depth }
+  index_(x, y, z) { x + y * _width + z * _width * _height }
+  get(x, y, z) { inside(x, y, z) ? _cells[index_(x, y, z)] : 0 }
+  set(x, y, z, value) {
+    if (!inside(x, y, z)) return
+    _cells[index_(x, y, z)] = value
+    _dirty = true
+  }
+  center(x, y, z) { Vec3.new((x + 0.5 - _width / 2) * _cell, (y + 0.5 - _height / 2) * _cell, (z + 0.5 - _depth / 2) * _cell) }
+  carve(point, radius) {
+    var removed = 0
+    for (z in 0..._depth) for (y in 0..._height) for (x in 0..._width) {
+      if (get(x, y, z) != 0 && (center(x, y, z) - point).length <= radius) {
+        set(x, y, z, 0)
+        removed = removed + 1
+      }
+    }
+    return removed
+  }
+  model {
+    if (_dirty) {
+      if (_model != null) _model.release()
+      _model = Model.voxels(this)
+      _dirty = false
+    }
+    return _model
   }
 }
 

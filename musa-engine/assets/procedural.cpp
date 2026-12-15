@@ -31,6 +31,57 @@ Result<MeshData> build_cube(Vec3 h, Vec4 color) {
     return flatten(mesh);
 }
 
+Result<MeshData> build_voxels(unsigned nx, unsigned ny, unsigned nz, float cell, std::span<const std::uint8_t> cells, std::span<const Vec4> palette, float shade) {
+    if (nx == 0 || ny == 0 || nz == 0 || cells.size() != static_cast<std::size_t>(nx) * ny * nz) return failure("voxel grid size does not match its cells");
+    const int dims[3] = {static_cast<int>(nx), static_cast<int>(ny), static_cast<int>(nz)};
+    const auto at = [&](int x, int y, int z) -> std::uint8_t {
+        if (x < 0 || y < 0 || z < 0 || x >= dims[0] || y >= dims[1] || z >= dims[2]) return 0;
+        return cells[static_cast<std::size_t>(x) + static_cast<std::size_t>(y) * nx + static_cast<std::size_t>(z) * nx * ny];
+    };
+    const Vec3 origin{-0.5f * cell * static_cast<float>(nx), -0.5f * cell * static_cast<float>(ny), -0.5f * cell * static_cast<float>(nz)};
+    MeshData mesh;
+    for (int z = 0; z < dims[2]; ++z) {
+        for (int y = 0; y < dims[1]; ++y) {
+            for (int x = 0; x < dims[0]; ++x) {
+                const std::uint8_t id = at(x, y, z);
+                if (id == 0) continue;
+                const Vec4 base = id <= palette.size() ? palette[id - 1] : Vec4{1, 0, 1, 1};
+                const unsigned hash = static_cast<unsigned>((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) & 255u;
+                const float tone = 1.0f - shade * static_cast<float>(hash) / 255.0f;
+                const Vec4 color{base.x() * tone, base.y() * tone, base.z() * tone, base.w()};
+                for (int axis = 0; axis < 3; ++axis) {
+                    for (int sign = -1; sign <= 1; sign += 2) {
+                        int n[3] = {x, y, z};
+                        n[axis] += sign;
+                        if (at(n[0], n[1], n[2]) != 0) continue;
+                        const int a = (axis + 1) % 3;
+                        const int b = (axis + 2) % 3;
+                        float c[3] = {static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)};
+                        const float face = c[axis] + (sign > 0 ? 1.0f : 0.0f);
+                        float normal[3] = {0, 0, 0};
+                        normal[axis] = static_cast<float>(sign);
+                        const float corners[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+                        if (mesh.vertices.size() + 4 > kMaxVertices) return failure("voxel mesh needs more than 65535 vertices");
+                        const auto first = static_cast<std::uint16_t>(mesh.vertices.size());
+                        for (const auto& corner : corners) {
+                            float p[3];
+                            p[axis] = face;
+                            p[a] = c[a] + corner[0];
+                            p[b] = c[b] + corner[1];
+                            const Vec3 position{origin.x() + p[0] * cell, origin.y() + p[1] * cell, origin.z() + p[2] * cell};
+                            mesh.vertices.push_back(make_vertex(position, {normal[0], normal[1], normal[2]}, corner[0], corner[1], color));
+                        }
+                        const bool forward = sign > 0;
+                        const std::uint16_t order[6] = {0, 1, 2, 0, 2, 3};
+                        for (int k = 0; k < 6; ++k) mesh.indices.push_back(static_cast<std::uint16_t>(first + (forward ? order[k] : order[5 - k])));
+                    }
+                }
+            }
+        }
+    }
+    return mesh;
+}
+
 Result<MeshData> build_grid(unsigned columns, unsigned rows, float width, float depth, float amplitude, std::uint64_t seed, Vec4 color, float uv_repeat) {
     if (columns < 2 || rows < 2) return failure("grid needs at least 2 columns and 2 rows");
     math::Random random{seed};
