@@ -15,6 +15,7 @@ struct Target {
     unsigned framebuffer = 0;
     int width = 0;
     int height = 0;
+    enum class Filter { Bilinear, Nearest } filter = Filter::Bilinear;
 };
 
 class Renderer {
@@ -27,14 +28,19 @@ public:
     void render(const Scene& scene, const assets::Library& library, Target target);
     std::vector<std::string> take_errors();
     bool capture_ppm(const char* path, int width, int height);
+    const std::string& framebuffer_format() const { return format_; }
     std::uint64_t last_triangles() const { return triangles_; }
     std::uint32_t last_draws() const { return draws_; }
+    std::uint64_t last_static_vertices() const { return static_vertices_; }
+    std::uint64_t last_streamed_vertices() const { return streamed_vertices_; }
+    std::uint64_t last_streamed_bytes() const { return streamed_bytes_; }
 
 private:
     struct GpuMesh {
         gl::GLuint vertices = 0;
         gl::GLuint indices = 0;
         gl::GLsizei count = 0;
+        gl::GLsizei vertex_count = 0;
     };
 
     struct Program {
@@ -61,9 +67,15 @@ private:
     gl::GLuint white_ = 0;
     gl::GLuint stream_vertices_ = 0;
     gl::GLuint stream_indices_ = 0;
+    std::string format_;
+    gl::GLuint host_texture_ = 0;
+    int host_filter_ = -1;
     std::uint64_t frame_ = 0;
     std::uint64_t triangles_ = 0;
     std::uint32_t draws_ = 0;
+    std::uint64_t static_vertices_ = 0;
+    std::uint64_t streamed_vertices_ = 0;
+    std::uint64_t streamed_bytes_ = 0;
     std::uint64_t library_uid_ = 0;
     gl::GLuint bound_program_ = 0;
     gl::GLuint bound_texture_ = 0;

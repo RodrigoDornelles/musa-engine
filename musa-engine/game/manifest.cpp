@@ -56,6 +56,14 @@ Result<Manifest> load_manifest(const std::filesystem::path& entry) {
             return failure(entry.string() + ": musa-resolution must look like \"1280x720\" (" + std::to_string(kMinSide) + ".." + std::to_string(kMaxSide) + ")");
         }
     }
+    if (const auto found = manifest.core_options.find("musa-filter"); found != manifest.core_options.end()) {
+        if (found->second != "bilinear" && found->second != "nearest") return failure(entry.string() + ": musa-filter must be bilinear or nearest");
+        manifest.filter = found->second;
+    }
+    if (const auto found = manifest.core_options.find("musa-color"); found != manifest.core_options.end()) {
+        if (found->second != "32bpp" && found->second != "16bpp") return failure(entry.string() + ": musa-color must be 32bpp or 16bpp");
+        manifest.color = found->second;
+    }
     if (const auto found = manifest.core_options.find("musa-workers"); found != manifest.core_options.end()) {
         unsigned count = 0;
         const char* end = found->second.data() + found->second.size();

@@ -52,6 +52,15 @@ inline constexpr GLenum kCompileStatus = 0x8B81;
 inline constexpr GLenum kLinkStatus = 0x8B82;
 inline constexpr GLenum kInfoLogLength = 0x8B84;
 inline constexpr GLenum kFramebuffer = 0x8D40;
+inline constexpr GLenum kAttachmentObjectType = 0x8CD0;
+inline constexpr GLenum kAttachmentObjectName = 0x8CD1;
+inline constexpr GLenum kTextureObject = 0x1702;
+inline constexpr GLenum kRedBits = 0x0D52;
+inline constexpr GLenum kGreenBits = 0x0D53;
+inline constexpr GLenum kBlueBits = 0x0D54;
+inline constexpr GLenum kAlphaBits = 0x0D55;
+inline constexpr GLenum kDepthBits = 0x0D56;
+inline constexpr GLenum kColorAttachment0 = 0x8CE0;
 
 using GetProc = void (*(*)(const char*))();
 
@@ -101,7 +110,9 @@ using GetProc = void (*(*)(const char*))();
     X(void, TexImage2D, GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*)                                                \
     X(void, TexParameteri, GLenum, GLenum, GLint)                                                                                                  \
     X(void, PixelStorei, GLenum, GLint)                                                                                                            \
-    X(void, BindFramebuffer, GLenum, GLuint)
+    X(void, BindFramebuffer, GLenum, GLuint)                                                                                                      \
+    X(void, GetIntegerv, GLenum, GLint*)                                                                                                           \
+    X(void, GetFramebufferAttachmentParameteriv, GLenum, GLenum, GLenum, GLint*)
 
 struct Functions {
 #define MUSA_GL_MEMBER(ret, name, ...) ret (*name)(__VA_ARGS__) = nullptr;

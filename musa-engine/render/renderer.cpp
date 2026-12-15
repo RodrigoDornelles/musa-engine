@@ -204,6 +204,7 @@ const Renderer::GpuMesh* Renderer::upload_mesh(assets::MeshId id, const assets::
     gl_.BindBuffer(gl::kElementArrayBuffer, mesh.indices);
     gl_.BufferData(gl::kElementArrayBuffer, static_cast<gl::GLsizeiptr>(data->indices.size() * sizeof(std::uint16_t)), data->indices.data(), gl::kStaticDraw);
     mesh.count = static_cast<gl::GLsizei>(data->indices.size());
+    mesh.vertex_count = static_cast<gl::GLsizei>(data->vertices.size());
     return &meshes_.emplace(id, mesh).first->second;
 }
 
@@ -286,6 +287,8 @@ void Renderer::draw_pass(const Scene& scene, const assets::Library& library, con
             gl_.BindBuffer(gl::kElementArrayBuffer, stream_indices_);
             gl_.BufferData(gl::kElementArrayBuffer, static_cast<gl::GLsizeiptr>(data.indices.size() * sizeof(std::uint16_t)), data.indices.data(), gl::kStreamDraw);
             count = static_cast<gl::GLsizei>(data.indices.size());
+            streamed_vertices_ += data.vertices.size();
+            streamed_bytes_ += data.vertices.size() * sizeof(assets::Vertex) + data.indices.size() * sizeof(std::uint16_t);
             bind_vertex_layout();
             last_mesh = 0;
         } else {
@@ -298,6 +301,7 @@ void Renderer::draw_pass(const Scene& scene, const assets::Library& library, con
                 last_mesh = command.mesh;
             }
             count = mesh->count;
+            static_vertices_ += static_cast<std::uint64_t>(mesh->vertex_count);
         }
         gl_.DrawElements(gl::kTriangles, count, gl::kUnsignedShort, nullptr);
         triangles_ += static_cast<std::uint64_t>(count) / 3;
@@ -332,6 +336,9 @@ void Renderer::render(const Scene& scene, const assets::Library& library, Target
     ++frame_;
     triangles_ = 0;
     draws_ = 0;
+    static_vertices_ = 0;
+    streamed_vertices_ = 0;
+    streamed_bytes_ = 0;
     if (library.uid() != library_uid_) {
         forget_content();
         library_uid_ = library.uid();
@@ -344,6 +351,31 @@ void Renderer::render(const Scene& scene, const assets::Library& library, Target
         }
     }
 
+    if (format_.empty() && frame_ >= 2) {
+        gl_.BindFramebuffer(gl::kFramebuffer, target.framebuffer);
+        gl::GLint r = 0, g = 0, b = 0, a = 0, d = 0;
+        gl_.GetIntegerv(gl::kRedBits, &r);
+        gl_.GetIntegerv(gl::kGreenBits, &g);
+        gl_.GetIntegerv(gl::kBlueBits, &b);
+        gl_.GetIntegerv(gl::kAlphaBits, &a);
+        gl_.GetIntegerv(gl::kDepthBits, &d);
+        gl::GLint kind = 0, name = 0;
+        gl_.GetFramebufferAttachmentParameteriv(gl::kFramebuffer, gl::kColorAttachment0, gl::kAttachmentObjectType, &kind);
+        gl_.GetFramebufferAttachmentParameteriv(gl::kFramebuffer, gl::kColorAttachment0, gl::kAttachmentObjectName, &name);
+        if (kind == static_cast<gl::GLint>(gl::kTextureObject)) host_texture_ = static_cast<gl::GLuint>(name);
+        format_ = std::string{host_texture_ ? "host texture " : "host renderbuffer "} + std::to_string(name) + ", host framebuffer bits r" + std::to_string(r) + " g" + std::to_string(g) + " b" + std::to_string(b) + " a" + std::to_string(a) + " depth" + std::to_string(d);
+    }
+    if (host_texture_) {
+        const int wanted = target.filter == Target::Filter::Nearest ? 0 : 1;
+        if (host_filter_ != wanted) {
+            const auto mode = static_cast<gl::GLint>(wanted ? gl::kLinear : gl::kNearest);
+            gl_.BindTexture(gl::kTexture2d, host_texture_);
+            gl_.TexParameteri(gl::kTexture2d, gl::kTextureMinFilter, mode);
+            gl_.TexParameteri(gl::kTexture2d, gl::kTextureMagFilter, mode);
+            host_filter_ = wanted;
+            bound_texture_ = 0;
+        }
+    }
     gl_.BindFramebuffer(gl::kFramebuffer, target.framebuffer);
     gl_.Viewport(0, 0, target.width, target.height);
     gl_.ClearColor(scene.clear.x(), scene.clear.y(), scene.clear.z(), scene.clear.w());

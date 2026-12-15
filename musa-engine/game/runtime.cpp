@@ -83,6 +83,7 @@ void Runtime::draw() {
     i.scene.commands.clear();
     i.scene.transients.clear();
     i.scene.instances = 0;
+    i.scene.impostors = 0;
     if (auto ok = i.vm->draw(); !ok) fault(ok.error());
 }
 

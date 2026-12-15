@@ -14,7 +14,7 @@ Nada foi commitado. Branch `develop`, main `main`. Regras do projeto: sem coment
   - Só um `core` roda por vez (porta 8080). Mate todos os `bin/core` (`ps | grep bin/core`) antes de reiniciar.
   - Arquivos em `/opt/zedia/packages/musa/`: `libretro/musa_libretro.so`, `roms/paper-plane/` e `run.sh`.
   - Reinício: `nohup run.sh > /tmp/musa.log 2>&1 < /dev/null &`. O log fica em `/tmp/musa.log` (use `grep -a`).
-  - As linhas `perf:` saem a cada 300 quadros e a partida leva ~30–60 s para começar.
+  - As linhas `perf:` só saem com `MUSA_PERF=1` no ambiente (a cada 300 quadros). A partida leva ~30–60 s para começar. Ex.: `MUSA_PERF=1 nohup run.sh > /tmp/musa.log 2>&1 < /dev/null &`.
   - A URL do jogo é `libretro+musa://paper-plane/musa.toml`. A resolução da TV vem de `musa-resolution` no toml.
   - A sessão ssh interativa do usuário (pts) é dele, não mexer.
 - Estado atual: a TV está com a versão de 15/dez (impostores 16 ângulos de 256 px e 16 níveis de silhueta, tronco de cor única, regra de ângulo 52° para 2D, retorno suave do avião e tela de carregamento). O desktop tem duas coisas a mais: o impostor centrado no pivô do tronco e a margem de visibilidade que soma a altura da árvore. O usuário disse que a versão da TV estava "bem boa", e eu ofereci subir o estado atual para comparar. Isso ainda não foi feito.
@@ -37,6 +37,15 @@ Nada foi commitado. Branch `develop`, main `main`. Regras do projeto: sem coment
 - **Referências de FPS em 1080p (TV):** 25 no início da sessão, ~39 no melhor momento, ~33,7 hoje. O usuário aceita ~30–40 e quer o mais perto possível de 60.
 - **Impostor:** em 1080p uma árvore a 100 m ocupa centenas de pixels, por isso 112 px por ângulo ficava grosso. Hoje são 256 px.
 
+## 2b. Opções do core (`[core.options]` do musa.toml)
+
+- `musa-resolution="960x540"`: tamanho do FBO, que o host estica para a tela. Medido na TV (dia, 1080p de saída): 1080p 31 fps, 720p 44, 540p 51.
+- `musa-filter="nearest|bilinear"`: filtro da textura do FBO do host (o core ajusta, custo zero). Também aparece no menu do frontend.
+- `musa-color="32bpp|16bpp"`: 32bpp = RGBA8888, 16bpp = RGB565. Só tem efeito com o host novo do `core-native-desktop` (FBO criado conforme o pixel format negociado). Medido: 1080p RGB565 38,5 fps contra 31,4.
+- `musa-workers`, `musa-hot-reload`: como antes.
+- Variáveis de ambiente: `MUSA_PERF=1` liga o log `perf:` e o formato do FBO do host; `MUSA_SHOT`/`MUSA_SHOT_FRAME` capturam o FBO.
+- Benchmarks em `musa-games/paper-plane/bench/` (`bench4_upscale.csv`, `upscale_1080p_540p.svg`). Um upscale feito dentro do musa (FBO interno + passe de tela cheia) foi testado e removido: ficou em ~34 fps, pois soma um passe de 1080p ao passe do host.
+
 ## 3. Engine (`include/musa-engine/**`, `musa-engine/<camada>/`)
 
 - **Vértice (28 B):** `float pos[3]`, `int8 normal[4]` (o `normal[3]` é o peso de balanço do vento), `float uv[2]`, `u8 color[4]`. Índices u16 (máximo ~65k vértices por mesh transitória).
@@ -56,7 +65,7 @@ Nada foi commitado. Branch `develop`, main `main`. Regras do projeto: sem coment
   - **Atlas:** o bake roda na CPU (`assets/bake.cpp`) e cada Scatter tem seu atlas.
 - **Runtime/core:**
   - `retro_run`: se há 1 jogador e o quadro demorou mais que 1.5/60 s, roda até 4 passos de física com o mesmo input. Com mais de 1 jogador roda sempre 1 passo (determinismo do netplay).
-  - Log `perf:` a cada 300 quadros e HUD (`Draw.hud()`): FPS amarelo, instâncias desenhadas em ciano.
+  - Log `perf:` (com `MUSA_PERF=1`) a cada 300 quadros, com vértices estáticos e enviados, KB por frame e árvores 3D/2D, e HUD (`Draw.hud()`): FPS amarelo, instâncias desenhadas em ciano.
   - O determinismo vem de math float32 SIMD com sin/cos fdlibm. Wren `tan/atan/pow/log` ainda usam libm (para tan, use sin/cos).
 - Código ainda no repositório mas sem uso: `assets/simplify.*` (meshopt), `Model.grass`/`Grass`, `Draw.bar`.
 

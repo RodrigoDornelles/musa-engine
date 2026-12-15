@@ -200,6 +200,7 @@ void Scatter::draw(float range, float cone_cosine, float inner, render::Scene& s
                 const bool lateral = settings.flat_band > 0.0f && std::fabs(instance->position.x()) > settings.flat_band;
                 const bool aside = distance > kAsideMin && math::dot(offset, forward) < settings.flat_cosine * distance;
                 if (settings.lod_far > 0.0f && (distance > lod_far || lateral || aside) && kind.billboard_height > 0.0f) {
+                    ++scene.impostors;
                     constexpr std::size_t kPerView = 2 * assets::kSilhouetteLevels;
                     if (batch.vertices.size() + kPerView > 65000) continue;
                     const Vec3 local = rotate_yaw(Vec3{-offset.x(), 0.0f, -offset.z()}, -instance->yaw);

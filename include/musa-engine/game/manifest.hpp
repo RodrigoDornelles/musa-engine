@@ -14,6 +14,8 @@ struct Manifest {
     std::string name;
     unsigned width = 640;
     unsigned height = 480;
+    std::string filter = "bilinear";
+    std::string color = "32bpp";
     bool hot_reload = false;
     unsigned workers = 2;
     std::map<std::string, std::string> core_options;

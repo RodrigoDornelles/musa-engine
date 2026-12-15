@@ -56,6 +56,7 @@ struct Scene {
     float time = 0.0f;
     float fps = 0.0f;
     mutable unsigned instances = 0;
+    mutable unsigned impostors = 0;
     TerrainState terrain;
     math::Vec3 wind;
     std::vector<DrawCommand> commands;
