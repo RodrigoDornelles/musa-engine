@@ -12,6 +12,7 @@
 #include "musa-engine/net/session.hpp"
 #include "musa-engine/render/scene.hpp"
 #include "musa-engine/world/scatter.hpp"
+#include "musa-engine/world/wind.hpp"
 
 namespace musa::script {
 
@@ -27,6 +28,7 @@ struct Host {
     std::filesystem::path script_dir;
     std::vector<std::filesystem::path> modules;
     std::vector<std::unique_ptr<world::Scatter>> scatters;
+    std::vector<world::Wind> winds;
 };
 
 }

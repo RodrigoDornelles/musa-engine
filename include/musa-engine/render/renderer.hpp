@@ -1,7 +1,9 @@
 #pragma once
 
 #include <memory>
+#include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "musa-engine/core/result.hpp"
 #include "musa-engine/render/gl.hpp"
@@ -23,6 +25,7 @@ public:
     Renderer& operator=(const Renderer&) = delete;
 
     void render(const Scene& scene, const assets::Library& library, Target target);
+    std::vector<std::string> take_errors();
 
 private:
     struct GpuMesh {
@@ -31,18 +34,35 @@ private:
         gl::GLsizei count = 0;
     };
 
+    struct Program {
+        gl::GLuint id = 0;
+        bool failed = false;
+        std::uint64_t prepared_frame = 0;
+        gl::GLint viewproj = -1, model = -1, time = -1, wind = -1, camera = -1;
+        gl::GLint texture = -1, tint = -1, light_dir = -1, light_color = -1, ambient = -1, fog_color = -1, fog_range = -1;
+        std::unordered_map<std::string, gl::GLint> custom;
+    };
+
     Renderer() = default;
 
-    Result<void> build_program();
+    Program& program_for(assets::ShaderId id, const assets::Library& library);
+    Result<gl::GLuint> compile(gl::GLenum type, const std::string& source);
+    void prepare(Program& program, const Scene& scene, const assets::ShaderData* shader, const math::Mat4& view_projection);
+    void draw_pass(const Scene& scene, const assets::Library& library, const math::Mat4& view_projection, bool blended);
     void forget_content();
     const GpuMesh* upload_mesh(assets::MeshId id, const assets::Library& library);
     gl::GLuint upload_texture(assets::TextureId id, const assets::Library& library);
+    void bind_vertex_layout();
 
     gl::Functions gl_;
-    gl::GLuint program_ = 0;
     gl::GLuint white_ = 0;
-    gl::GLint mvp_ = -1, model_ = -1, tint_ = -1, light_dir_ = -1, light_color_ = -1, ambient_ = -1, sampler_ = -1, fog_color_ = -1, fog_range_ = -1;
+    gl::GLuint stream_vertices_ = 0;
+    gl::GLuint stream_indices_ = 0;
+    std::uint64_t frame_ = 0;
     std::uint64_t library_uid_ = 0;
+    gl::GLuint bound_program_ = 0;
+    std::vector<std::string> errors_;
+    std::unordered_map<assets::ShaderId, Program> programs_;
     std::unordered_map<assets::MeshId, GpuMesh> meshes_;
     std::unordered_map<assets::TextureId, gl::GLuint> textures_;
 };

@@ -1,11 +1,15 @@
-import "plane" for Plane
+import "phisics/plane" for Plane
+import "phisics/wind" for Weather
+import "phisics/particles" for Effects
 import "scenery" for Scenery
 import "tuning" for Tuning
 
 class PaperPlane3D is Game {
   construct new() {
     super()
-    _planes = [Plane.new(-3), Plane.new(3)]
+    _weather = Weather.new()
+    _effects = Effects.build(_weather.wind)
+    _planes = [Plane.new(-3, _weather), Plane.new(3, _weather)]
     _paper = Model.mesh(
       [Vec3.new(0, 0, 1.4), Vec3.new(-0.9, 0.05, -0.8), Vec3.new(0.9, 0.05, -0.8), Vec3.new(0, -0.18, -0.8), Vec3.new(0, 0, -0.6)],
       [0, 1, 4, 0, 4, 2, 0, 3, 4],
@@ -39,6 +43,8 @@ class PaperPlane3D is Game {
     _scenery.draw(_planes[Multiplayer.playerId % 2].position)
     Draw.actor(_paper, _planes[0])
     Draw.actor(_redPaper, _planes[1])
+    Draw.wind(_weather.at(Camera.position))
+    Effects.draw(_effects)
   }
 
   save() {

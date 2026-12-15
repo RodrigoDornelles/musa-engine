@@ -13,7 +13,9 @@
 #include "musa-engine/math/mat4.hpp"
 #include "musa-engine/math/random.hpp"
 #include "musa-engine/math/trig.hpp"
+#include "musa-engine/render/shader_source.hpp"
 #include "musa-engine/script/vm.hpp"
+#include "musa-engine/world/particles.hpp"
 
 namespace musa::script {
 
@@ -500,6 +502,153 @@ void texture_load(WrenVM* vm) {
     wrenSetSlotDouble(vm, 0, host.library.add(std::move(*texture)));
 }
 
+bool read_numbers(WrenVM* vm, int slot, std::vector<double>& out) {
+    if (wrenGetSlotType(vm, slot) != WREN_TYPE_LIST) {
+        fail(vm, "expected a list of numbers");
+        return false;
+    }
+    const int count = wrenGetListCount(vm, slot);
+    wrenEnsureSlots(vm, slot + 2);
+    for (int i = 0; i < count; ++i) {
+        wrenGetListElement(vm, slot, i, slot + 1);
+        double value = 0;
+        if (!require_number(vm, slot + 1, value)) return false;
+        out.push_back(value);
+    }
+    return true;
+}
+
+void draw_time(WrenVM* vm) {
+    double t = 0;
+    if (require_number(vm, 1, t)) vm_of(vm).host().scene.time = static_cast<float>(t);
+}
+
+void draw_wind(WrenVM* vm) {
+    Vec3 w;
+    if (require_vec(vm, 1, 3, w)) vm_of(vm).host().scene.wind = w;
+}
+
+void shader_load(WrenVM* vm) {
+    std::string relative;
+    if (!require_text(vm, 1, relative)) return;
+    Host& host = vm_of(vm).host();
+    auto path = resolve(host, relative);
+    if (!path) return fail(vm, path.error());
+    auto text = read_text(*path);
+    if (!text) return fail(vm, text.error());
+    auto data = render::split_shader(*text);
+    if (!data) return fail(vm, relative + ": " + data.error());
+    wrenSetSlotDouble(vm, 0, host.library.add(std::move(*data)));
+}
+
+void shader_set(WrenVM* vm) {
+    double id = 0;
+    std::string name;
+    if (!require_number(vm, 1, id) || !require_text(vm, 2, name)) return;
+    assets::ShaderData* shader = vm_of(vm).host().library.shader(static_cast<assets::ShaderId>(id));
+    if (!shader) return fail(vm, "no such shader");
+    assets::UniformValue value;
+    if (wrenGetSlotType(vm, 3) == WREN_TYPE_NUM) {
+        value.values[0] = static_cast<float>(wrenGetSlotDouble(vm, 3));
+    } else {
+        int lanes = 0;
+        f32x4 v;
+        if (!read_vec(vm, 3, lanes, v)) return fail(vm, "shader values are numbers or vectors");
+        for (int i = 0; i < lanes; ++i) value.values[static_cast<std::size_t>(i)] = v[i];
+        value.size = static_cast<unsigned>(lanes);
+    }
+    shader->set(name, value);
+}
+
+void model_tuft(WrenVM* vm) {
+    double blades = 0, area = 0, width = 0, height = 0, seed = 0;
+    Vec4 base, tip;
+    if (!require_number(vm, 1, blades) || !require_number(vm, 2, area) || !require_number(vm, 3, width) || !require_number(vm, 4, height) || !require_number(vm, 5, seed) ||
+        !require_color(vm, 6, base) || !require_color(vm, 7, tip)) return;
+    deliver_mesh(vm, assets::build_tuft(static_cast<unsigned>(blades), static_cast<float>(area), static_cast<float>(width), static_cast<float>(height), static_cast<std::uint64_t>(seed), base, tip));
+}
+
+void model_rock(WrenVM* vm) {
+    double rings = 0, segments = 0, radius = 0, roughness = 0, seed = 0;
+    Vec4 color;
+    if (!require_number(vm, 1, rings) || !require_number(vm, 2, segments) || !require_number(vm, 3, radius) || !require_number(vm, 4, roughness) ||
+        !require_number(vm, 5, seed) || !require_color(vm, 6, color)) return;
+    deliver_mesh(vm, assets::build_rock(static_cast<unsigned>(rings), static_cast<unsigned>(segments), static_cast<float>(radius), static_cast<float>(roughness),
+                                        static_cast<std::uint64_t>(seed), color));
+}
+
+void wind_create(WrenVM* vm) {
+    std::vector<double> v;
+    if (!read_numbers(vm, 1, v)) return;
+    if (v.size() != 13) return fail(vm, "wind needs 13 values");
+    world::Wind wind;
+    world::WindSettings& s = wind.settings;
+    s.seed = static_cast<std::uint64_t>(static_cast<std::int64_t>(v[0]));
+    s.direction = Vec3{static_cast<float>(v[1]), 0.0f, static_cast<float>(v[2])};
+    s.speed = static_cast<float>(v[3]);
+    s.gust = static_cast<float>(v[4]);
+    s.gust_scale = static_cast<float>(v[5]);
+    s.gust_rate = static_cast<float>(v[6]);
+    s.vortex_cell = std::max(1.0f, static_cast<float>(v[7]));
+    s.vortex_density = static_cast<float>(v[8]);
+    s.vortex_radius_min = static_cast<float>(v[9]);
+    s.vortex_radius_max = static_cast<float>(v[10]);
+    s.vortex_strength = static_cast<float>(v[11]);
+    s.vortex_height = static_cast<float>(v[12]);
+    auto& all = vm_of(vm).host().winds;
+    all.push_back(wind);
+    wrenSetSlotDouble(vm, 0, static_cast<double>(all.size() - 1));
+}
+
+const world::Wind* wind_at_index(WrenVM* vm, double id) {
+    const auto& all = vm_of(vm).host().winds;
+    return id >= 0 && id < static_cast<double>(all.size()) ? &all[static_cast<std::size_t>(id)] : nullptr;
+}
+
+void wind_at(WrenVM* vm) {
+    double id = 0, time = 0;
+    Vec3 position;
+    if (!require_number(vm, 1, id) || !require_vec(vm, 2, 3, position) || !require_number(vm, 3, time)) return;
+    const world::Wind* wind = wind_at_index(vm, id);
+    if (!wind) return fail(vm, "no such wind");
+    make_vec(vm, 0, 4, 3, wind->at(position, time).lanes);
+}
+
+void particles_emit(WrenVM* vm) {
+    std::vector<double> v;
+    double wind_id = 0, time = 0, texture = 0, shader = 0;
+    if (!read_numbers(vm, 1, v) || !require_number(vm, 2, wind_id) || !require_number(vm, 3, time) || !require_number(vm, 4, texture) || !require_number(vm, 5, shader)) return;
+    if (v.size() != 29) return fail(vm, "particles need 29 values");
+    world::EmitterSettings s;
+    std::size_t i = 0;
+    const auto next = [&] { return static_cast<float>(v[i++]); };
+    const auto vec3 = [&] { const float x = next(), y = next(), z = next(); return Vec3{x, y, z}; };
+    s.count = static_cast<unsigned>(std::min(next(), 2000.0f));
+    s.seed = static_cast<std::uint64_t>(next());
+    s.box = vec3();
+    s.velocity = vec3();
+    s.spread = vec3();
+    { const float r = next(), g = next(), b = next(), a = next(); s.color = Vec4{r, g, b, a}; }
+    s.size = next();
+    s.size_spread = next();
+    s.stretch = next();
+    s.sway = next();
+    s.sway_rate = next();
+    s.spin = next();
+    s.tumble = next();
+    s.grounded = next() != 0.0f;
+    s.ahead = next();
+    s.per_vortex = static_cast<unsigned>(next());
+    s.rise = next();
+    s.twist = next();
+    s.spin_rate = next();
+    s.range = next();
+    s.texture = static_cast<assets::TextureId>(texture);
+    s.shader = static_cast<assets::ShaderId>(shader);
+    Host& host = vm_of(vm).host();
+    world::emit_particles(s, wind_at_index(vm, wind_id), host.scene.camera, time, host.scene);
+}
+
 void scatter_create(WrenVM* vm) {
     double seed = 0;
     if (!require_number(vm, 1, seed)) return;
@@ -579,12 +728,13 @@ void scatter_hit(WrenVM* vm) {
 }
 
 void draw_model(WrenVM* vm) {
-    double mesh = 0, texture = 0;
+    double mesh = 0, texture = 0, shader = 0;
     Vec3 position, rotation, scale;
     Vec4 tint;
     if (!require_number(vm, 1, mesh) || !require_number(vm, 2, texture) || !require_vec(vm, 3, 3, position) || !require_vec(vm, 4, 3, rotation) ||
-        !require_vec(vm, 5, 3, scale) || !require_color(vm, 6, tint)) return;
+        !require_vec(vm, 5, 3, scale) || !require_color(vm, 6, tint) || !require_number(vm, 7, shader)) return;
     render::DrawCommand command;
+    command.shader = static_cast<assets::ShaderId>(shader);
     command.mesh = static_cast<assets::MeshId>(mesh);
     command.texture = static_cast<assets::TextureId>(texture);
     command.model = math::Mat4::translation(position) * math::Mat4::rotation_y(rotation.y()) * math::Mat4::rotation_x(rotation.x()) *
@@ -688,7 +838,16 @@ const std::map<std::string, WrenForeignMethodFn, std::less<>>& table() {
         add(true, "Scatter", "clearing_(_,_,_)", scatter_clearing);
         add(true, "Scatter", "draw_(_,_,_)", scatter_draw);
         add(true, "Scatter", "hit_(_,_,_)", scatter_hit);
-        add(true, "Draw", "model_(_,_,_,_,_,_)", draw_model);
+        add(true, "Draw", "model_(_,_,_,_,_,_,_)", draw_model);
+        add(true, "Draw", "time_(_)", draw_time);
+        add(true, "Draw", "wind_(_)", draw_wind);
+        add(true, "Shader", "load_(_)", shader_load);
+        add(true, "Shader", "set_(_,_,_)", shader_set);
+        add(true, "Model", "tuft_(_,_,_,_,_,_,_)", model_tuft);
+        add(true, "Model", "rock_(_,_,_,_,_,_)", model_rock);
+        add(true, "Wind", "create_(_)", wind_create);
+        add(true, "Wind", "at_(_,_,_)", wind_at);
+        add(true, "Particles", "emit_(_,_,_,_,_)", particles_emit);
         add(true, "Draw", "clear_(_)", draw_clear);
         add(true, "Draw", "light_(_,_,_)", draw_light);
         add(true, "Draw", "fog_(_,_,_)", draw_fog);

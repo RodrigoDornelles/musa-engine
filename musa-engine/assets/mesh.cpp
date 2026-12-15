@@ -9,6 +9,10 @@ std::int8_t pack_normal_component(float value) {
     return static_cast<std::int8_t>(static_cast<int>(math::clamp(value, -1.0f, 1.0f) * 127.0f + (value < 0 ? -0.5f : 0.5f)));
 }
 
+void set_sway(Vertex& vertex, float weight) { vertex.normal[3] = pack_normal_component(weight / kMaxSway); }
+
+float sway_of(const Vertex& vertex) { return static_cast<float>(vertex.normal[3]) / 127.0f * kMaxSway; }
+
 Vertex make_vertex(Vec3 position, Vec3 normal, float u, float v, Vec4 color) {
     Vertex vertex{};
     vertex.position[0] = position.x();

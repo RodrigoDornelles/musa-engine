@@ -10,6 +10,8 @@ using math::Vec4;
 
 namespace {
 
+constexpr float kBladeSway = 2.0f;
+
 unsigned channel(float value) { return static_cast<unsigned>(math::clamp(value, 0.0f, 1.0f) * 255.0f + 0.5f); }
 
 Result<MeshData> checked(MeshData mesh) {
@@ -79,6 +81,53 @@ Result<MeshData> build_sphere(unsigned rings, unsigned segments, float radius, V
         }
     }
     return checked(std::move(mesh));
+}
+
+Result<MeshData> build_tuft(unsigned blades, float area, float width, float height, std::uint64_t seed, Vec4 base, Vec4 tip) {
+    if (blades < 1 || blades > 21000) return failure("a tuft needs 1..21000 blades");
+    math::Random random{seed};
+    MeshData mesh;
+    mesh.vertices.reserve(blades * 3);
+    for (unsigned i = 0; i < blades; ++i) {
+        const float angle = random.unit() * math::kTau;
+        const float tall = height * random.range(0.55f, 1.0f);
+        const float lean = tall * random.range(0.05f, 0.4f);
+        const float shade = random.range(0.8f, 1.15f);
+        const Vec3 across{math::cos(angle), 0, math::sin(angle)};
+        const Vec3 outward{-across.z(), 0, across.x()};
+        const Vec3 root{(random.unit() - 0.5f) * area, 0, (random.unit() - 0.5f) * area};
+        const Vec3 corners[3] = {root - across * (width * 0.5f), root + across * (width * 0.5f), root + outward * lean + Vec3{0, tall, 0}};
+        const Vec4 from{base.x() * shade, base.y() * shade, base.z() * shade, base.w()};
+        const Vec4 to{tip.x() * shade, tip.y() * shade, tip.z() * shade, tip.w()};
+        const Vec4 colors[3] = {from, from, to};
+        const float weights[3] = {0.0f, 0.0f, kBladeSway};
+        const auto first = static_cast<std::uint16_t>(mesh.vertices.size());
+        for (int k = 0; k < 3; ++k) {
+            Vertex vertex = make_vertex(corners[k], {0, 1, 0}, 0.0f, 0.0f, colors[k]);
+            set_sway(vertex, weights[k]);
+            mesh.vertices.push_back(vertex);
+        }
+        for (std::uint16_t k = 0; k < 3; ++k) mesh.indices.push_back(static_cast<std::uint16_t>(first + k));
+    }
+    return checked(std::move(mesh));
+}
+
+Result<MeshData> build_rock(unsigned rings, unsigned segments, float radius, float roughness, std::uint64_t seed, Vec4 color) {
+    auto sphere = build_sphere(rings, segments, 1.0f, color);
+    if (!sphere) return sphere;
+    math::Random random{seed};
+    float phase[6];
+    for (float& p : phase) p = random.range(0.0f, math::kTau);
+    for (Vertex& vertex : sphere->vertices) {
+        const Vec3 n = position_of(vertex);
+        const float bump = math::sin(n.x() * 3.1f + phase[0]) * math::sin(n.y() * 2.7f + phase[1]) + math::sin(n.z() * 3.7f + phase[2]) * math::sin(n.x() * 2.3f + phase[3]) +
+                           0.5f * math::sin((n.x() + n.y() + n.z()) * 5.3f + phase[4]);
+        const Vec3 p = n * (radius * (1.0f + roughness * bump * 0.5f));
+        vertex.position[0] = p.x();
+        vertex.position[1] = p.y() * 0.7f;
+        vertex.position[2] = p.z();
+    }
+    return checked(flatten(*sphere));
 }
 
 Result<MeshData> build_from_triangles(std::span<const Vec3> positions, std::span<const std::uint16_t> indices, Vec4 color) {

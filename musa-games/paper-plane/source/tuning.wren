@@ -16,10 +16,20 @@ class Tuning {
   static stunTime { 0.6 }
   static crashSlowdown { 0.55 }
 
+  static windSpeed { 2 }
+  static windGust { 4 }
+  static vortexStrength { 12 }
+  static windCarry { 0.5 }
+  static windRoll { 0.35 }
+  static windLift { 0.25 }
+
   static treeCell { 9 }
   static treeDensity { 0.75 }
   static treeRange { 150 }
   static treeClearance { 24 }
+  static grassCell { 10 }
+  static grassBlades { 220 }
+  static grassRange { 75 }
   static cloudCell { 90 }
   static cloudRange { 320 }
   static fogStart { 50 }

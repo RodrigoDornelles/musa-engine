@@ -1,8 +1,10 @@
 import "tuning" for Tuning
+import "phisics/wind" for Weather
 
 class Plane is Actor {
-  construct new(startX) {
+  construct new(startX, weather) {
     super()
+    _weather = weather
     position = Vec3.new(startX, Tuning.startHeight, 0)
     _speed = Tuning.cruiseSpeed
     _crashes = 0
@@ -27,10 +29,11 @@ class Plane is Actor {
     turn = Math.clamp(turn, -1, 1)
     lift = Math.clamp(lift, -1, 1)
 
-    var roll = Math.lerp(rotation.z, turn * Tuning.maxBank, Math.min(1, Tuning.bankRate * dt))
+    var breeze = _weather.at(position)
+    var roll = Math.lerp(rotation.z, turn * Tuning.maxBank, Math.min(1, Tuning.bankRate * dt)) - breeze.x * Tuning.windRoll * dt
     var pitch = -rotation.x + lift * Tuning.pitchRate * dt
     if (lift == 0) pitch = pitch * (1 - Math.min(1, Tuning.levelRate * dt))
-    pitch = Math.clamp(pitch, -Tuning.maxPitch, Tuning.maxPitch)
+    pitch = Math.clamp(pitch + breeze.y * Tuning.windLift * dt, -Tuning.maxPitch, Tuning.maxPitch)
     var yaw = -roll * Tuning.yawFollow
 
     var target = Tuning.cruiseSpeed - Math.sin(pitch) * 6
@@ -38,7 +41,7 @@ class Plane is Actor {
     _speed = Math.lerp(_speed, target, Math.min(1, 1.5 * dt))
 
     var velocity = Vec3.new(-Math.sin(roll) * _speed * Tuning.bankDrift, Math.sin(pitch) * _speed, Math.cos(pitch) * _speed)
-    var moved = position + velocity * dt
+    var moved = position + (velocity + breeze * Tuning.windCarry) * dt
     moved.y = Math.clamp(moved.y, Tuning.floor, Tuning.ceiling)
 
     _stun = Math.max(0, _stun - dt)

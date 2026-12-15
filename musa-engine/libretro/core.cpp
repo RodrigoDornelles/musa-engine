@@ -231,6 +231,7 @@ RETRO_API void retro_run() {
     core->runtime->draw();
     if (core->renderer) {
         core->renderer->render(core->runtime->scene(), core->runtime->library(), {static_cast<unsigned>(hardware.get_current_framebuffer()), static_cast<int>(core->width), static_cast<int>(core->height)});
+        for (const std::string& error : core->renderer->take_errors()) log(RETRO_LOG_ERROR, error);
         video_refresh(RETRO_HW_FRAME_BUFFER_VALID, core->width, core->height, 0);
     } else {
         video_refresh(nullptr, core->width, core->height, 0);

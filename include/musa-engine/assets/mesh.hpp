@@ -23,7 +23,11 @@ struct MeshData {
 
 constexpr std::size_t kMaxVertices = 65535;
 
+constexpr float kMaxSway = 2.0f;
+
 std::int8_t pack_normal_component(float value);
+void set_sway(Vertex& vertex, float weight);
+float sway_of(const Vertex& vertex);
 Vertex make_vertex(math::Vec3 position, math::Vec3 normal, float u, float v, math::Vec4 color);
 math::Vec3 position_of(const Vertex& vertex);
 void recompute_smooth_normals(MeshData& mesh);

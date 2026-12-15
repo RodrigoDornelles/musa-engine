@@ -12,6 +12,9 @@ struct DrawCommand {
     assets::TextureId texture = 0;
     math::Mat4 model;
     math::Vec4 tint{1, 1, 1, 1};
+    assets::ShaderId shader = 0;
+    std::uint32_t transient = 0;
+    bool blend = false;
 };
 
 struct CameraState {
@@ -40,7 +43,10 @@ struct Scene {
     Light light;
     Fog fog;
     math::Vec4 clear{0.05f, 0.08f, 0.14f, 1.0f};
+    float time = 0.0f;
+    math::Vec3 wind;
     std::vector<DrawCommand> commands;
+    std::vector<assets::MeshData> transients;
 };
 
 }

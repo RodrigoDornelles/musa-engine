@@ -1,5 +1,6 @@
 #include "musa-engine/assets/glb.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 
@@ -98,6 +99,21 @@ bool inside_node_named(const cgltf_node* node, const std::string& name) {
     return false;
 }
 
+void assign_sway(MeshData& mesh) {
+    float low = 1e30f, high = -1e30f;
+    for (const Vertex& vertex : mesh.vertices) {
+        low = std::min(low, vertex.position[1]);
+        high = std::max(high, vertex.position[1]);
+    }
+    const float span = std::max(high - low, 1e-4f);
+    for (Vertex& vertex : mesh.vertices) {
+        const float r = vertex.color[0] / 255.0f, g = vertex.color[1] / 255.0f, b = vertex.color[2] / 255.0f;
+        const float t = (vertex.position[1] - low) / span;
+        const bool leaf = g > r + 0.04f && g > b + 0.04f;
+        set_sway(vertex, leaf ? 0.4f + 0.6f * t : 0.15f * t * t);
+    }
+}
+
 void normalize(MeshData& mesh, float height) {
     Vec3 low{1e30f, 1e30f, 1e30f}, high{-1e30f, -1e30f, -1e30f};
     for (const Vertex& vertex : mesh.vertices) {
@@ -142,6 +158,7 @@ Result<Model> load_model(const std::filesystem::path& file, const ModelRequest& 
     }
     if (model.mesh.indices.empty()) return failure(request.node.empty() ? "glTF has no triangles" : "no triangles under node \"" + request.node + "\"");
     if (request.height > 0.0f) normalize(model.mesh, request.height);
+    assign_sway(model.mesh);
 
     if (const cgltf_image* image = first_base_color_image(*raw)) {
         Result<TextureData> texture = failure("no image data");

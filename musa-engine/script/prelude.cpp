@@ -184,12 +184,19 @@ class Model {
     _mesh = mesh
     _texture = texture
     _tint = Vec4.white
+    _shader = null
   }
   mesh { _mesh }
   texture { _texture }
   texture=(value) { _texture = value }
   tint { _tint }
   tint=(value) { _tint = value }
+  shader { _shader }
+  shader=(value) { _shader = value }
+  foreign static tuft_(blades, area, width, height, seed, base, tip)
+  foreign static rock_(rings, segments, radius, roughness, seed, color)
+  static meadow(blades, area, width, height, seed, base, tip) { Model.new_(tuft_(blades, area, width, height, seed, base, tip), null) }
+  static rock(radius, roughness, seed, color) { Model.new_(rock_(5, 8, radius, roughness, seed, color), null) }
   foreign static cube_(half, color)
   foreign static grid_(columns, rows, width, depth, amplitude, seed, color, uvRepeat)
   foreign static sphere_(rings, segments, radius, color)
@@ -325,18 +332,79 @@ class Actor {
   scale=(value) { _scale = value }
 }
 
+class Shader {
+  construct new_(id) { _id = id }
+  id { _id }
+  foreign static load_(path)
+  foreign static set_(id, name, value)
+  static load(path) { Shader.new_(load_(path)) }
+  set(name, value) {
+    Shader.set_(_id, name, value)
+    return this
+  }
+}
+
+class Options {
+  static resolve(spec, given) {
+    var out = []
+    for (entry in spec) {
+      var value = given.containsKey(entry[0]) ? given[entry[0]] : entry[1]
+      out.addAll(flat_(value))
+    }
+    return out
+  }
+  static flat_(value) {
+    if (value is Num) return [value]
+    if (value is Bool) return [value ? 1 : 0]
+    if (value is Vec4) return [value.x, value.y, value.z, value.w]
+    return [value.x, value.y, value.z]
+  }
+}
+
+class Wind {
+  static spec_ { [
+    ["seed", 1], ["x", 1], ["z", 0], ["speed", 6], ["gust", 3], ["gustScale", 0.02], ["gustRate", 0.6],
+    ["vortexCell", 70], ["vortexDensity", 0.5], ["vortexMin", 6], ["vortexMax", 14], ["vortexStrength", 10], ["vortexHeight", 14]
+  ] }
+  construct new(options) { _id = Wind.create_(Options.resolve(Wind.spec_, options)) }
+  construct new() { _id = Wind.create_(Options.resolve(Wind.spec_, {})) }
+  foreign static create_(values)
+  foreign static at_(id, position, time)
+  id { _id }
+  at(position, time) { Wind.at_(_id, position, time) }
+}
+
+class Particles {
+  static spec_ { [
+    ["count", 64], ["seed", 1], ["box", Vec3.new(100, 30, 100)], ["velocity", Vec3.zero], ["spread", Vec3.zero], ["color", Vec4.white],
+    ["size", 0.2], ["sizeSpread", 0.4], ["stretch", 0], ["sway", 0], ["swayRate", 2], ["spin", 0], ["tumble", 0], ["grounded", false], ["ahead", 0.3],
+    ["perVortex", 0], ["rise", 0.35], ["twist", 5], ["spinRate", 2.5], ["range", 120]
+  ] }
+  construct new(options) {
+    _values = Options.resolve(Particles.spec_, options)
+    _wind = options.containsKey("wind") ? options["wind"].id : -1
+    _texture = options.containsKey("texture") ? options["texture"].id : 0
+    _shader = options.containsKey("shader") ? options["shader"].id : 0
+  }
+  foreign static emit_(values, wind, time, texture, shader)
+  draw(time) { Particles.emit_(_values, _wind, time, _texture, _shader) }
+}
+
 class Draw {
-  foreign static model_(mesh, texture, position, rotation, scale, tint)
+  foreign static model_(mesh, texture, position, rotation, scale, tint, shader)
+  foreign static time_(seconds)
+  foreign static wind_(velocity)
   foreign static clear_(color)
   foreign static light_(direction, color, ambient)
   foreign static fog_(color, start, end)
   foreign static camera_(eye, target, fovDegrees)
   static model(model, position, rotation, scale) {
-    model_(model.mesh, model.texture == null ? 0 : model.texture.id, position, rotation, scale, model.tint)
+    model_(model.mesh, model.texture == null ? 0 : model.texture.id, position, rotation, scale, model.tint, model.shader == null ? 0 : model.shader.id)
   }
   static model(model, position) { Draw.model(model, position, Vec3.zero, Vec3.one) }
   static actor(model, actor) { Draw.model(model, actor.position, actor.rotation, actor.scale) }
   static clear(color) { clear_(color) }
+  static wind(velocity) { wind_(velocity) }
   static light(direction, color, ambient) { light_(direction, color, ambient) }
   static fog(color, start, end) { fog_(color, start, end) }
 }
@@ -354,6 +422,7 @@ class Camera {
   static fov=(degrees) { __fov = degrees }
   static offset=(value) { __offset = value }
   static smoothing=(value) { __smoothing = value }
+  static position { __eye }
   static position=(value) { __eye = value }
   static lookAt(point) { __look = point }
   static setTarget(target) { setTarget(target, __offset) }
@@ -398,18 +467,22 @@ class Game {
   }
   static ready_ { __game != null }
   static capacity_ { __capacity == null ? 16384 : __capacity }
+  static time { __time == null ? 0 : __time }
   static update_(dt) {
+    __time = Game.time + dt
     __game.update(dt)
     Camera.update_(dt)
   }
   static draw_() {
     Camera.apply_()
+    Draw.time_(Game.time)
     __game.draw()
   }
-  static save_() { [__game.save(), Camera.state] }
+  static save_() { [__game.save(), Camera.state, Game.time] }
   static load_(state) {
     __game.load(state[0])
     Camera.state = state[1]
+    __time = state[2]
   }
 }
 
