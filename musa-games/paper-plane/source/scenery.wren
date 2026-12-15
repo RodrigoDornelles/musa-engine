@@ -17,19 +17,19 @@ class Scenery {
     _park.thin(Tuning.coreWidth, Tuning.coreKeep)
     _park.flat(Tuning.flatBand, Tuning.flatAngle)
     _park.shadows(Tuning.treeShadow, Tuning.treeShadowRange)
-    _tasks = []
     var leaf = 0
     for (entry in [["Group6", 3], ["Componen12", 3], ["skp5771_1", 2], ["skp665F1", 1], ["skp3703_1", 1], ["skpC133_1", 1]]) {
       var color = Tuning.leafColors[leaf]
       leaf = leaf + 1
-      _tasks.add(Fn.new {
-        var tree = Model.load(pack, entry[0], Tuning.treeHeight)
-        tree.paintBrown(Tuning.trunkColor)
-        tree.paintLeaves(color)
-        tree.facet()
-        tree.shade(Tuning.treeShade)
-        _park.add(tree, entry[1], Tuning.treeSizeMin, Tuning.treeSizeMax)
-      })
+      var tree = Scheduler.add {
+        var model = Load.model(pack, entry[0], Tuning.treeHeight)
+        model.paintBrown(Tuning.trunkColor)
+        model.paintLeaves(color)
+        model.facet()
+        model.shade(Tuning.treeShade)
+        return model
+      }
+      _park.add(tree, entry[1], Tuning.treeSizeMin, Tuning.treeSizeMax)
     }
     _park.clearing(Vec3.zero, Tuning.treeClearance)
     _park.lods(0, Tuning.treeNear)
@@ -40,7 +40,8 @@ class Scenery {
     _clouds.altitude(75, 110)
     _clouds.shadows(Tuning.cloudShadow, Tuning.cloudShadowRange)
     for (name in ["NUVEM_0201", "NUVEM_02_1", "NUVEM_1_1", "NUVEM_2_1"]) {
-      _tasks.add(Fn.new { _clouds.add(Model.load(pack, name, 6), 1, 1.5, 3.5) })
+      var cloud = Scheduler.add { Load.model(pack, name, 6) }
+      _clouds.add(cloud, 1, 1.5, 3.5)
     }
 
     _rocks = Scatter.new(17)
@@ -57,21 +58,6 @@ class Scenery {
 
     _ground = Model.grid(Tuning.groundCells, Tuning.groundCells, Tuning.groundSize, Tuning.groundSize, 0, 0, Vec4.new(0.3, 0.52, 0.26, 1), 1)
     _ground.shader = Shader.ground
-    _total = _tasks.count
-    _done = 0
-  }
-
-  ready { _done >= _total }
-  progress { _total == 0 ? 1 : _done / _total }
-
-  finish() {
-    while (!ready) step()
-  }
-
-  step() {
-    if (ready) return
-    _tasks[_done].call()
-    _done = _done + 1
   }
 
   draw(focus, reach) {

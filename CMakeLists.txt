@@ -36,7 +36,8 @@ list(FILTER MUSA_LIBRETRO_SOURCES INCLUDE REGEX "/musa-engine/libretro/")
 add_library(musa_engine STATIC ${MUSA_ENGINE_SOURCES})
 target_include_directories(musa_engine PUBLIC "${CMAKE_SOURCE_DIR}/include")
 target_include_directories(musa_engine SYSTEM PRIVATE "${CGLTF_DIR}" "${STB_DIR}")
-target_link_libraries(musa_engine PUBLIC musa_wren ${CMAKE_DL_LIBS})
+find_package(Threads REQUIRED)
+target_link_libraries(musa_engine PUBLIC musa_wren Threads::Threads ${CMAKE_DL_LIBS})
 target_link_libraries(musa_engine PRIVATE musa_meshopt)
 target_compile_options(musa_engine PRIVATE
     -Wall -Wextra -Wpedantic -Wno-ignored-attributes

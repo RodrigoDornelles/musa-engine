@@ -9,6 +9,7 @@ namespace musa::game {
 
 namespace {
 
+constexpr double kLoadBudgetMs = 3.0;
 constexpr std::uint32_t kMagic = 0x4153554du;
 constexpr std::uint32_t kVersion = 1;
 
@@ -37,7 +38,7 @@ struct Runtime::Instance {
     std::unique_ptr<script::Vm> vm;
 };
 
-Runtime::Runtime(std::filesystem::path root, std::filesystem::path script, net::Session& session, Log log) : root_{std::move(root)}, script_{std::move(script)}, session_{session}, log_{std::move(log)} {}
+Runtime::Runtime(std::filesystem::path root, std::filesystem::path script, net::Session& session, Log log, unsigned workers) : root_{std::move(root)}, script_{std::move(script)}, session_{session}, log_{std::move(log)}, workers_{workers} {}
 
 Runtime::~Runtime() = default;
 
@@ -46,14 +47,15 @@ Result<std::unique_ptr<Runtime::Instance>> Runtime::build() const {
     if (!source) return std::unexpected{source.error()};
     auto instance = std::make_unique<Instance>(session_, root_, log_);
     instance->host.script_dir = script_.parent_path();
+    instance->host.loader = std::make_unique<Loader>(workers_);
     auto vm = script::Vm::create(instance->host, *source);
     if (!vm) return std::unexpected{vm.error()};
     instance->vm = std::move(*vm);
     return instance;
 }
 
-Result<std::unique_ptr<Runtime>> Runtime::open(std::filesystem::path root, std::filesystem::path script, net::Session& session, Log log) {
-    std::unique_ptr<Runtime> runtime{new Runtime(std::move(root), std::move(script), session, std::move(log))};
+Result<std::unique_ptr<Runtime>> Runtime::open(std::filesystem::path root, std::filesystem::path script, net::Session& session, Log log, unsigned workers) {
+    std::unique_ptr<Runtime> runtime{new Runtime(std::move(root), std::move(script), session, std::move(log), workers)};
     auto instance = runtime->build();
     if (!instance) return std::unexpected{instance.error()};
     runtime->instance_ = std::move(*instance);
@@ -70,6 +72,7 @@ void Runtime::update(const InputFrame& input) {
     if (faulted_) return;
     Instance& i = *instance_;
     i.host.input = input;
+    i.host.loader->poll(kLoadBudgetMs);
     if (auto ok = i.vm->update(kFixedStep); !ok) fault(ok.error());
     i.host.previous_input = input;
 }

@@ -45,6 +45,12 @@ public:
     MeshId add(MeshData mesh);
     TextureId add(TextureData texture);
     ShaderId add(ShaderData shader);
+    MeshId reserve_mesh();
+    TextureId reserve_texture();
+    ShaderId reserve_shader();
+    void fill(MeshId id, MeshData mesh);
+    void fill(TextureId id, TextureData texture);
+    void fill(ShaderId id, ShaderData shader);
     void release(MeshId id);
 
     const MeshData* mesh(MeshId id) const;
@@ -61,7 +67,9 @@ private:
     std::vector<MeshData> meshes_;
     std::vector<bool> alive_;
     std::vector<TextureData> textures_;
+    std::vector<bool> texture_ready_;
     std::vector<ShaderData> shaders_;
+    std::vector<bool> shader_ready_;
     mutable std::vector<MeshId> retired_;
 };
 

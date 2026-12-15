@@ -33,7 +33,14 @@ class PaperPlane3D is Game {
   }
 
   update(dt) {
-    if (!_scenery.ready) return _scenery.step()
+    if (!Scheduler.idle) {
+      _loadFrames = (_loadFrames == null ? 0 : _loadFrames) + 1
+      return
+    }
+    if (_loadFrames != null) {
+      Engine.log("loaded %(Load.getProgressCount())/%(Load.getTotalCount()) jobs in %(_loadFrames) frames with %(Load.workers) workers")
+      _loadFrames = null
+    }
     var player = 0
     for (plane in _planes) {
       var before = (plane.distance / 100).floor
@@ -59,11 +66,11 @@ class PaperPlane3D is Game {
     lighting_()
     Draw.camera_(Vec3.new(0, 0.4, -4.5), Vec3.zero, 45)
     Draw.model(_cube, Vec3.zero, Vec3.new(Game.time * 0.9, Game.time * 1.3, 0), Vec3.one)
-    Draw.bar(_scenery.progress)
+    Draw.bar(Load.progress)
   }
 
   draw() {
-    if (!_scenery.ready) return loading_()
+    if (!Scheduler.idle) return loading_()
     sky_()
     _scenery.draw(_planes[Multiplayer.playerId % 2].position, _sky["fogEnd"] / Tuning.fogEnd)
     Draw.shadowActor(_paper, _planes[0], Tuning.planeShadow)
@@ -83,7 +90,7 @@ class PaperPlane3D is Game {
   }
 
   load(state) {
-    _scenery.finish()
+    Scheduler.finish()
     for (i in 0..._planes.count) _planes[i].load(state[i])
   }
 }

@@ -3,11 +3,13 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <unordered_set>
 #include <string_view>
 #include <vector>
 
 #include "musa-engine/assets/library.hpp"
 #include "musa-engine/core/input.hpp"
+#include "musa-engine/core/loader.hpp"
 #include "musa-engine/math/random.hpp"
 #include "musa-engine/net/session.hpp"
 #include "musa-engine/render/scene.hpp"
@@ -31,6 +33,8 @@ struct Host {
     std::vector<std::unique_ptr<world::Scatter>> scatters;
     std::vector<world::Wind> winds;
     world::Terrain terrain;
+    std::unique_ptr<Loader> loader;
+    std::unordered_set<std::uint64_t> failed_assets;
 };
 
 }

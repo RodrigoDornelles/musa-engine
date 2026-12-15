@@ -98,6 +98,7 @@ public:
         invalidate();
     }
     void invalidate() { ++epoch_; }
+    void update_kind(unsigned index, Kind kind);
     std::size_t kind_count() const { return kinds_.size(); }
     const Kind& kind(unsigned index) const { return kinds_[index]; }
 

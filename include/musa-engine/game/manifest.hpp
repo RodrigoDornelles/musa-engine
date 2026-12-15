@@ -15,6 +15,7 @@ struct Manifest {
     unsigned width = 640;
     unsigned height = 480;
     bool hot_reload = false;
+    unsigned workers = 2;
     std::map<std::string, std::string> core_options;
 };
 

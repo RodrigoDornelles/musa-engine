@@ -71,6 +71,17 @@ unsigned Scatter::add_kind(Kind kind) {
     return static_cast<unsigned>(kinds_.size() - 1);
 }
 
+void Scatter::update_kind(unsigned index, Kind kind) {
+    kinds_[index] = std::move(kind);
+    max_reach_ = 0.0f;
+    max_tall_ = 0.0f;
+    for (const Kind& k : kinds_) {
+        max_reach_ = std::max(max_reach_, k.shape.reach * k.max_scale);
+        max_tall_ = std::max(max_tall_, std::max(k.billboard_height, k.shadow_height) * k.max_scale);
+    }
+    invalidate();
+}
+
 std::optional<Instance> Scatter::generate(std::int64_t cell_x, std::int64_t cell_z, unsigned slot) const {
     constexpr std::size_t kMemoSize = 16384;
     if (memo_.empty()) memo_.resize(kMemoSize);

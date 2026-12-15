@@ -30,12 +30,50 @@ MeshId Library::add(MeshData mesh) {
 
 TextureId Library::add(TextureData texture) {
     textures_.push_back(std::move(texture));
+    texture_ready_.push_back(true);
     return static_cast<TextureId>(textures_.size());
 }
 
 ShaderId Library::add(ShaderData shader) {
     shaders_.push_back(std::move(shader));
+    shader_ready_.push_back(true);
     return static_cast<ShaderId>(shaders_.size());
+}
+
+MeshId Library::reserve_mesh() {
+    meshes_.emplace_back();
+    alive_.push_back(false);
+    return static_cast<MeshId>(meshes_.size());
+}
+
+TextureId Library::reserve_texture() {
+    textures_.emplace_back();
+    texture_ready_.push_back(false);
+    return static_cast<TextureId>(textures_.size());
+}
+
+ShaderId Library::reserve_shader() {
+    shaders_.emplace_back();
+    shader_ready_.push_back(false);
+    return static_cast<ShaderId>(shaders_.size());
+}
+
+void Library::fill(MeshId id, MeshData mesh) {
+    if (id < 1 || id > meshes_.size()) return;
+    meshes_[id - 1] = std::move(mesh);
+    alive_[id - 1] = true;
+}
+
+void Library::fill(TextureId id, TextureData texture) {
+    if (id < 1 || id > textures_.size()) return;
+    textures_[id - 1] = std::move(texture);
+    texture_ready_[id - 1] = true;
+}
+
+void Library::fill(ShaderId id, ShaderData shader) {
+    if (id < 1 || id > shaders_.size()) return;
+    shaders_[id - 1] = std::move(shader);
+    shader_ready_[id - 1] = true;
 }
 
 void Library::release(MeshId id) {
@@ -50,13 +88,13 @@ const MeshData* Library::mesh(MeshId id) const { return id >= 1 && id <= meshes_
 
 MeshData* Library::mesh(MeshId id) { return id >= 1 && id <= meshes_.size() && alive_[id - 1] ? &meshes_[id - 1] : nullptr; }
 
-const TextureData* Library::texture(TextureId id) const { return id >= 1 && id <= textures_.size() ? &textures_[id - 1] : nullptr; }
+const TextureData* Library::texture(TextureId id) const { return id >= 1 && id <= textures_.size() && texture_ready_[id - 1] ? &textures_[id - 1] : nullptr; }
 
-TextureData* Library::texture(TextureId id) { return id >= 1 && id <= textures_.size() ? &textures_[id - 1] : nullptr; }
+TextureData* Library::texture(TextureId id) { return id >= 1 && id <= textures_.size() && texture_ready_[id - 1] ? &textures_[id - 1] : nullptr; }
 
-const ShaderData* Library::shader(ShaderId id) const { return id >= 1 && id <= shaders_.size() ? &shaders_[id - 1] : nullptr; }
+const ShaderData* Library::shader(ShaderId id) const { return id >= 1 && id <= shaders_.size() && shader_ready_[id - 1] ? &shaders_[id - 1] : nullptr; }
 
-ShaderData* Library::shader(ShaderId id) { return id >= 1 && id <= shaders_.size() ? &shaders_[id - 1] : nullptr; }
+ShaderData* Library::shader(ShaderId id) { return id >= 1 && id <= shaders_.size() && shader_ready_[id - 1] ? &shaders_[id - 1] : nullptr; }
 
 std::vector<MeshId> Library::take_retired() const {
     std::vector<MeshId> out;

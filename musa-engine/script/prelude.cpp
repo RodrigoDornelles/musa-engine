@@ -249,6 +249,7 @@ class Scatter {
   static keys_ { ["cell", "density", "perCell", "layer", "bands", "tightness", "altLow", "altHigh", "lodNear", "lodFar", "impostor", "jitter", "spacing", "band", "tilt", "trunk", "core", "coreDensity", "flatBand", "flatCosine", "shadow", "shadowRange"] }
   construct new(seed) {
     _id = Scatter.create_(seed)
+    _tail = null
     _o = {"cell": 10, "density": 0.5, "perCell": 1, "layer": 0, "bands": 5, "tightness": 0.85, "altLow": 0, "altHigh": 0, "lodNear": 0, "lodFar": 0,
       "impostor": 0, "jitter": 1, "spacing": 0, "band": 0, "tilt": 0, "trunk": 0, "core": 0, "coreDensity": 1, "flatBand": 0, "flatCosine": -2, "shadow": 0, "shadowRange": 0}
     Scatter.all_.add(this)
@@ -257,6 +258,7 @@ class Scatter {
   foreign static create_(seed)
   foreign static configure_(id, values)
   foreign static add_(id, mesh, texture, weight, minScale, maxScale, shader, lods)
+  foreign static addLater_(id, mesh, texture, weight, minScale, maxScale, shader, lods)
   foreign static clearing_(id, center, radius)
   foreign static draw_(id, range, coneCosine, inner)
   foreign static hit_(id, position, radius)
@@ -298,8 +300,19 @@ class Scatter {
     _o["lodNear"] = near
     set_("lodFar", far)
   }
-  add(model, weight, minScale, maxScale) { Scatter.add_(_id, model.mesh, model.texture == null ? 0 : model.texture.id, weight, minScale, maxScale, model.shader == null ? 0 : model.shader.id, model.lods ? 1 : 0) }
+  add(model, weight, minScale, maxScale) {
+    if (model is Task) {
+      var previous = _tail
+      _tail = Scheduler.add {
+        if (previous != null) previous.wait()
+        addLater(model.wait(), weight, minScale, maxScale)
+      }
+      return _tail
+    }
+    return Scatter.add_(_id, model.mesh, model.texture == null ? 0 : model.texture.id, weight, minScale, maxScale, model.shader == null ? 0 : model.shader.id, model.lods ? 1 : 0)
+  }
   add(model) { add(model, 1, 1, 1) }
+  addLater(model, weight, minScale, maxScale) { Scatter.addLater_(_id, model.mesh, model.texture == null ? 0 : model.texture.id, weight, minScale, maxScale, model.shader == null ? 0 : model.shader.id, model.lods ? 1 : 0) }
   clearing(center, radius) { Scatter.clearing_(_id, center, radius) }
   draw(range) { Scatter.draw_(_id, range, 0.5, 0) }
   draw(range, coneCosine) { Scatter.draw_(_id, range, coneCosine, 0) }
@@ -350,6 +363,125 @@ class Actor {
   rotation=(value) { _rotation = value }
   scale { _scale }
   scale=(value) { _scale = value }
+}
+
+class Task {
+  construct new_(body) {
+    _done = false
+    _failed = false
+    _value = null
+    _error = null
+    _fiber = Fiber.new { _value = body.call() }
+    Scheduler.created_()
+  }
+  ready { _done }
+  failed { _failed }
+  error { _error }
+  value { _value }
+  step_() {
+    if (_done) return
+    Scheduler.current_ = this
+    _fiber.try()
+    Scheduler.current_ = null
+    if (!_fiber.isDone) return
+    _done = true
+    if (_fiber.error != null) {
+      _failed = true
+      _error = _fiber.error
+      Engine.log("task failed: %(_error)")
+    }
+    Scheduler.finished_()
+  }
+  wait() {
+    if (Scheduler.current_ == null) Fiber.abort("wait only works inside Scheduler.add")
+    while (!_done) Fiber.yield()
+    if (_failed) Fiber.abort(_error)
+    return _value
+  }
+  then(fn) { Scheduler.add { fn.call(wait()) } }
+}
+
+class Scheduler {
+  static tasks_ { __tasks == null ? (__tasks = []) : __tasks }
+  static current_ { __current }
+  static current_=(value) { __current = value }
+  static created_() { __created = (__created == null ? 0 : __created) + 1 }
+  static finished_() { __finished = (__finished == null ? 0 : __finished) + 1 }
+  static add(body) {
+    var task = Task.new_(body)
+    tasks_.add(task)
+    return task
+  }
+  static pump_() {
+    var i = 0
+    while (i < tasks_.count) {
+      tasks_[i].step_()
+      i = i + 1
+    }
+    __tasks = tasks_.where {|task| !task.ready }.toList
+  }
+  static idle { tasks_.count == 0 && Load.getProgressCount() == Load.getTotalCount() }
+  static running { __current != null }
+  static total { __created == null ? 0 : __created }
+  static done { __finished == null ? 0 : __finished }
+  static yield() { Fiber.yield() }
+  static frames(count) {
+    for (i in 0...count) Fiber.yield()
+  }
+  static sleep(seconds) {
+    var until = Game.time + seconds
+    while (Game.time < until) Fiber.yield()
+  }
+  static all(tasks) { tasks.map {|task| task.wait() }.toList }
+  static finish() {
+    var guard = 0
+    while (!idle && guard < 100000) {
+      Load.finish_()
+      pump_()
+      guard = guard + 1
+    }
+  }
+}
+
+class Load {
+  foreign static model_(path, node, height, format)
+  foreign static texture_(path, format)
+  foreign static shader_(path)
+  foreign static state_(kind, id)
+  foreign static total_()
+  foreign static done_()
+  foreign static workers_()
+  foreign static finish_()
+  static wait(handle, kind, id, name) {
+    if (!Scheduler.running) return handle
+    while (state_(kind, id) == 0) Fiber.yield()
+    if (state_(kind, id) == 2) Fiber.abort("load failed: %(name)")
+    return handle
+  }
+  static model(path) { model(path, "", 0, PixelFormat.rgb565) }
+  static model(path, node, height) { model(path, node, height, PixelFormat.rgb565) }
+  static model(path, node, height, format) {
+    var loaded = model_(path, node, height, format)
+    var handle = Model.new_(loaded[0], Texture.new_(loaded[1]))
+    return wait(handle, 0, loaded[0], path)
+  }
+  static texture(path) { texture(path, PixelFormat.rgb565) }
+  static texture(path, format) {
+    var id = texture_(path, format)
+    return wait(Texture.new_(id), 1, id, path)
+  }
+  static shader(path) {
+    var id = shader_(path)
+    return wait(Shader.new_(id), 2, id, path)
+  }
+  static getTotalCount() { total_() }
+  static getProgressCount() { done_() }
+  static workers { workers_() }
+  static progress {
+    var total = total_() + Scheduler.total
+    return total == 0 ? 1 : Math.min(1, (done_() + Scheduler.done) / total)
+  }
+  static finish() { Scheduler.finish() }
 }
 
 class Shader {
@@ -550,6 +682,7 @@ class Game {
   static time { __time == null ? 0 : __time }
   static update_(dt) {
     __time = Game.time + dt
+    Scheduler.pump_()
     __game.update(dt)
     Camera.update_(dt)
   }

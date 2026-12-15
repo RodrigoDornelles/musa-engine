@@ -56,6 +56,13 @@ Result<Manifest> load_manifest(const std::filesystem::path& entry) {
             return failure(entry.string() + ": musa-resolution must look like \"1280x720\" (" + std::to_string(kMinSide) + ".." + std::to_string(kMaxSide) + ")");
         }
     }
+    if (const auto found = manifest.core_options.find("musa-workers"); found != manifest.core_options.end()) {
+        unsigned count = 0;
+        const char* end = found->second.data() + found->second.size();
+        const auto parsed = std::from_chars(found->second.data(), end, count);
+        if (parsed.ec != std::errc{} || parsed.ptr != end || count > 8) return failure(entry.string() + ": musa-workers must be 0..8");
+        manifest.workers = count;
+    }
     if (const auto found = manifest.core_options.find("musa-hot-reload"); found != manifest.core_options.end()) manifest.hot_reload = found->second == "enabled" || found->second == "true";
     return manifest;
 }

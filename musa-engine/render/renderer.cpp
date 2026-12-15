@@ -68,6 +68,11 @@ Result<gl::GLuint> Renderer::compile(gl::GLenum type, const std::string& source)
 
 Renderer::Program& Renderer::program_for(assets::ShaderId id, const assets::Library& library) {
     if (const auto found = programs_.find(id); found != programs_.end()) return found->second;
+    if (id != 0 && id < assets::kShaderBuiltinFirst && !library.shader(id)) {
+        static Program pending;
+        pending.failed = true;
+        return pending;
+    }
     Program& program = programs_[id];
 
     const bool builtin = id == 0 || id >= assets::kShaderBuiltinFirst;

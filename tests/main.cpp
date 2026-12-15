@@ -3,10 +3,13 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <chrono>
+#include <thread>
 #include <vector>
 
 #include "musa-engine/assets/procedural.hpp"
 #include "musa-engine/core/files.hpp"
+#include "musa-engine/core/loader.hpp"
 #include "musa-engine/game/manifest.hpp"
 #include "musa-engine/game/runtime.hpp"
 #include "musa-engine/math/mat4.hpp"
@@ -133,13 +136,13 @@ void runtime_tests() {
     check(manifest && manifest->width == 1280 && manifest->height == 720 && manifest->script.filename() == "game.wren", "musa.toml gives the script and 1280x720");
     if (!manifest) return;
     const std::string path = manifest->script;
-    auto a = musa::game::Runtime::open(manifest->root, path, session, [&](std::string_view line) { logs.emplace_back(line); });
+    auto a = musa::game::Runtime::open(manifest->root, path, session, [&](std::string_view line) { logs.emplace_back(line); }, 0);
     if (!a) {
         std::printf("FAIL open game: %s\n", a.error().c_str());
         ++failures;
         return;
     }
-    auto b = musa::game::Runtime::open(manifest->root, path, session, [](std::string_view) {});
+    auto b = musa::game::Runtime::open(manifest->root, path, session, [](std::string_view) {}, 0);
     check(b.has_value(), "game opens twice");
 
     const auto hash_a = run_frames(**a, 0, 600);
@@ -160,7 +163,7 @@ void runtime_tests() {
     const auto replay_900 = run_frames(**a, 600, 900);
     check(replay_900 == hash_a_900, "rollback: rewinding to frame 600 and replaying reaches the same frame 900");
 
-    auto c = musa::game::Runtime::open(manifest->root, path, session, [](std::string_view) {});
+    auto c = musa::game::Runtime::open(manifest->root, path, session, [](std::string_view) {}, 0);
     check((*c)->load(snapshot).has_value(), "a second instance loads the first one's state");
     check(run_frames(**c, 600, 900) == hash_a_900, "a second instance continues identically (what netplay joins rely on)");
 
@@ -169,8 +172,36 @@ void runtime_tests() {
 
 }
 
+void loader_tests() {
+    for (const unsigned workers : {0u, 1u, 3u}) {
+        musa::Loader loader{workers};
+        std::vector<int> order;
+        for (int i = 0; i < 40; ++i) {
+            if (i % 7 == 3) {
+                loader.marker();
+                order.push_back(-1);
+                continue;
+            }
+            loader.submit([i, &order]() -> musa::Loader::Commit {
+                std::this_thread::sleep_for(std::chrono::microseconds((i * 37) % 11 * 200));
+                return [i, &order] { order.push_back(i); };
+            });
+        }
+        loader.finish();
+        std::vector<int> expected;
+        for (int i = 0; i < 40; ++i) expected.push_back(i % 7 == 3 ? -1 : i);
+        std::vector<int> committed;
+        for (int v : order) if (v >= 0) committed.push_back(v);
+        std::vector<int> wanted;
+        for (int v : expected) if (v >= 0) wanted.push_back(v);
+        check(committed == wanted, ("loader commits in submission order with " + std::to_string(workers) + " workers").c_str());
+        check(loader.done() == 40 && loader.total() == 40, "loader counts every entry");
+    }
+}
+
 int main() {
     math_tests();
+    loader_tests();
     procedural_tests();
     lobby_tests();
     runtime_tests();

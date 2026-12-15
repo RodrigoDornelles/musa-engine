@@ -529,6 +529,109 @@ void texture_noise(WrenVM* vm) {
     wrenSetSlotDouble(vm, 0, vm_of(vm).host().library.add(assets::build_noise(static_cast<int>(size), static_cast<std::uint64_t>(seed), base, static_cast<float>(variation), format)));
 }
 
+std::uint64_t asset_key(unsigned kind, std::uint32_t id) { return (static_cast<std::uint64_t>(kind) << 32) | id; }
+
+void load_model(WrenVM* vm) {
+    std::string relative, node;
+    double height = 0;
+    assets::ModelRequest request;
+    if (!require_text(vm, 1, relative) || !require_text(vm, 2, node) || !require_number(vm, 3, height) || !require_format(vm, 4, request.texture_format)) return;
+    request.node = node;
+    request.height = static_cast<float>(height);
+    Host& host = vm_of(vm).host();
+    auto path = resolve(host, relative);
+    if (!path) return fail(vm, path.error());
+    const assets::MeshId mesh = host.library.reserve_mesh();
+    const assets::TextureId texture = host.library.reserve_texture();
+    Host* owner = &host;
+    host.loader->submit([owner, file = *path, relative, request, mesh, texture]() -> Loader::Commit {
+        auto model = std::make_shared<Result<assets::Model>>(assets::load_model(file, request));
+        return [owner, model, relative, mesh, texture] {
+            if (!*model) {
+                if (owner->log) owner->log("load failed: " + relative + ": " + model->error());
+                owner->failed_assets.insert(asset_key(0, mesh));
+                return;
+            }
+            owner->library.fill(mesh, std::move((*model)->mesh));
+            if ((*model)->texture) owner->library.fill(texture, std::move(*(*model)->texture));
+        };
+    });
+    wrenEnsureSlots(vm, 2);
+    wrenSetSlotNewList(vm, 0);
+    wrenSetSlotDouble(vm, 1, mesh);
+    wrenInsertInList(vm, 0, -1, 1);
+    wrenSetSlotDouble(vm, 1, texture);
+    wrenInsertInList(vm, 0, -1, 1);
+}
+
+void load_texture(WrenVM* vm) {
+    std::string relative;
+    assets::PixelFormat format;
+    if (!require_text(vm, 1, relative) || !require_format(vm, 2, format)) return;
+    Host& host = vm_of(vm).host();
+    auto path = resolve(host, relative);
+    if (!path) return fail(vm, path.error());
+    const assets::TextureId id = host.library.reserve_texture();
+    Host* owner = &host;
+    host.loader->submit([owner, file = *path, relative, format, id]() -> Loader::Commit {
+        auto result = std::make_shared<Result<assets::TextureData>>(failure("unreadable"));
+        if (auto bytes = read_file(file)) *result = assets::decode_image(*bytes, format);
+        else *result = failure(bytes.error());
+        return [owner, result, relative, id] {
+            if (!*result) {
+                if (owner->log) owner->log("load failed: " + relative + ": " + result->error());
+                owner->failed_assets.insert(asset_key(1, id));
+                return;
+            }
+            owner->library.fill(id, std::move(**result));
+        };
+    });
+    wrenSetSlotDouble(vm, 0, id);
+}
+
+void load_shader(WrenVM* vm) {
+    std::string relative;
+    if (!require_text(vm, 1, relative)) return;
+    Host& host = vm_of(vm).host();
+    auto path = resolve(host, relative);
+    if (!path) return fail(vm, path.error());
+    const assets::ShaderId id = host.library.reserve_shader();
+    Host* owner = &host;
+    host.loader->submit([owner, file = *path, relative, id]() -> Loader::Commit {
+        auto result = std::make_shared<Result<assets::ShaderData>>(failure("unreadable"));
+        if (auto text = read_text(file)) *result = render::split_shader(*text);
+        else *result = failure(text.error());
+        return [owner, result, relative, id] {
+            if (!*result) {
+                if (owner->log) owner->log("load failed: " + relative + ": " + result->error());
+                owner->failed_assets.insert(asset_key(2, id));
+                return;
+            }
+            owner->library.fill(id, std::move(**result));
+        };
+    });
+    wrenSetSlotDouble(vm, 0, id);
+}
+
+void load_state(WrenVM* vm) {
+    double kind = 0, id = 0;
+    if (!require_number(vm, 1, kind) || !require_number(vm, 2, id)) return;
+    Host& host = vm_of(vm).host();
+    const auto k = static_cast<unsigned>(kind);
+    const auto i = static_cast<std::uint32_t>(id);
+    if (host.failed_assets.contains(asset_key(k, i))) return wrenSetSlotDouble(vm, 0, 2);
+    const bool ready = k == 0 ? host.library.mesh(i) != nullptr : (k == 1 ? host.library.texture(i) != nullptr : host.library.shader(i) != nullptr);
+    wrenSetSlotDouble(vm, 0, ready ? 1 : 0);
+}
+
+void load_total(WrenVM* vm) { wrenSetSlotDouble(vm, 0, vm_of(vm).host().loader->total()); }
+
+void load_done(WrenVM* vm) { wrenSetSlotDouble(vm, 0, vm_of(vm).host().loader->done()); }
+
+void load_workers(WrenVM* vm) { wrenSetSlotDouble(vm, 0, vm_of(vm).host().loader->workers()); }
+
+void load_finish(WrenVM* vm) { vm_of(vm).host().loader->finish(); }
+
 void texture_load(WrenVM* vm) {
     std::string relative;
     assets::PixelFormat format;
@@ -860,18 +963,41 @@ void scatter_configure(WrenVM* vm) {
 
 constexpr int kImpostorSize = 128;
 
-void scatter_add(WrenVM* vm) {
+struct ImpostorJob {
+    assets::MeshData mesh;
+    assets::BakeLight light;
+};
+
+void apply_impostor(Host& host, world::Scatter& scatter, unsigned index, unsigned row, assets::Impostor& sheet) {
+    assets::TextureData* atlas = host.library.texture(scatter.atlas);
+    if (!atlas) return;
+    const std::size_t row_bytes = sheet.texture.bytes.size() / world::kImpostorCell;
+    for (int y = 0; y < world::kImpostorCell; ++y) {
+        std::copy_n(sheet.texture.bytes.data() + static_cast<std::size_t>(y) * row_bytes, row_bytes,
+                    atlas->bytes.data() + (static_cast<std::size_t>(row) * world::kImpostorCell + static_cast<std::size_t>(y)) * row_bytes);
+    }
+    world::Kind kind = scatter.kind(index);
+    kind.row = row;
+    kind.silhouette = std::move(sheet.silhouette);
+    kind.billboard_height = sheet.height;
+    kind.billboard_aspect = sheet.width / sheet.height;
+    world::build_impostor_templates(kind);
+    scatter.update_kind(index, std::move(kind));
+}
+
+void scatter_add_with(WrenVM* vm, bool deferred) {
     world::Scatter* scatter = scatter_at(vm, 1);
     double v[7];
     for (int i = 0; scatter && i < 7; ++i) {
         if (!require_number(vm, i + 2, v[i])) return;
     }
     if (!scatter) return;
-    const assets::MeshData* mesh = vm_of(vm).host().library.mesh(static_cast<assets::MeshId>(v[0]));
-    if (!mesh) return fail(vm, "scatter.add needs a loaded model");
+    Host& host = vm_of(vm).host();
+    const assets::MeshData* mesh = host.library.mesh(static_cast<assets::MeshId>(v[0]));
+    if (!mesh) return fail(vm, "scatter.add needs a loaded model (wait for Load.then)");
     world::Kind kind;
     kind.mesh = static_cast<assets::MeshId>(v[0]);
-    kind.texture = static_cast<assets::TextureId>(v[1]);
+    kind.texture = host.library.texture(static_cast<assets::TextureId>(v[1])) ? static_cast<assets::TextureId>(v[1]) : 0;
     kind.weight = static_cast<float>(v[2]);
     kind.min_scale = static_cast<float>(v[3]);
     kind.max_scale = static_cast<float>(v[4]);
@@ -890,37 +1016,41 @@ void scatter_add(WrenVM* vm) {
         kind.shadow_canopy = canopy * 0.85f;
         kind.shadow_trunk = std::clamp(trunk * 0.9f, 0.04f, std::max(0.04f, kind.shadow_canopy * 0.25f));
     }
-    Host& host = vm_of(vm).host();
-    if (v[6] != 0.0 && scatter->settings.impostor && scatter->atlas_rows < world::kImpostorRows) {
-        const render::Light& light = host.scene.light;
-        assets::BakeLight bake_light{-math::normalized(light.direction), light.color, light.ambient, light.ground, true};
-        scatter->baked_light = light;
-        scatter->baked = true;
-        assets::Impostor sheet = assets::bake_views(*mesh, world::kImpostorCell, world::kImpostorViews, bake_light);
-        if (!scatter->atlas) {
-            assets::TextureData atlas = assets::make_texture(world::kImpostorCell * world::kImpostorViews, world::kImpostorCell * static_cast<int>(world::kImpostorRows), assets::PixelFormat::Rgb565);
-            atlas.smooth = true;
-            for (std::size_t i = 0; i + 1 < atlas.bytes.size(); i += 2) {
-                const std::uint16_t fill = assets::pack_rgb565(70, 110, 60);
-                atlas.bytes[i] = static_cast<std::uint8_t>(fill & 0xFF);
-                atlas.bytes[i + 1] = static_cast<std::uint8_t>(fill >> 8);
-            }
-            scatter->atlas = host.library.add(std::move(atlas));
+    const unsigned index = scatter->add_kind(kind);
+    wrenSetSlotDouble(vm, 0, index);
+    if (v[6] == 0.0 || !scatter->settings.impostor || scatter->atlas_rows >= world::kImpostorRows) return;
+
+    const render::Light& light = host.scene.light;
+    const assets::BakeLight bake_light{-math::normalized(light.direction), light.color, light.ambient, light.ground, true};
+    scatter->baked_light = light;
+    scatter->baked = true;
+    if (!scatter->atlas) {
+        assets::TextureData atlas = assets::make_texture(world::kImpostorCell * world::kImpostorViews, world::kImpostorCell * static_cast<int>(world::kImpostorRows), assets::PixelFormat::Rgb565);
+        atlas.smooth = true;
+        for (std::size_t i = 0; i + 1 < atlas.bytes.size(); i += 2) {
+            const std::uint16_t fill = assets::pack_rgb565(70, 110, 60);
+            atlas.bytes[i] = static_cast<std::uint8_t>(fill & 0xFF);
+            atlas.bytes[i + 1] = static_cast<std::uint8_t>(fill >> 8);
         }
-        assets::TextureData* atlas = host.library.texture(scatter->atlas);
-        const std::size_t row_bytes = sheet.texture.bytes.size() / world::kImpostorCell;
-        kind.row = scatter->atlas_rows++;
-        for (int y = 0; y < world::kImpostorCell; ++y) {
-            std::copy_n(sheet.texture.bytes.data() + static_cast<std::size_t>(y) * row_bytes, row_bytes,
-                        atlas->bytes.data() + (static_cast<std::size_t>(kind.row) * world::kImpostorCell + static_cast<std::size_t>(y)) * row_bytes);
-        }
-        kind.silhouette = std::move(sheet.silhouette);
-        kind.billboard_height = sheet.height;
-        kind.billboard_aspect = sheet.width / sheet.height;
-        world::build_impostor_templates(kind);
+        scatter->atlas = host.library.add(std::move(atlas));
     }
-    wrenSetSlotDouble(vm, 0, scatter->add_kind(kind));
+    const unsigned row = scatter->atlas_rows++;
+    auto job = std::make_shared<ImpostorJob>(ImpostorJob{*mesh, bake_light});
+    Host* owner = &host;
+    auto work = [job, owner, scatter, index, row]() -> Loader::Commit {
+        auto sheet = std::make_shared<assets::Impostor>(assets::bake_views(job->mesh, world::kImpostorCell, world::kImpostorViews, job->light));
+        return [sheet, owner, scatter, index, row] { apply_impostor(*owner, *scatter, index, row, *sheet); };
+    };
+    if (deferred) {
+        host.loader->submit(std::move(work));
+    } else {
+        work()();
+    }
 }
+
+void scatter_add(WrenVM* vm) { scatter_add_with(vm, false); }
+
+void scatter_add_later(WrenVM* vm) { scatter_add_with(vm, true); }
 
 void scatter_clearing(WrenVM* vm) {
     world::Scatter* scatter = scatter_at(vm, 1);
@@ -962,7 +1092,7 @@ void draw_model(WrenVM* vm) {
     render::DrawCommand command;
     command.shader = static_cast<assets::ShaderId>(shader);
     command.mesh = static_cast<assets::MeshId>(mesh);
-    command.texture = static_cast<assets::TextureId>(texture);
+    command.texture = vm_of(vm).host().library.texture(static_cast<assets::TextureId>(texture)) ? static_cast<assets::TextureId>(texture) : 0;
     command.model = math::Mat4::translation(position) * math::Mat4::rotation_y(rotation.y()) * math::Mat4::rotation_x(rotation.x()) *
                     math::Mat4::rotation_z(rotation.z()) * math::Mat4::scaling(scale);
     command.tint = tint;
@@ -1093,6 +1223,15 @@ const std::map<std::string, WrenForeignMethodFn, std::less<>>& table() {
         add(true, "Texture", "checker_(_,_,_,_,_)", texture_checker);
         add(true, "Texture", "noise_(_,_,_,_,_)", texture_noise);
         add(true, "Texture", "load_(_,_)", texture_load);
+        add(true, "Load", "model_(_,_,_,_)", load_model);
+        add(true, "Load", "texture_(_,_)", load_texture);
+        add(true, "Load", "shader_(_)", load_shader);
+        add(true, "Load", "state_(_,_)", load_state);
+        add(true, "Load", "total_()", load_total);
+        add(true, "Load", "done_()", load_done);
+        add(true, "Load", "workers_()", load_workers);
+        add(true, "Load", "finish_()", load_finish);
+        add(true, "Scatter", "addLater_(_,_,_,_,_,_,_,_)", scatter_add_later);
         add(true, "Scatter", "create_(_)", scatter_create);
         add(true, "Scatter", "configure_(_,_)", scatter_configure);
         add(true, "Scatter", "add_(_,_,_,_,_,_,_,_)", scatter_add);
