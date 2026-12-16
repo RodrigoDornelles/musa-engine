@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 #include <unordered_set>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -19,6 +20,11 @@
 
 namespace musa::script {
 
+struct SetupEntry {
+    std::string module;
+    std::string class_name;
+};
+
 struct Host {
     assets::Library& library;
     render::Scene& scene;
@@ -28,8 +34,10 @@ struct Host {
     InputFrame input;
     InputFrame previous_input;
     math::Random random;
-    std::filesystem::path script_dir;
     std::vector<std::filesystem::path> modules;
+    std::vector<std::filesystem::path> files;
+    std::vector<SetupEntry> setups;
+    std::vector<SetupEntry> pending_setups;
     std::vector<std::unique_ptr<world::Scatter>> scatters;
     std::vector<world::Wind> winds;
     world::Terrain terrain;

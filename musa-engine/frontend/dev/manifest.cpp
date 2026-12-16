@@ -26,6 +26,21 @@ bool parse_resolution(const std::string& text, unsigned& width, unsigned& height
     return true;
 }
 
+bool parse_size(const std::string& text, std::size_t& out) {
+    std::string digits = text;
+    std::size_t scale = 1;
+    if (!digits.empty() && (digits.back() == 'k' || digits.back() == 'K')) {
+        scale = 1024;
+        digits.pop_back();
+    }
+    std::size_t value = 0;
+    const char* end = digits.data() + digits.size();
+    const auto parsed = std::from_chars(digits.data(), end, value);
+    if (digits.empty() || parsed.ec != std::errc{} || parsed.ptr != end || value == 0 || value > (std::size_t{1} << 30) / scale) return false;
+    out = value * scale;
+    return true;
+}
+
 }
 
 Result<Manifest> load_manifest(const std::filesystem::path& entry) {
@@ -43,14 +58,33 @@ Result<Manifest> load_manifest(const std::filesystem::path& entry) {
     if (!text) return std::unexpected{text.error()};
 
     std::string game;
+    std::string scene;
+    std::string capacity;
+    bool has_capacity = false;
     for (const TomlEntry& item : parse_toml(*text)) {
         if (item.table == "musa.options" && item.key == "game") game = item.value;
+        else if (item.table == "musa.options" && item.key == "scene") scene = item.value;
+        else if (item.table == "musa.options" && item.key == "capacity") capacity = item.value, has_capacity = true;
         else if (item.table == "musa.options" && item.key == "name") manifest.name = item.value;
         else if (item.table == "core.options") manifest.core_options[item.key] = item.value;
     }
-    if (game.empty()) return failure(entry.string() + ": [musa.options] needs game=\"script.wren\"");
-    manifest.script = root / game;
+    if (!scene.empty()) {
+        const std::size_t colon = scene.rfind(':');
+        if (colon == std::string::npos || colon == 0 || colon + 1 >= scene.size()) return failure(entry.string() + ": scene must look like \"scene/main.wren:ClassName\"");
+        std::filesystem::path file{scene.substr(0, colon)};
+        if (file.extension() != ".wren") return failure(entry.string() + ": scene file must end in .wren");
+        manifest.scene_class = scene.substr(colon + 1);
+        manifest.script = root / file;
+        manifest.scene_module = file.replace_extension().generic_string();
+    } else if (!game.empty()) {
+        manifest.script = root / game;
+    } else {
+        return failure(entry.string() + ": [musa.options] needs scene=\"scene/main.wren:ClassName\" or game=\"script.wren\"");
+    }
 
+    if (has_capacity) {
+        if (!parse_size(capacity, manifest.capacity)) return failure(entry.string() + ": capacity must be a positive size in bytes (e.g. 4096 or 64k)");
+    }
     if (const auto found = manifest.core_options.find("musa-resolution"); found != manifest.core_options.end()) {
         if (!parse_resolution(found->second, manifest.width, manifest.height)) {
             return failure(entry.string() + ": musa-resolution must look like \"1280x720\" (" + std::to_string(kMinSide) + ".." + std::to_string(kMaxSide) + ")");

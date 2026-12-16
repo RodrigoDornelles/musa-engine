@@ -1,6 +1,7 @@
 [musa.options]
 i18n="assets/i18n"
-game="source/game.wren"
+scene="scene/gameplay.wren:GameplayScene"
+capacity=1024
 
 [core.options]
 musa-resolution="1280x720"

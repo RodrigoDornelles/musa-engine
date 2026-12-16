@@ -101,6 +101,7 @@ class Random {
 
 class Engine {
   foreign static log(message)
+  foreign static moduleDone_(name)
 }
 
 class Button {
@@ -725,35 +726,157 @@ class Camera {
   }
 }
 
-class Game {
+class Scene {
   construct new() {}
+  params { _params == null ? (_params = {}) : _params }
+  params_=(value) { _params = value }
+  static goTo(spec) { Game.request_(spec, {}) }
+  static goTo(spec, params) { Game.request_(spec, params) }
+  leave() {}
+  world() {}
+  menu() {}
+  setup() {}
   update(dt) {}
   draw() {}
   save() { [] }
   load(state) {}
-  static capacity=(bytes) { __capacity = bytes }
-  static run(game) {
+}
+
+class World {
+  construct new() {
+    _gravity = Vec3.new(0, -9.8, 0)
+  }
+  gravity { _gravity }
+  gravity=(value) { _gravity = value }
+  sunDirection { _sunDirection }
+  sunDirection=(value) { _sunDirection = value }
+  sunColor { _sunColor }
+  sunColor=(value) { _sunColor = value }
+  ambient { _ambient }
+  ambient=(value) { _ambient = value }
+  bounce { _bounce }
+  bounce=(value) { _bounce = value }
+  fogColor { _fogColor }
+  fogColor=(value) { _fogColor = value }
+  fogStart { _fogStart }
+  fogStart=(value) { _fogStart = value }
+  fogEnd { _fogEnd }
+  fogEnd=(value) { _fogEnd = value }
+  clear { _clear }
+  clear=(value) { _clear = value }
+  static current { __current }
+  static gravity { __current == null ? Vec3.new(0, -9.8, 0) : __current.gravity }
+  static set_(world) { __current = world }
+  static apply_(world) {
+    __current = world
+    if (world.sunDirection != null && world.sunColor != null && world.ambient != null) Draw.light(world.sunDirection, world.sunColor, world.ambient)
+    if (world.bounce != null) Draw.bounce(world.bounce)
+    if (world.fogColor != null && world.fogStart != null && world.fogEnd != null) Draw.fog(world.fogColor, world.fogStart, world.fogEnd)
+    if (world.clear != null) Draw.clear(world.clear)
+  }
+}
+
+class Game is Scene {
+  construct new() {}
+  static spec_ { __spec == null ? "" : __spec }
+  static shared { __shared == null ? (__shared = {}) : __shared }
+  static run(game) { run(game, "") }
+  static run(game, spec) {
+    if (!(game is Scene)) Fiber.abort("%(game.type.name) must extend Scene")
     __game = game
+    __spec = spec
+    game.params_ = __nextParams == null ? {} : __nextParams
+    __nextParams = null
   }
   static ready_ { __game != null }
-  static capacity_ { __capacity == null ? 16384 : __capacity }
+  static start_() { __game.setup() }
+  static leave_() { __game.leave() }
+  static take_ {
+    var spec = __next
+    __next = null
+    return spec
+  }
+  static request_(spec, params) {
+    if (!(spec is String) || !spec.contains(":")) Fiber.abort("Scene.goTo expects \"path/module.wren:ClassName\", got %(spec)")
+    if (!(params is Map)) Fiber.abort("Scene.goTo params must be a Map")
+    var packed = pack_(params, "Scene.goTo params", 0)
+    __next = spec
+    __nextParams = unpack_(packed)
+  }
+  static less_(a, b) {
+    var x = a.bytes
+    var y = b.bytes
+    var n = Math.min(x.count, y.count)
+    for (i in 0...n) if (x[i] != y[i]) return x[i] < y[i]
+    return x.count < y.count
+  }
+  static pack_(value, what, depth) {
+    if (value == null || value is Bool || value is Num || value is String) return value
+    if (depth > 16) Fiber.abort("%(what) is nested too deeply")
+    if (value is List) {
+      var out = [0]
+      for (item in value) out.add(pack_(item, what, depth + 1))
+      return out
+    }
+    if (value is Map) {
+      var keys = []
+      for (key in value.keys) {
+        if (!(key is String)) Fiber.abort("%(what) map keys must be strings")
+        keys.add(key)
+      }
+      keys.sort {|a, b| less_(a, b) }
+      var out = [1]
+      for (key in keys) {
+        out.add(key)
+        out.add(pack_(value[key], what, depth + 1))
+      }
+      return out
+    }
+    Fiber.abort("%(what) accepts only null, bool, number, string, List and Map (got %(value.type.name))")
+  }
+  static unpack_(value) {
+    if (!(value is List)) return value
+    if (value[0] == 0) {
+      var items = []
+      for (i in 1...value.count) items.add(unpack_(value[i]))
+      return items
+    }
+    var out = {}
+    var i = 1
+    while (i < value.count) {
+      out[value[i]] = unpack_(value[i + 1])
+      i = i + 2
+    }
+    return out
+  }
   static time { __time == null ? 0 : __time }
   static update_(dt) {
     __time = Game.time + dt
     Scheduler.pump_()
+    var world = __game.world()
+    if (world != null) World.set_(world)
     __game.update(dt)
     Camera.update_(dt)
   }
   static draw_() {
     Camera.apply_()
     Draw.time_(Game.time)
+    var world = __game.world()
+    if (world != null) World.apply_(world)
     __game.draw()
+    __game.menu()
   }
-  static save_() { [__game.save(), Camera.state, Game.time] }
+  static save_() { [spec_, pack_(__game.params, "scene params", 0), pack_(shared, "Game.shared", 0), __game.save(), Camera.state, Game.time] }
+  static specOf_(state) { state[0] }
+  static prepare_(state) { __nextParams = unpack_(state[1]) }
   static load_(state) {
-    __game.load(state[0])
-    Camera.state = state[1]
-    __time = state[2]
+    __next = null
+    __nextParams = null
+    __game.params_ = unpack_(state[1])
+    __shared = unpack_(state[2])
+    __game.load(state[3])
+    Camera.state = state[4]
+    __time = state[5]
   }
 }
 

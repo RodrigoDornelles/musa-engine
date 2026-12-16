@@ -1,5 +1,6 @@
 [musa.options]
-game="source/game.wren"
+scene="scene/title.wren:TitleScene"
+capacity=65536
 
 [core.options]
 musa-resolution="1280x720"

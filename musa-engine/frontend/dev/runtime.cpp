@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "musa-engine/common/io/files.hpp"
+#include "musa-engine/common/io/source.hpp"
 
 namespace musa::game {
 
@@ -38,24 +39,44 @@ struct Runtime::Instance {
     std::unique_ptr<script::Vm> vm;
 };
 
-Runtime::Runtime(std::filesystem::path root, std::filesystem::path script, net::Session& session, Log log, unsigned workers) : root_{std::move(root)}, script_{std::move(script)}, session_{session}, log_{std::move(log)}, workers_{workers} {}
+Runtime::Runtime(std::filesystem::path root, std::filesystem::path script, net::Session& session, Log log, Options options) : root_{std::move(root)}, script_{std::move(script)}, session_{session}, log_{std::move(log)}, options_{std::move(options)} {}
 
 Runtime::~Runtime() = default;
 
 Result<std::unique_ptr<Runtime::Instance>> Runtime::build() const {
-    auto source = read_text(script_);
-    if (!source) return std::unexpected{source.error()};
+    std::string text;
+    if (options_.scene_module.empty()) {
+        auto source = read_text(script_);
+        if (!source) return std::unexpected{source.error()};
+        text = std::move(*source);
+    } else {
+        text = "import \"" + options_.scene_module + "\" for " + options_.scene_class + "\nGame.run(" + options_.scene_class + ".new(), \"" + options_.scene_module + ".wren:" + options_.scene_class + "\")\n";
+    }
     auto instance = std::make_unique<Instance>(session_, root_, log_);
-    instance->host.script_dir = script_.parent_path();
-    instance->host.loader = std::make_unique<Loader>(workers_);
-    auto vm = script::Vm::create(instance->host, *source);
-    if (!vm) return std::unexpected{vm.error()};
+    instance->host.loader = std::make_unique<Loader>(options_.workers);
+    if (options_.discover) instance->host.files = DirSource{root_}.list({}, ".wren");
+    auto vm = script::Vm::create(instance->host, text);
+    if (!vm) {
+        const std::string& message = vm.error();
+        if (!options_.scene_module.empty()) return failure(script::scene_failure(message, options_.scene_module, options_.scene_class));
+        return std::unexpected{message};
+    }
+    const auto known = [&](const std::filesystem::path& path) {
+        const auto wanted = (root_ / path).lexically_normal();
+        if (wanted == script_.lexically_normal()) return true;
+        for (const auto& module : instance->host.modules) if (module.lexically_normal() == wanted) return true;
+        return false;
+    };
+    for (const auto& file : instance->host.files) {
+        if (!known(file) && log_) log_("warning: " + file.generic_string() + " is never imported");
+    }
+    if (options_.capacity > 0) (*vm)->set_capacity(options_.capacity);
     instance->vm = std::move(*vm);
     return instance;
 }
 
-Result<std::unique_ptr<Runtime>> Runtime::open(std::filesystem::path root, std::filesystem::path script, net::Session& session, Log log, unsigned workers) {
-    std::unique_ptr<Runtime> runtime{new Runtime(std::move(root), std::move(script), session, std::move(log), workers)};
+Result<std::unique_ptr<Runtime>> Runtime::open(std::filesystem::path root, std::filesystem::path script, net::Session& session, Log log, Options options) {
+    std::unique_ptr<Runtime> runtime{new Runtime(std::move(root), std::move(script), session, std::move(log), std::move(options))};
     auto instance = runtime->build();
     if (!instance) return std::unexpected{instance.error()};
     runtime->instance_ = std::move(*instance);
@@ -102,7 +123,7 @@ Result<void> Runtime::save(std::span<std::uint8_t> out) {
     if (!blob) return std::unexpected{blob.error()};
     const std::size_t payload = sizeof(NativeBlock) + blob->bytes.size();
     if (sizeof(Header) + payload > out.size() || blob->bytes.size() > i.vm->capacity()) {
-        return failure("state needs " + std::to_string(blob->bytes.size()) + " bytes, Game.capacity is " + std::to_string(i.vm->capacity()));
+        return failure("state needs " + std::to_string(blob->bytes.size()) + " bytes, capacity is " + std::to_string(i.vm->capacity()));
     }
     std::memset(out.data(), 0, out.size());
     const Header header{kMagic, kVersion, blob->signature, static_cast<std::uint32_t>(payload), 0};
@@ -136,6 +157,9 @@ std::filesystem::file_time_type Runtime::newest_source() const {
     std::error_code ignored;
     auto newest = std::filesystem::last_write_time(script_, ignored);
     for (const auto& module : instance_->host.modules) newest = std::max(newest, std::filesystem::last_write_time(module, ignored));
+    if (options_.discover) {
+        for (const auto& file : DirSource{root_}.list({}, ".wren")) newest = std::max(newest, std::filesystem::last_write_time(root_ / file, ignored));
+    }
     return newest;
 }
 
@@ -153,18 +177,22 @@ ReloadOutcome Runtime::reload() {
     }
 
     auto before = faulted_ ? Result<script::Blob>{failure("faulted")} : instance_->vm->save();
-    auto after = (*fresh)->vm->save();
     ReloadOutcome outcome = ReloadOutcome::FreshState;
-    if (before && after && before->signature == after->signature) {
-        if (auto ok = (*fresh)->vm->load(before->bytes); ok) {
+    if (before) {
+        auto loaded = (*fresh)->vm->load(before->bytes);
+        auto after = loaded ? (*fresh)->vm->save() : Result<script::Blob>{failure(loaded.error())};
+        if (after && after->signature == before->signature) {
             (*fresh)->host.random.set_state(instance_->host.random.state());
             (*fresh)->host.previous_input = instance_->host.previous_input;
             outcome = ReloadOutcome::KeptState;
-        } else if (log_) {
-            log_("reload: state did not load: " + ok.error());
+        } else {
+            if (log_) log_(loaded ? "reload: state layout changed, starting from the new script's state" : "reload: state did not load: " + loaded.error());
+            fresh = build();
+            if (!fresh) {
+                if (log_) log_("reload failed, keeping the running script: " + fresh.error());
+                return ReloadOutcome::Failed;
+            }
         }
-    } else if (log_) {
-        log_("reload: state layout changed, starting from the new script's state");
     }
     instance_ = std::move(*fresh);
     loaded_at_ = newest_source();

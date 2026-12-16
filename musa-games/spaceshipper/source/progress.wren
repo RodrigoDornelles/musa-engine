@@ -1,6 +1,17 @@
-import "catalog" for Catalog
+import "source/catalog" for Catalog
 
 class Progress {
+  static open() {
+    var progress = Progress.new()
+    var data = Game.shared["progress"]
+    if (data == null) {
+      progress.commit()
+    } else {
+      progress.load(data)
+    }
+    return progress
+  }
+
   construct new() {
     _credits = 0
     _best = 0
@@ -27,6 +38,7 @@ class Progress {
       _owned[slot].add(index)
     }
     _loadout[slot] = index
+    commit()
     return true
   }
 
@@ -37,12 +49,18 @@ class Progress {
     if (maxed(index) || upgradeCost(index) > _credits) return false
     _credits = _credits - upgradeCost(index)
     _levels[index] = _levels[index] + 1
+    commit()
     return true
   }
 
   earn(score) {
     _credits = _credits + score
     if (score > _best) _best = score
+    commit()
+  }
+
+  commit() {
+    Game.shared["progress"] = save()
   }
 
   save() { [_credits, _best, _loadout.toList, _levels.toList, _owned.map {|list| list.toList }.toList] }

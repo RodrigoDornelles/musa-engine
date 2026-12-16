@@ -1,5 +1,5 @@
-import "tuning" for Tuning
-import "ship" for ShipMesh
+import "source/tuning" for Tuning
+import "source/ship" for ShipMesh
 
 class Rock {
   static grid { 5 }

@@ -1,9 +1,17 @@
-import "tuning" for Tuning
-import "phisics/wind" for Weather
+import "config/tuning" for Tuning
+import "physics/wind" for Weather
 
-class Plane is Actor {
-  construct new(startX, weather) {
+var Vertices = [Vec3.new(0, 0, 1.4), Vec3.new(-0.9, 0.05, -0.8), Vec3.new(0.9, 0.05, -0.8), Vec3.new(0, -0.18, -0.8), Vec3.new(0, 0, -0.6)]
+var Indices = [0, 1, 4, 0, 4, 2, 0, 3, 4]
+var WhitePaper = Model.mesh(Vertices, Indices, Vec4.new(0.97, 0.97, 0.92, 1))
+var RedPaper = Model.mesh(Vertices, Indices, Vec4.new(0.95, 0.45, 0.4, 1))
+WhitePaper.facet()
+RedPaper.facet()
+
+class Player is Actor {
+  construct new(startX, weather, model) {
     super()
+    _model = model
     scale = Vec3.new(Tuning.planeScale, Tuning.planeScale, Tuning.planeScale)
     _weather = weather
     _startX = startX
@@ -14,6 +22,7 @@ class Plane is Actor {
     _drift = 0
   }
 
+  model { _model }
   speed { _speed }
   crashes { _crashes }
   distance { position.z }

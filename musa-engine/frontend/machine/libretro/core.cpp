@@ -184,6 +184,7 @@ RETRO_API bool retro_load_game(const retro_game_info* game) {
         log(RETRO_LOG_ERROR, manifest.error());
         return false;
     }
+    log(RETRO_LOG_WARN, "musa: listing game files is unavailable in the libretro core; scenes are resolved from musa.toml only");
     retro_pixel_format format = manifest->color == "16bpp" ? RETRO_PIXEL_FORMAT_RGB565 : RETRO_PIXEL_FORMAT_XRGB8888;
     environment(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &format);
     if (!negotiate_hardware_render()) {
@@ -201,7 +202,7 @@ RETRO_API bool retro_load_game(const retro_game_info* game) {
     fresh->hot_reload = manifest->hot_reload;
     fresh->hot_reload_forced = manifest->core_options.contains("musa-hot-reload");
     fresh->session = std::make_unique<libretro::RoomsSession>(environment, fresh->game_name);
-    auto runtime = game::Runtime::open(manifest->root, manifest->script, *fresh->session, [](std::string_view line) { log(RETRO_LOG_INFO, std::string{line}); }, manifest->workers);
+    auto runtime = game::Runtime::open(manifest->root, manifest->script, *fresh->session, [](std::string_view line) { log(RETRO_LOG_INFO, std::string{line}); }, {.workers = manifest->workers, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity});
     if (!runtime) {
         log(RETRO_LOG_ERROR, runtime.error());
         return false;

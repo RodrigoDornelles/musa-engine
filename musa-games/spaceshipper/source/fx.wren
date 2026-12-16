@@ -1,4 +1,4 @@
-import "tuning" for Tuning
+import "source/tuning" for Tuning
 
 class Stars {
   construct new() {

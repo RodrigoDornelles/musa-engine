@@ -1,3 +1,5 @@
+#include <fstream>
+#include <filesystem>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -9,6 +11,7 @@
 
 #include "musa-engine/backend/assets/procedural.hpp"
 #include "musa-engine/common/io/files.hpp"
+#include "musa-engine/common/io/source.hpp"
 #include "musa-engine/core/task/loader.hpp"
 #include "musa-engine/frontend/dev/manifest.hpp"
 #include "musa-engine/frontend/dev/runtime.hpp"
@@ -133,16 +136,16 @@ void runtime_tests() {
     FakeSession session;
     std::vector<std::string> logs;
     const auto manifest = musa::game::load_manifest(std::string{MUSA_GAMES_DIR} + "/paper-plane/musa.toml");
-    check(manifest && manifest->width == 1280 && manifest->height == 720 && manifest->script.filename() == "game.wren", "musa.toml gives the script and 1280x720");
+    check(manifest && manifest->width == 1280 && manifest->height == 720 && manifest->scene_module == "scene/gameplay" && manifest->scene_class == "GameplayScene", "musa.toml gives the scene and 1280x720");
     if (!manifest) return;
     const std::string path = manifest->script;
-    auto a = musa::game::Runtime::open(manifest->root, path, session, [&](std::string_view line) { logs.emplace_back(line); }, 0);
+    auto a = musa::game::Runtime::open(manifest->root, path, session, [&](std::string_view line) { logs.emplace_back(line); }, {.workers = 0, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity});
     if (!a) {
         std::printf("FAIL open game: %s\n", a.error().c_str());
         ++failures;
         return;
     }
-    auto b = musa::game::Runtime::open(manifest->root, path, session, [](std::string_view) {}, 0);
+    auto b = musa::game::Runtime::open(manifest->root, path, session, [](std::string_view) {}, {.workers = 0, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity});
     check(b.has_value(), "game opens twice");
 
     const auto hash_a = run_frames(**a, 0, 600);
@@ -163,13 +166,432 @@ void runtime_tests() {
     const auto replay_900 = run_frames(**a, 600, 900);
     check(replay_900 == hash_a_900, "rollback: rewinding to frame 600 and replaying reaches the same frame 900");
 
-    auto c = musa::game::Runtime::open(manifest->root, path, session, [](std::string_view) {}, 0);
+    auto c = musa::game::Runtime::open(manifest->root, path, session, [](std::string_view) {}, {.workers = 0, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity});
     check((*c)->load(snapshot).has_value(), "a second instance loads the first one's state");
     check(run_frames(**c, 600, 900) == hash_a_900, "a second instance continues identically (what netplay joins rely on)");
 
     for (const auto& line : logs) std::printf("     log: %s\n", line.c_str());
 }
 
+void write_file(const std::filesystem::path& path, const std::string& text) {
+    std::filesystem::create_directories(path.parent_path());
+    std::ofstream out{path, std::ios::binary};
+    out << text;
+}
+
+bool has_log(const std::vector<std::string>& logs, const std::string& text) {
+    for (const auto& line : logs) if (line.find(text) != std::string::npos) return true;
+    return false;
+}
+
+void scene_tests() {
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "musa_scene_tests";
+    std::filesystem::remove_all(dir);
+
+    write_file(dir / "a" / "musa.toml", "[musa.options]\nscene=\"x/y.wren:Cls\"\n");
+    auto scene = musa::game::load_manifest(dir / "a" / "musa.toml");
+    check(scene && scene->scene_module == "x/y" && scene->scene_class == "Cls" && scene->script == dir / "a" / "x" / "y.wren", "manifest scene= gives module and class");
+    write_file(dir / "b" / "musa.toml", "[musa.options]\ngame=\"source/game.wren\"\n");
+    auto legacy = musa::game::load_manifest(dir / "b" / "musa.toml");
+    check(legacy && legacy->scene_module.empty() && legacy->script.filename() == "game.wren", "manifest game= still works");
+    write_file(dir / "c" / "musa.toml", "[musa.options]\ngame=\"g.wren\"\nscene=\"s/m.wren:M\"\n");
+    auto both = musa::game::load_manifest(dir / "c" / "musa.toml");
+    check(both && both->scene_class == "M" && both->script.filename() == "m.wren", "scene wins over game");
+    write_file(dir / "d" / "musa.toml", "[musa.options]\nname=\"x\"\n");
+    check(!musa::game::load_manifest(dir / "d" / "musa.toml"), "manifest without scene or game fails");
+
+    write_file(dir / "g" / "musa.toml", "[musa.options]\nscene=\"scene/main.wren:Main\"\n");
+    write_file(dir / "g" / "entity" / "a.wren", "class A {\n  static value { 42 }\n}\n");
+    write_file(dir / "g" / "scene" / "main.wren",
+        "import \"entity/a\" for A\n"
+        "class Main is Scene {\n"
+        "  construct new() { _loaded = false }\n"
+        "  setup() { _loaded = true }\n"
+        "  world() {\n"
+        "    var w = World.new()\n"
+        "    w.gravity = Vec3.new(0, -3.5, 0)\n"
+        "    return w\n"
+        "  }\n"
+        "  update(dt) {\n"
+        "    if (Game.time < 0.02) System.print(\"value=%(A.value) loaded=%(_loaded) gravity=%(World.gravity.y)\")\n"
+        "  }\n"
+        "}\n");
+    FakeSession session;
+    std::vector<std::string> logs;
+    auto manifest = musa::game::load_manifest(dir / "g" / "musa.toml");
+    if (!manifest) return;
+    auto runtime = musa::game::Runtime::open(manifest->root, manifest->script, session, [&](std::string_view line) { logs.emplace_back(line); }, {.workers = 0, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity});
+    check(runtime.has_value(), "scene game with absolute imports opens");
+    if (!runtime) {
+        std::printf("     %s\n", runtime.error().c_str());
+        return;
+    }
+    run_frames(**runtime, 0, 5);
+    check(has_log(logs, "value=42"), "absolute import entity/a resolves from the game root");
+    check(has_log(logs, "loaded=true"), "Scene.setup() runs before the first update");
+    check(has_log(logs, "gravity=-3.5"), "World.gravity follows world()");
+    check(!(*runtime)->faulted(), "scene game does not fault");
+
+    write_file(dir / "bad" / "musa.toml", "[musa.options]\nscene=\"scene/main.wren:Main\"\n");
+    write_file(dir / "bad" / "scene" / "main.wren", "import \"../x\" for X\nclass Main is Scene {}\n");
+    auto bad_manifest = musa::game::load_manifest(dir / "bad" / "musa.toml");
+    auto bad = musa::game::Runtime::open(bad_manifest->root, bad_manifest->script, session, [](std::string_view) {}, {.workers = 0, .scene_module = bad_manifest->scene_module, .scene_class = bad_manifest->scene_class, .capacity = bad_manifest->capacity});
+    check(!bad, "imports with .. are rejected");
+
+    const auto ship = musa::game::load_manifest(std::string{MUSA_GAMES_DIR} + "/spaceshipper/musa.toml");
+    check(ship.has_value(), "spaceshipper manifest loads");
+    if (ship) {
+        std::vector<std::string> ship_logs;
+        auto game = musa::game::Runtime::open(ship->root, ship->script, session, [&](std::string_view line) { ship_logs.emplace_back(line); }, {.workers = 0, .scene_module = ship->scene_module, .scene_class = ship->scene_class, .capacity = ship->capacity});
+        check(game.has_value(), "spaceshipper opens");
+        if (game) {
+            run_frames(**game, 0, 60);
+            check(!(*game)->faulted(), "spaceshipper runs 60 frames");
+        }
+    }
+
+    write_file(dir / "s" / "musa.toml", "[musa.options]\nscene=\"scene/main.wren:Main\"\n");
+    write_file(dir / "s" / "first" / "a.wren",
+        "class A {\n"
+        "  static setup() {\n    __x = 11\n    Engine.log(\"setup A\")\n  }\n"
+        "  construct new() { _v = __x }\n"
+        "  v { _v }\n"
+        "}\n");
+    write_file(dir / "s" / "second" / "b.wren",
+        "import \"first/a\" for A\n"
+        "class Plain {\n  static value { 1 }\n}\n"
+        "class B is Object {\n"
+        "  static   setup( ) {\n    __x = 22\n    Engine.log(\"setup B\")\n  }\n"
+        "  construct new() { _v = __x }\n"
+        "  v { _v }\n"
+        "}\n"
+        "var text = \"class Fake { static setup() { } }\"\n"
+        "// class Ghost { static setup() {} }\n");
+    write_file(dir / "s" / "scene" / "main.wren",
+        "import \"second/b\" for B\n"
+        "import \"first/a\" for A\n"
+        "class Main is Scene {\n"
+        "  construct new() {}\n"
+        "  update(dt) {\n"
+        "    if (Game.time < 0.02) Engine.log(\"values=%(A.new().v),%(B.new().v)\")\n"
+        "  }\n"
+        "}\n");
+    auto sm = musa::game::load_manifest(dir / "s" / "musa.toml");
+    std::vector<std::string> slogs;
+    auto sr = musa::game::Runtime::open(sm->root, sm->script, session, [&](std::string_view line) { slogs.emplace_back(line); }, {.workers = 0, .scene_module = sm->scene_module, .scene_class = sm->scene_class, .capacity = sm->capacity});
+    check(sr.has_value(), "auto setup game opens");
+    if (!sr) std::printf("     %s\n", sr.error().c_str());
+    if (sr) {
+        run_frames(**sr, 0, 5);
+        check(has_log(slogs, "values=11,22"), "static setup() filled class fields before first use");
+        std::size_t ia = 0, ib = 0, na = 0, nb = 0;
+        for (std::size_t k = 0; k < slogs.size(); ++k) {
+            if (slogs[k].find("setup A") != std::string::npos) { ia = k; ++na; }
+            if (slogs[k].find("setup B") != std::string::npos) { ib = k; ++nb; }
+        }
+        check(na == 1 && nb == 1, "static setup() runs once per VM even if imported twice");
+        check(ia < ib, "setup of an imported module runs before its importer");
+        check(!has_log(slogs, "Fake") && !has_log(slogs, "Ghost") && !has_log(slogs, "Plain"), "classes without setup and strings or comments are ignored");
+        check(!(*sr)->faulted(), "auto setup game does not fault");
+    }
+
+    write_file(dir / "e" / "musa.toml", "[musa.options]\nscene=\"scene/main.wren:Main\"\n");
+    write_file(dir / "e" / "m" / "boom.wren", "class Boom {\n  static setup() { Fiber.abort(\"kaput\") }\n}\n");
+    write_file(dir / "e" / "scene" / "main.wren", "import \"m/boom\" for Boom\nclass Main is Scene {\n  construct new() {}\n}\n");
+    auto em = musa::game::load_manifest(dir / "e" / "musa.toml");
+    auto er = musa::game::Runtime::open(em->root, em->script, session, [](std::string_view) {}, {.workers = 0, .scene_module = em->scene_module, .scene_class = em->scene_class, .capacity = em->capacity});
+    check(!er && er.error().find("m/boom.Boom.setup()") != std::string::npos, "setup error names Module.Class.setup()");
+
+    auto order_of = [&](const std::string& name, const std::vector<std::pair<std::string, std::string>>& files, const std::string& main_body) {
+        const std::filesystem::path root = dir / name;
+        write_file(root / "musa.toml", "[musa.options]\nscene=\"scene/main.wren:Main\"\n");
+        for (const auto& [file, text] : files) write_file(root / file, text);
+        write_file(root / "scene" / "main.wren", main_body + "class Main is Scene {\n  construct new() {}\n}\n");
+        auto m = musa::game::load_manifest(root / "musa.toml");
+        std::string joined;
+        std::vector<std::string> out;
+        auto r = musa::game::Runtime::open(m->root, m->script, session, [&](std::string_view line) { out.emplace_back(line); }, {.workers = 0, .scene_module = m->scene_module, .scene_class = m->scene_class, .capacity = m->capacity});
+        if (!r) return std::string{"ERR "} + r.error();
+        for (const auto& line : out) if (line.rfind("S:", 0) == 0) joined += line.substr(2);
+        return joined;
+    };
+    auto setup_class = [](const std::string& cls, const std::string& imports, const std::string& body) {
+        return imports + "class " + cls + " {\n  static setup() {\n    " + body + "\n    Engine.log(\"S:" + cls + "\")\n  }\n}\n";
+    };
+    check(order_of("o1", {{"a.wren", setup_class("A", "import \"b\" for B\n", "")}, {"b.wren", setup_class("B", "", "")}}, "import \"a\" for A\n") == "BA", "importee setup runs before importer");
+    check(order_of("o2", {{"a.wren", setup_class("A", "import \"b\" for B\n", "")}, {"b.wren", setup_class("B", "import \"c\" for C\n", "")}, {"c.wren", setup_class("C", "", "")}}, "import \"a\" for A\n") == "CBA", "chain setup order is C B A");
+    check(order_of("o3", {{"x.wren", setup_class("X", "", "")}, {"y.wren", setup_class("Y", "", "")}}, "import \"x\" for X\nimport \"y\" for Y\n") == "XY", "sibling imports keep import order");
+    check(order_of("o4", {{"a.wren", "import \"b\" for B\nclass A {\n  static setup() {\n    Engine.log(\"S:\" + B.mesh)\n  }\n}\n"}, {"b.wren", "class B {\n  static mesh { __mesh }\n  static setup() { __mesh = \"ready\" }\n}\n"}}, "import \"a\" for A\n") == "ready", "setup of importer reads field filled by importee setup");
+    write_file(dir / "ds" / ".hidden" / "x.wren", "");
+    write_file(dir / "ds" / ".dot.wren", "");
+    write_file(dir / "ds" / "b.wren", "");
+    write_file(dir / "ds" / "a" / "z.wren", "");
+    write_file(dir / "ds" / "a" / "c.txt", "");
+    write_file(dir / "ds" / "a" / "b.wren", "");
+    const auto listed = musa::DirSource{dir / "ds"}.list({}, ".wren");
+    check(listed.size() == 3 && listed[0] == "a/b.wren" && listed[1] == "a/z.wren" && listed[2] == "b.wren", "DirSource::list is sorted and skips hidden entries");
+    auto text = musa::DirSource{dir / "ds"}.read_text("b.wren");
+    check(text && text->empty(), "DirSource::read_text reads relative files");
+
+    auto make_game = [&](const std::string& name, const std::string& scene_body, const std::string& imports) {
+        const std::filesystem::path root = dir / name;
+        write_file(root / "musa.toml", "[musa.options]\nscene=\"scene/main.wren:Main\"\n");
+        write_file(root / "scene" / "main.wren", imports + scene_body);
+        return musa::game::load_manifest(root / "musa.toml");
+    };
+    const std::string good_scene = "class Main is Scene {\n  construct new() {}\n}\n";
+    auto open_game = [&](const musa::Result<musa::game::Manifest>& m, std::vector<std::string>& out, bool discover) {
+        return musa::game::Runtime::open(m->root, m->script, session, [&](std::string_view line) { out.emplace_back(line); }, {.workers = 0, .scene_module = m->scene_module, .scene_class = m->scene_class, .discover = discover, .capacity = m->capacity});
+    };
+
+    auto dm = make_game("dis", good_scene, "import \"lib/used\" for Used\n");
+    write_file(dir / "dis" / "lib" / "used.wren", "class Used {}\n");
+    write_file(dir / "dis" / "lib" / "loose.wren", "class Loose {}\n");
+    std::vector<std::string> dlogs;
+    auto dr = open_game(dm, dlogs, true);
+    check(dr.has_value(), "discover game opens");
+    check(has_log(dlogs, "warning: lib/loose.wren is never imported"), "discover warns about an unimported file");
+    check(!has_log(dlogs, "lib/used.wren") && !has_log(dlogs, "scene/main.wren"), "discover does not warn about imported files or the scene");
+    std::vector<std::string> nlogs;
+    auto nr = open_game(dm, nlogs, false);
+    check(nr.has_value() && !has_log(nlogs, "never imported"), "discover=false lists nothing");
+
+    if (dr) {
+        check(!(*dr)->script_changed(), "discover game starts unchanged");
+        write_file(dir / "dis" / "lib" / "fresh.wren", "class Fresh {}\n");
+        std::filesystem::last_write_time(dir / "dis" / "lib" / "fresh.wren", std::filesystem::file_time_type::clock::now() + std::chrono::seconds(5));
+        check((*dr)->script_changed(), "hot reload sees a new file when discover is on");
+    }
+    if (nr) check(!(*nr)->script_changed(), "hot reload ignores new files when discover is off");
+
+    auto bm = make_game("notscene", "class Main {\n  construct new() {}\n}\n", "");
+    std::vector<std::string> blogs;
+    auto br = open_game(bm, blogs, false);
+    check(!br && br.error().find("Main must extend Scene") != std::string::npos, "entry class that is not a Scene is rejected");
+    if (!br) std::printf("     %s\n", br.error().c_str());
+
+    auto cm = make_game("noctor", "class Main is Scene {}\n", "");
+    auto cr = open_game(cm, blogs, false);
+    check(!cr && cr.error().find("Main needs construct new()") != std::string::npos, "scene without construct gives a clear error");
+    if (!cr) std::printf("     %s\n", cr.error().c_str());
+
+    auto mm = make_game("noclass", "class Other is Scene {\n  construct new() {}\n}\n", "");
+    auto mr = open_game(mm, blogs, false);
+    check(!mr && mr.error().find("Main") != std::string::npos && mr.error().find("scene/main") != std::string::npos, "missing scene class names module and class");
+    if (!mr) std::printf("     %s\n", mr.error().c_str());
+
+
+    auto cap_game = [&](const std::string& name, const std::string& toml_extra, const std::string& script_extra, const std::string& body) {
+        const std::filesystem::path root = dir / name;
+        write_file(root / "musa.toml", "[musa.options]\nscene=\"scene/main.wren:Main\"\n" + toml_extra);
+        write_file(root / "scene" / "main.wren", script_extra + "class Main is Scene {\n  construct new() {}\n" + body + "}\n");
+        return musa::game::load_manifest(root / "musa.toml");
+    };
+    auto cap_open = [&](const musa::Result<musa::game::Manifest>& m) {
+        return musa::game::Runtime::open(m->root, m->script, session, [](std::string_view) {}, {.workers = 0, .scene_module = m->scene_module, .scene_class = m->scene_class, .capacity = m->capacity});
+    };
+    auto c4 = cap_game("cap4", "capacity=4096\n", "", "");
+    auto c64 = cap_game("cap64", "capacity=64k\n", "", "");
+    auto c64u = cap_game("cap64u", "capacity=64K\n", "", "");
+    check(c4 && c4->capacity == 4096 && c64 && c64->capacity == 65536 && c64u && c64u->capacity == 65536, "manifest reads capacity in bytes and with k suffix");
+    for (const char* bad : {"abc", "0", "-5", "k", "12x"}) {
+        auto bm2 = cap_game("capbad", std::string{"capacity="} + bad + "\n", "", "");
+        check(!bm2 && bm2.error().find("musa.toml: capacity must be a positive size in bytes (e.g. 4096 or 64k)") != std::string::npos, "invalid capacity is rejected with a clear error");
+    }
+    auto base = cap_game("capnone", "", "", "");
+    auto base_run = cap_open(base);
+    auto toml_run = cap_open(c4);
+    auto legacy_run = cap_open(cap_game("caplegacy", "", "Game.capacity = 128\n", ""));
+    check(base && base->capacity == 0 && base_run && toml_run, "capacity games open");
+    check(!legacy_run, "script Game.capacity= no longer exists");
+    if (base_run && toml_run) {
+        const std::size_t fixed = (*base_run)->state_size() - 16384;
+        check(fixed + 4096 == (*toml_run)->state_size(), "toml capacity sets the state size");
+    }
+    auto big = cap_open(cap_game("capbig", "capacity=64\n", "", "  save() { \"0123456789012345678901234567890123456789012345678901234567890123456789\" }\n"));
+    check(big.has_value(), "small capacity game opens");
+    if (big) {
+        std::vector<std::uint8_t> out((*big)->state_size());
+        auto saved = (*big)->save(out);
+        check(!saved && saved.error().find("capacity is 64") != std::string::npos && saved.error().find("state needs") != std::string::npos, "state larger than capacity fails with a clear message");
+        if (!saved) std::printf("     %s\n", saved.error().c_str());
+    }
+    const auto paper = musa::game::load_manifest(std::string{MUSA_GAMES_DIR} + "/paper-plane/musa.toml");
+    check(paper && paper->capacity == 1024 && ship && ship->capacity == 65536, "real games declare capacity in musa.toml");
+    if (paper && ship && base_run) {
+        const std::size_t fixed = (*base_run)->state_size() - 16384;
+        auto pr = cap_open(paper);
+        auto sr2 = cap_open(ship);
+        check(pr && sr2 && (*pr)->state_size() == fixed + 1024 && (*sr2)->state_size() == fixed + 65536, "real games open with the capacity from musa.toml");
+    }
+
+    std::filesystem::remove_all(dir);
+}
+
+}
+
+int log_index(const std::vector<std::string>& logs, const std::string& text, std::size_t from = 0) {
+    for (std::size_t i = from; i < logs.size(); ++i) if (logs[i].find(text) != std::string::npos) return static_cast<int>(i);
+    return -1;
+}
+
+int log_count(const std::vector<std::string>& logs, const std::string& text) {
+    int n = 0;
+    for (const auto& line : logs) if (line.find(text) != std::string::npos) ++n;
+    return n;
+}
+
+void transition_tests() {
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "musa_transition_tests";
+    std::filesystem::remove_all(dir);
+    FakeSession session;
+
+    auto make = [&](const std::string& name, const std::string& entry_body, const std::vector<std::pair<std::string, std::string>>& extra) {
+        const std::filesystem::path root = dir / name;
+        write_file(root / "musa.toml", "[musa.options]\nscene=\"scene/main.wren:Main\"\n");
+        write_file(root / "scene" / "main.wren", "class Main is Scene {\n  construct new() {\n    super()\n  }\n" + entry_body + "}\n");
+        for (const auto& [file, text] : extra) write_file(root / file, text);
+        return musa::game::load_manifest(root / "musa.toml");
+    };
+    auto open = [&](const musa::Result<musa::game::Manifest>& m, std::vector<std::string>& logs) {
+        return musa::game::Runtime::open(m->root, m->script, session, [&logs](std::string_view line) { logs.emplace_back(line); }, {.workers = 0, .scene_module = m->scene_module, .scene_class = m->scene_class, .capacity = m->capacity});
+    };
+    auto scene_file = [](const std::string& name, const std::string& body, const std::string& imports = "") {
+        return imports + "class " + name + " is Scene {\n  construct new() {\n    super()\n  }\n" + body + "}\n";
+    };
+
+    const std::string a_body =
+        "  setup() {\n    _n = 0\n    Engine.log(\"A setup\")\n  }\n"
+        "  update(dt) {\n"
+        "    _n = _n + 1\n"
+        "    Engine.log(\"A tick %(_n)\")\n"
+        "    if (_n == 2) {\n"
+        "      Scene.goTo(\"scene/c.wren:C\", {\"n\": 1})\n"
+        "      Scene.goTo(\"scene/b.wren:B\", {\"n\": 3})\n"
+        "      Engine.log(\"A after goTo\")\n"
+        "    }\n"
+        "  }\n"
+        "  leave() {\n    Engine.log(\"A leave\")\n  }\n";
+    const std::string b_body =
+        "  setup() {\n    Engine.log(\"B setup n=%(params[\"n\"]) res=%(Res.v)\")\n  }\n"
+        "  update(dt) {\n    Engine.log(\"B tick\")\n    if (params.containsKey(\"again\") && params[\"again\"]) Scene.goTo(\"scene/b.wren:B\", {\"n\": 9, \"again\": false})\n  }\n"
+        "  leave() {\n    Engine.log(\"B leave\")\n  }\n";
+    const std::string res = "class Res {\n  static v { __v }\n  static setup() {\n    __v = 42\n    Engine.log(\"Res setup\")\n  }\n}\n";
+
+    std::vector<std::pair<std::string, std::string>> files{
+        {"scene/a.wren", scene_file("A", a_body)},
+        {"scene/b.wren", scene_file("B", b_body, "import \"lib/res\" for Res\n")},
+        {"scene/c.wren", scene_file("C", "  setup() {\n    Engine.log(\"C setup\")\n  }\n")},
+        {"lib/res.wren", res},
+    };
+    auto m1 = make("t1", "  update(dt) {\n    Scene.goTo(\"scene/a.wren:A\")\n  }\n", files);
+    std::vector<std::string> l1;
+    auto r1 = open(m1, l1);
+    check(r1.has_value(), "transition game opens");
+    if (!r1) {
+        std::printf("     %s\n", r1.error().c_str());
+        return;
+    }
+    check(log_count(l1, "Res setup") == 0, "a class only reachable through goTo is not loaded at open");
+    run_frames(**r1, 0, 6);
+    const int ia_setup = log_index(l1, "A setup");
+    const int ia_after = log_index(l1, "A after goTo");
+    const int ia_leave = log_index(l1, "A leave");
+    const int ib_setup = log_index(l1, "B setup n=3 res=42");
+    check(ia_setup >= 0 && ib_setup >= 0, "goTo with params: B reads params[n] in setup");
+    check(ia_after >= 0 && ia_after < ia_leave && ia_leave < ib_setup, "leave() of the old scene runs before setup() of the new one, after the rest of update");
+    check(log_count(l1, "A tick") == 2 && log_index(l1, "A tick 3") < 0, "the old scene stops updating after the tick that called goTo");
+    check(log_count(l1, "C setup") == 0 && log_count(l1, "B tick") == 3, "last goTo of the tick wins");
+    check(log_count(l1, "Res setup") == 1 && log_index(l1, "Res setup") < ib_setup, "static setup of a class loaded by the transition runs once before the scene setup");
+    check(!(*r1)->faulted(), "transition game does not fault");
+
+    auto failing = [&](const std::string& name, const std::string& call, const std::string& message, const std::vector<std::pair<std::string, std::string>>& more) {
+        auto fm = make(name, "  update(dt) {\n    " + call + "\n  }\n", more);
+        std::vector<std::string> fl;
+        auto fr = open(fm, fl);
+        if (!fr) {
+            check(false, ("opens " + name).c_str());
+            return;
+        }
+        run_frames(**fr, 0, 2);
+        check((*fr)->faulted() && log_index(fl, message) >= 0, ("goTo failure: " + message).c_str());
+        if (log_index(fl, message) < 0) for (const auto& line : fl) std::printf("     %s\n", line.c_str());
+    };
+    failing("f1", "Scene.goTo(\"scene/none.wren:X\")", "scene class X not found in module scene/none", {});
+    failing("f2", "Scene.goTo(\"scene/c.wren:Nope\")", "scene class Nope not found in module scene/c", {{"scene/c.wren", scene_file("C", "")}});
+    failing("f3", "Scene.goTo(\"scene/p.wren:P\")", "P must extend Scene", {{"scene/p.wren", "class P {\n  construct new() {}\n}\n"}});
+    failing("f4", "Scene.goTo(\"scene/q.wren:Q\")", "Q needs construct new() { super() }", {{"scene/q.wren", "class Q is Scene {}\n"}});
+    failing("f5", "Scene.goTo(\"nothing\")", "Scene.goTo expects", {});
+    failing("f6", "Scene.goTo(\"scene/c.wren:C\", {\"f\": Fn.new { 1 }})", "accepts only null, bool, number, string, List and Map (got Fn)", {{"scene/c.wren", scene_file("C", "")}});
+    failing("f7", "Scene.goTo(\"scene/c.wren:C\", {\"l\": [1, {\"o\": Vec2.new(1, 2)}]})", "(got Vec2)", {{"scene/c.wren", scene_file("C", "")}});
+    failing("f8", "Scene.goTo(\"scene/c.wren:C\", {1: 2})", "map keys must be strings", {{"scene/c.wren", scene_file("C", "")}});
+    failing("f9", "Scene.goTo(\"scene/c.wren:C\", 5)", "params must be a Map", {{"scene/c.wren", scene_file("C", "")}});
+
+    const std::string s_body =
+        "  setup() {\n    Game.shared[\"score\"] = 5\n    Game.shared[\"tags\"] = [\"x\", {\"k\": true}]\n  }\n"
+        "  update(dt) {\n    Scene.goTo(\"scene/p.wren:P\", {\"name\": \"zed\", \"list\": [1, 2, null], \"deep\": {\"b\": 2, \"a\": 1}})\n  }\n";
+    const std::string p_body =
+        "  setup() {\n    _c = 0\n  }\n"
+        "  update(dt) {\n"
+        "    _c = _c + 1\n"
+        "    Game.shared[\"score\"] = Game.shared[\"score\"] + 1\n"
+        "    Engine.log(\"P tick c=%(_c) name=%(params[\"name\"]) list=%(params[\"list\"]) a=%(params[\"deep\"][\"a\"]) score=%(Game.shared[\"score\"]) tags=%(Game.shared[\"tags\"][1][\"k\"])\")\n"
+        "    if (_c == 5) Scene.goTo(\"scene/b.wren:B\", {\"n\": 1})\n"
+        "  }\n"
+        "  leave() {\n    Engine.log(\"P leave\")\n  }\n"
+        "  save() {\n    return [_c]\n  }\n"
+        "  load(state) {\n    _c = state[0]\n    Engine.log(\"P load %(state)\")\n  }\n";
+    std::vector<std::pair<std::string, std::string>> sfiles{
+        {"scene/p.wren", scene_file("P", p_body)},
+        {"scene/b.wren", scene_file("B", b_body, "import \"lib/res\" for Res\n")},
+        {"lib/res.wren", res},
+    };
+    auto m2 = make("t2", s_body, sfiles);
+    std::vector<std::string> l2;
+    auto r2 = open(m2, l2);
+    check(r2.has_value(), "save/load transition game opens");
+    if (!r2) return;
+    run_frames(**r2, 0, 4);
+    check(log_index(l2, "P tick c=3 name=zed list=[1, 2, null] a=1 score=8 tags=true") >= 0, "params and Game.shared reach the new scene and persist");
+    std::vector<std::uint8_t> state((*r2)->state_size());
+    check((*r2)->save(state).has_value(), "state of a scene with params saves");
+    run_frames(**r2, 4, 9);
+    check(log_index(l2, "B setup n=1") >= 0 && log_index(l2, "P leave") >= 0, "scene P handed over to B");
+    check(log_count(l2, "B tick") >= 1, "B is the active scene before loading");
+
+    l2.clear();
+    check((*r2)->load(state).has_value(), "state loads back across scenes");
+    check(log_index(l2, "P load [3]") >= 0 && log_index(l2, "B leave") < 0, "load goes back to P without calling leave() and hands scene.load the state");
+    run_frames(**r2, 9, 10);
+    check(log_index(l2, "P tick c=4 name=zed list=[1, 2, null] a=1 score=") >= 0 && log_count(l2, "B tick") == 0, "restored scene has its params, shared and state");
+    const int score_line = log_index(l2, "score=");
+    check(score_line >= 0 && l2[score_line].find("score=9 ") != std::string::npos, "Game.shared is restored with the saved value");
+
+    std::vector<std::string> l3;
+    auto r3 = open(m2, l3);
+    check(r3.has_value() && log_count(l3, "P tick") == 0, "fresh runtime starts in the entry scene");
+    if (r3) {
+        check((*r3)->load(state).has_value(), "a fresh runtime loads the state of another scene");
+        check(log_count(l3, "P load [3]") == 1 && log_index(l3, "Main leave") < 0, "fresh runtime switches to the saved scene without leave()");
+        run_frames(**r3, 9, 10);
+        check(log_index(l3, "P tick c=4 name=zed list=[1, 2, null] a=1 score=9 tags=true") >= 0, "fresh runtime ends in the saved scene with params and shared");
+        std::vector<std::uint8_t> again((*r3)->state_size());
+        (void)(*r3)->save(again);
+        std::vector<std::uint8_t> reference((*r2)->state_size());
+        (void)(*r2)->save(reference);
+        check(fnv(again.data(), again.size()) == fnv(reference.data(), reference.size()), "both runtimes save identical bytes after the same frames");
+    }
+
+    auto m4 = make("t4", "  update(dt) {\n    Scene.goTo(\"scene/b.wren:B\", {\"n\": 1, \"again\": true})\n  }\n", sfiles);
+    std::vector<std::string> l4;
+    auto r4 = open(m4, l4);
+    if (r4) {
+        run_frames(**r4, 0, 4);
+        check(log_count(l4, "B setup") == 2 && log_count(l4, "B leave") == 1 && log_count(l4, "Res setup") == 1, "goTo to the same scene restarts it, new setups only run once");
+        check(log_index(l4, "B setup n=9") >= 0, "restart receives the new params");
+    }
+
+    std::filesystem::remove_all(dir);
 }
 
 void loader_tests() {
@@ -199,12 +621,152 @@ void loader_tests() {
     }
 }
 
+
+std::string read_text(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+void replace_once(const std::filesystem::path& path, const std::string& from, const std::string& to) {
+    std::string text = read_text(path);
+    const auto at = text.find(from);
+    if (at == std::string::npos) {
+        std::printf("FAIL patch target missing in %s\n", path.string().c_str());
+        ++failures;
+        return;
+    }
+    text.replace(at, from.size(), to);
+    write_file(path, text);
+}
+
+std::string active_scene(musa::game::Runtime& runtime) {
+    std::vector<std::uint8_t> state(runtime.state_size());
+    if (!runtime.save(state)) return "";
+    const std::string blob(state.begin(), state.end());
+    for (const char* name : {"scene/title.wren:TitleScene", "scene/gameplay.wren:GameplayScene", "scene/gameover.wren:GameOverScene", "scene/hangar/launch.wren:LaunchScene", "scene/hangar/upgrades.wren:UpgradesScene", "scene/hangar/parts.wren:PartsScene"}) {
+        if (blob.find(name) != std::string::npos) return name;
+    }
+    return "";
+}
+
+void spaceshipper_flow_tests() {
+    FakeSession session;
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "musa_spaceshipper_flow";
+    std::filesystem::remove_all(dir);
+    std::filesystem::copy(std::string{MUSA_GAMES_DIR} + "/spaceshipper", dir, std::filesystem::copy_options::recursive);
+    replace_once(dir / "scene" / "title.wren", "    _progress = Progress.open()\n", "    _progress = Progress.open()\n    if (Game.shared[\"seeded\"] == null) {\n      Game.shared[\"seeded\"] = true\n      _progress.earn(500)\n    }\n    Engine.log(\"title credits=%(_progress.credits)\")\n");
+    replace_once(dir / "scene" / "hangar" / "tab.wren", "    _hangar.load(state[1])\n", "    _hangar.load(state[1])\n    Engine.log(\"hangar loaded tab=%(_tab) credits=%(_progress.credits)\")\n");
+    const auto manifest = musa::game::load_manifest(dir / "musa.toml");
+    check(manifest.has_value(), "spaceshipper flow copy loads");
+    if (!manifest) return;
+    std::vector<std::string> logs;
+    auto open = [&] {
+        return musa::game::Runtime::open(manifest->root, manifest->script, session, [&](std::string_view line) { logs.emplace_back(line); }, {.workers = 0, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity});
+    };
+    auto game = open();
+    check(game.has_value(), "spaceshipper flow opens");
+    if (!game) return;
+    musa::game::Runtime& runtime = **game;
+    auto tap = [&](unsigned button) {
+        musa::InputFrame input;
+        input.pads[0].buttons = static_cast<std::uint16_t>(1u << button);
+        runtime.update(input);
+        runtime.draw();
+        for (int i = 0; i < 2; ++i) {
+            runtime.update({});
+            runtime.draw();
+        }
+    };
+    constexpr unsigned kB = 0, kDown = 5, kLeft = 6, kRight = 7, kA = 8;
+    for (int i = 0; i < 10; ++i) {
+        runtime.update({});
+        runtime.draw();
+    }
+    check(active_scene(runtime) == "scene/title.wren:TitleScene" && has_log(logs, "title credits=500"), "flow starts at the title with credits");
+
+    const std::string title = "scene/title.wren:TitleScene";
+    const std::string launch = "scene/hangar/launch.wren:LaunchScene";
+    const std::string upgrades = "scene/hangar/upgrades.wren:UpgradesScene";
+    const std::string parts = "scene/hangar/parts.wren:PartsScene";
+    const std::string gameplay = "scene/gameplay.wren:GameplayScene";
+    const std::string gameover = "scene/gameover.wren:GameOverScene";
+
+    tap(kDown);
+    tap(kA);
+    check(active_scene(runtime) == launch, "title goes to the hangar launch tab");
+    tap(kLeft);
+    check(active_scene(runtime) == upgrades, "left from launch reaches the upgrades tab");
+    tap(kLeft);
+    check(active_scene(runtime) == parts, "left from upgrades reaches a parts tab");
+    tap(kLeft);
+    check(active_scene(runtime) == parts, "left moves between parts tabs");
+    tap(kRight);
+    tap(kRight);
+    tap(kRight);
+    check(active_scene(runtime) == launch, "right three times returns to the launch tab");
+    tap(kB);
+    check(active_scene(runtime) == title && !runtime.faulted(), "b in the hangar returns to the title");
+    tap(kA);
+    check(active_scene(runtime) == gameplay, "title starts gameplay");
+    for (int i = 0; i < 300; ++i) {
+        runtime.update({});
+        runtime.draw();
+    }
+    check(active_scene(runtime) == gameplay && !runtime.faulted(), "gameplay runs for five seconds");
+    tap(kB);
+    tap(kA);
+    check(active_scene(runtime) == gameplay, "pause stays inside gameplay and a resumes");
+    int frames = 0;
+    while (active_scene(runtime) != gameover && frames < 40000 && !runtime.faulted()) {
+        runtime.update({});
+        runtime.draw();
+        ++frames;
+    }
+    check(active_scene(runtime) == gameover && !runtime.faulted(), "the unattended ship dies and gameplay hands over to game over");
+    for (int i = 0; i < 90; ++i) {
+        runtime.update({});
+        runtime.draw();
+    }
+    tap(kB);
+    check(active_scene(runtime) == launch, "b at game over goes to the hangar");
+    tap(kB);
+    check(active_scene(runtime) == title && !runtime.faulted(), "hangar back reaches the title again");
+    std::string last_title;
+    for (const auto& line : logs) if (line.rfind("title credits=", 0) == 0) last_title = line;
+    const std::string credits = last_title.empty() ? "" : last_title.substr(std::string{"title credits="}.size());
+    check(!credits.empty() && std::stoi(credits) >= 500, "credits survive the scene changes");
+
+    logs.clear();
+    tap(kDown);
+    tap(kA);
+    for (int i = 0; i < 5; ++i) tap(kLeft);
+    check(active_scene(runtime) == parts && !runtime.faulted(), "hangar reaches parts slot 2");
+    std::vector<std::uint8_t> state(runtime.state_size());
+    check(runtime.save(state).has_value(), "hangar state saves");
+    auto other = open();
+    check(other.has_value(), "second runtime opens");
+    if (!other) return;
+    logs.clear();
+    check((*other)->load(state).has_value(), "second runtime loads the hangar state");
+    check(has_log(logs, "hangar loaded tab=2 credits=" + credits), "loaded hangar keeps tab 2");
+    check(active_scene(**other) == parts, "loaded runtime is in the parts scene");
+    for (int i = 0; i < 30; ++i) {
+        (*other)->update({});
+        (*other)->draw();
+    }
+    check(!(*other)->faulted(), "loaded hangar keeps running");
+    std::filesystem::remove_all(dir);
+}
+
 int main() {
     math_tests();
     loader_tests();
     procedural_tests();
     lobby_tests();
     runtime_tests();
+    scene_tests();
+    transition_tests();
+    spaceshipper_flow_tests();
     std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;
 }

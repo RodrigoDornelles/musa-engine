@@ -1,4 +1,4 @@
-import "tuning" for Tuning
+import "config/tuning" for Tuning
 
 class Weather {
   construct new() {

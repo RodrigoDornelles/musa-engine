@@ -1,10 +1,10 @@
 # Paper Plane: GDD de iluminação, ciclo dia/noite e clima
 
-Estado do que existe (feito) e do que está planejado (a fazer). Os números ficam em `source/tuning.wren`.
+Estado do que existe (feito) e do que está planejado (a fazer). Os números ficam em `config/tuning.wren`.
 
 ## Feito
 
-- **Sol/lua dinâmicos** (`source/daycycle.wren`, classe `Sky`): hora do dia a partir de `Game.time`. Sol de 6h a 18h (azimute 110° → -110°, elevação até `sunMaxElevation`), lua no resto (`moonMaxElevation`, `moonStrength`).
+- **Sol/lua dinâmicos** (`world/daycycle.wren`, classe `Sky`): hora do dia a partir de `Game.time`. Sol de 6h a 18h (azimute 110° → -110°, elevação até `sunMaxElevation`), lua no resto (`moonMaxElevation`, `moonStrength`).
 - **Paleta por hora** (9 keyframes): céu = neblina, cor do sol/lua, ambiente (céu), luz de rebote do chão, início/fim da neblina. Nascer do sol rosado, tarde alaranjada, crepúsculo roxo, noite azul.
 - **Acelerar o ciclo**: `Tuning.timeSpeed` (multiplicador), `Tuning.dayLength` (segundos para 24 h), `Tuning.dayStart` (hora inicial), `Tuning.fixedHour` (>= 0 congela a hora).
 - **Neblina e alcance**: à noite a neblina fecha (70 m) e o alcance de desenho das árvores cai junto, então bem menos árvores (de ~220 para ~50 instâncias).

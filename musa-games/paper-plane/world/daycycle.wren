@@ -1,4 +1,4 @@
-import "tuning" for Tuning
+import "config/tuning" for Tuning
 
 class Sky {
   static keys_ {
@@ -79,12 +79,5 @@ class Sky {
     state["ambient"] = Vec3.new(amb[0] * ambLift, amb[1] * ambLift, amb[2] * ambLift)
     state["bounce"] = Vec3.new(bounce[0], bounce[1], bounce[2])
     return state
-  }
-
-  static apply(state) {
-    Draw.clear(state["sky"])
-    Draw.fog(state["fogColor"], state["fogStart"], state["fogEnd"])
-    Draw.light(state["direction"], state["sun"], state["ambient"])
-    Draw.bounce(state["bounce"])
   }
 }

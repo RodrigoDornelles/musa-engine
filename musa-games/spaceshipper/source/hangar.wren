@@ -1,11 +1,13 @@
-import "catalog" for Catalog
-import "ship" for ShipMesh
-import "ui" for Ui
+import "source/catalog" for Catalog
+import "source/ship" for ShipMesh
+import "source/ui" for Ui
 
 class Hangar {
   static none { 0 }
   static launch { 1 }
   static back { 2 }
+  static previous { 3 }
+  static next { 4 }
   static upgradesTab { 6 }
   static launchTab { 7 }
   static tabCount { 8 }
@@ -15,10 +17,15 @@ class Hangar {
   static grey { Vec4.new(0.35, 0.37, 0.42, 1) }
   static bright { Vec4.new(0.95, 0.97, 1, 1) }
 
-  construct new() {
-    _cache = {}
-    _tab = Hangar.launchTab
-    _sel = 0
+  static cache {
+    if (__cache == null) __cache = {}
+    return __cache
+  }
+
+  construct new(tab, progress) {
+    _cache = Hangar.cache
+    _tab = tab
+    _sel = tab < Catalog.slotCount ? progress.loadout[tab] : 0
     _focus = 0
     _time = 0
     _note = 0
@@ -34,20 +41,6 @@ class Hangar {
     return tab == Hangar.upgradesTab ? Catalog.upgrades.count : 1
   }
 
-  enter(progress) {
-    _tab = Hangar.launchTab
-    _sel = 0
-    _focus = 0
-    _note = 0
-    _time = 0
-  }
-
-  goto_(tab, progress) {
-    _tab = (tab + Hangar.tabCount) % Hangar.tabCount
-    _sel = _tab < Catalog.slotCount ? progress.loadout[_tab] : 0
-    _focus = 0
-  }
-
   update(dt, progress) {
     tick(dt)
     if (_noteTime > 0) _noteTime = _noteTime - dt
@@ -57,8 +50,8 @@ class Hangar {
     var right = Input.pressed(0, Button.right)
     var ok = Input.pressed(0, Button.a)
     if (_focus == 0) {
-      if (left) goto_(_tab - 1, progress)
-      if (right) goto_(_tab + 1, progress)
+      if (left) return Hangar.previous
+      if (right) return Hangar.next
       if (Input.pressed(0, Button.b)) return Hangar.back
       if (_tab == Hangar.launchTab) {
         if (ok) return Hangar.launch
@@ -273,14 +266,13 @@ class Hangar {
     }
   }
 
-  save() { [_tab, _sel, _time, _note, _noteTime, _focus] }
+  save() { [_sel, _time, _note, _noteTime, _focus] }
 
   load(s) {
-    _tab = s[0]
-    _sel = s[1]
-    _time = s[2]
-    _note = s[3]
-    _noteTime = s[4]
-    _focus = s[5]
+    _sel = s[0]
+    _time = s[1]
+    _note = s[2]
+    _noteTime = s[3]
+    _focus = s[4]
   }
 }

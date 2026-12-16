@@ -31,6 +31,7 @@ public:
     Result<Blob> save();
     Result<void> load(std::span<const std::uint8_t> bytes);
     std::size_t capacity() const { return capacity_; }
+    void set_capacity(std::size_t bytes) { capacity_ = bytes; }
 
     Host& host() { return host_; }
     void error(std::string message) { last_error_ = std::move(message); }
@@ -38,6 +39,9 @@ public:
 private:
     explicit Vm(Host& host);
 
+    Result<void> run_setups();
+    Result<void> transition(const std::string& spec, bool leave);
+    Result<void> apply_transitions();
     Result<void> interpret(const char* module, std::string_view source);
     Result<void> call(WrenHandle* method);
     Result<void> encode(int slot, int depth, Writer& writer);
@@ -46,16 +50,24 @@ private:
     Host& host_;
     WrenVM* vm_ = nullptr;
     std::string last_error_;
-    std::size_t capacity_ = 0;
+    std::size_t capacity_ = 16384;
     WrenHandle* game_class_ = nullptr;
     WrenHandle* update_ = nullptr;
     WrenHandle* draw_ = nullptr;
     WrenHandle* save_ = nullptr;
     WrenHandle* load_ = nullptr;
-    WrenHandle* capacity_getter_ = nullptr;
     WrenHandle* ready_ = nullptr;
+    WrenHandle* start_ = nullptr;
+    WrenHandle* take_ = nullptr;
+    WrenHandle* leave_ = nullptr;
+    WrenHandle* spec_ = nullptr;
+    WrenHandle* spec_of_ = nullptr;
+    WrenHandle* prepare_ = nullptr;
+    std::size_t setups_run_ = 0;
+    unsigned scenes_ = 0;
 };
 
 std::string_view prelude_source();
+std::string scene_failure(const std::string& message, const std::string& module, const std::string& name);
 
 }

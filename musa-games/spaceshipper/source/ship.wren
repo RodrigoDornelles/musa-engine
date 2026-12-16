@@ -1,5 +1,5 @@
-import "tuning" for Tuning
-import "catalog" for Catalog
+import "source/tuning" for Tuning
+import "source/catalog" for Catalog
 
 class ShipMesh {
   static faces { [[1, 3, 7, 5], [0, 4, 6, 2], [2, 6, 7, 3], [0, 1, 5, 4], [4, 5, 7, 6], [0, 2, 3, 1]] }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <filesystem>
 #include <map>
 #include <string>
@@ -11,6 +12,8 @@ namespace musa::game {
 struct Manifest {
     std::filesystem::path root;
     std::filesystem::path script;
+    std::string scene_module;
+    std::string scene_class;
     std::string name;
     unsigned width = 640;
     unsigned height = 480;
@@ -18,6 +21,7 @@ struct Manifest {
     std::string color = "32bpp";
     bool hot_reload = false;
     unsigned workers = 2;
+    std::size_t capacity = 0;
     std::map<std::string, std::string> core_options;
 };
 

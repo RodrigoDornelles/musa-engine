@@ -1,4 +1,6 @@
 class Tuning {
+  static gravity { -9.8 }
+  static treePack { "assets/low_poly_tree_pack/scene.gltf" }
   static cruiseSpeed { 10 }
   static minSpeed { 6 }
   static maxBank { 0.75 }
