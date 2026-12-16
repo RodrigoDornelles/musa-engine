@@ -1,0 +1,351 @@
+#include <chrono>
+#include <cstdlib>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+#include <memory>
+#include <string>
+
+#include "libretro.h"
+#include "musa-engine/frontend/dev/manifest.hpp"
+#include "musa-engine/frontend/dev/runtime.hpp"
+#include "musa-engine/frontend/machine/libretro/rooms_session.hpp"
+#include "musa-engine/backend/render/renderer.hpp"
+
+namespace {
+
+using namespace musa;
+
+constexpr unsigned kDefaultWidth = 640;
+constexpr unsigned kDefaultHeight = 480;
+constexpr unsigned kReloadPollFrames = 30;
+constexpr const char* kCoreName = "Musa Engine";
+constexpr const char* kVersion = "0.1.0";
+
+retro_environment_t environment = nullptr;
+retro_video_refresh_t video_refresh = nullptr;
+retro_input_poll_t input_poll = nullptr;
+retro_input_state_t input_state = nullptr;
+retro_audio_sample_batch_t audio_batch = nullptr;
+retro_log_printf_t log_printf = nullptr;
+retro_hw_render_callback hardware{};
+
+struct Core {
+    std::unique_ptr<libretro::RoomsSession> session;
+    std::unique_ptr<game::Runtime> runtime;
+    std::unique_ptr<render::Renderer> renderer;
+    std::string content;
+    std::string game_name;
+    unsigned frame = 0;
+    bool hot_reload = false;
+    bool hot_reload_forced = false;
+    unsigned width = kDefaultWidth;
+    unsigned height = kDefaultHeight;
+    bool filter_forced = false;
+    render::Target::Filter filter = render::Target::Filter::Bilinear;
+    std::size_t state_size = 0;
+};
+
+std::unique_ptr<Core> core;
+
+void log(retro_log_level level, const std::string& text) {
+    if (log_printf) log_printf(level, "[musa] %s\n", text.c_str());
+}
+
+void refresh_options() {
+    if (!core) return;
+    if (!core->hot_reload_forced) {
+        retro_variable variable{"musa-hot-reload", nullptr};
+        core->hot_reload = environment && environment(RETRO_ENVIRONMENT_GET_VARIABLE, &variable) && variable.value && std::strcmp(variable.value, "enabled") == 0;
+    }
+    if (!core->filter_forced) {
+        retro_variable variable{"musa-filter", nullptr};
+        if (environment && environment(RETRO_ENVIRONMENT_GET_VARIABLE, &variable) && variable.value) {
+            core->filter = std::strcmp(variable.value, "nearest") == 0 ? render::Target::Filter::Nearest : render::Target::Filter::Bilinear;
+        }
+    }
+}
+
+void RETRO_CALLCONV context_reset() {
+    if (!core) return;
+    auto renderer = render::Renderer::create(hardware.get_proc_address);
+    if (!renderer) {
+        log(RETRO_LOG_ERROR, renderer.error());
+        return;
+    }
+    core->renderer = std::move(*renderer);
+}
+
+void RETRO_CALLCONV context_destroy() {
+    if (core) core->renderer.reset();
+}
+
+bool negotiate_hardware_render() {
+    unsigned preferred = RETRO_HW_CONTEXT_NONE;
+    if (!environment(RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER, &preferred) ||
+        (preferred != RETRO_HW_CONTEXT_OPENGL && preferred != RETRO_HW_CONTEXT_OPENGLES2)) {
+        preferred = RETRO_HW_CONTEXT_OPENGLES2;
+    }
+    hardware = {};
+    hardware.context_type = static_cast<retro_hw_context_type>(preferred);
+    hardware.context_reset = context_reset;
+    hardware.context_destroy = context_destroy;
+    hardware.depth = true;
+    hardware.bottom_left_origin = true;
+    if (environment(RETRO_ENVIRONMENT_SET_HW_RENDER, &hardware)) return true;
+    hardware.context_type = preferred == RETRO_HW_CONTEXT_OPENGLES2 ? RETRO_HW_CONTEXT_OPENGL : RETRO_HW_CONTEXT_OPENGLES2;
+    return environment(RETRO_ENVIRONMENT_SET_HW_RENDER, &hardware);
+}
+
+PadState read_pad(unsigned port) {
+    PadState pad;
+    for (unsigned button = 0; button < kButtonCount; ++button) {
+        if (input_state(port, RETRO_DEVICE_JOYPAD, 0, button)) pad.buttons |= static_cast<std::uint16_t>(1u << button);
+    }
+    pad.axes[0] = input_state(port, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X);
+    pad.axes[1] = input_state(port, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_Y);
+    pad.axes[2] = input_state(port, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X);
+    pad.axes[3] = input_state(port, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_Y);
+    for (auto& axis : pad.axes) {
+        if (axis > -4000 && axis < 4000) axis = 0;
+    }
+    return pad;
+}
+
+InputFrame read_input() {
+    InputFrame input;
+    for (unsigned port = 0; port < kMaxPlayers; ++port) input.pads[port] = read_pad(port);
+    return input;
+}
+
+bool video_enabled() {
+    int flags = 3;
+    environment(RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, &flags);
+    return (flags & 1) != 0;
+}
+
+}
+
+extern "C" {
+
+RETRO_API unsigned retro_api_version() { return RETRO_API_VERSION; }
+
+RETRO_API void retro_set_environment(retro_environment_t callback) {
+    environment = callback;
+    static const retro_variable variables[] = {{"musa-hot-reload", "Hot reload the game script; disabled|enabled"}, {"musa-filter", "Scaling filter; bilinear|nearest"}, {nullptr, nullptr}};
+    environment(RETRO_ENVIRONMENT_SET_VARIABLES, const_cast<retro_variable*>(variables));
+    bool no_content = false;
+    environment(RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME, &no_content);
+    retro_log_callback logging{};
+    if (environment(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, &logging)) log_printf = logging.log;
+    libretro::RoomsSession::register_packets(callback);
+}
+
+RETRO_API void retro_set_video_refresh(retro_video_refresh_t callback) { video_refresh = callback; }
+RETRO_API void retro_set_audio_sample(retro_audio_sample_t) {}
+RETRO_API void retro_set_audio_sample_batch(retro_audio_sample_batch_t callback) { audio_batch = callback; }
+RETRO_API void retro_set_input_poll(retro_input_poll_t callback) { input_poll = callback; }
+RETRO_API void retro_set_input_state(retro_input_state_t callback) { input_state = callback; }
+
+RETRO_API void retro_init() {}
+RETRO_API void retro_deinit() { core.reset(); }
+
+RETRO_API void retro_get_system_info(retro_system_info* info) {
+    std::memset(info, 0, sizeof *info);
+    info->library_name = kCoreName;
+    info->library_version = kVersion;
+    info->valid_extensions = "toml|wren";
+    info->need_fullpath = true;
+    info->block_extract = false;
+}
+
+RETRO_API void retro_get_system_av_info(retro_system_av_info* info) {
+    std::memset(info, 0, sizeof *info);
+    const unsigned width = core ? core->width : kDefaultWidth;
+    const unsigned height = core ? core->height : kDefaultHeight;
+    info->geometry.base_width = width;
+    info->geometry.base_height = height;
+    info->geometry.max_width = width;
+    info->geometry.max_height = height;
+    info->geometry.aspect_ratio = static_cast<float>(width) / static_cast<float>(height);
+    info->timing.fps = 60.0;
+    info->timing.sample_rate = 48000.0;
+}
+
+RETRO_API void retro_set_controller_port_device(unsigned, unsigned) {}
+
+RETRO_API bool retro_load_game(const retro_game_info* game) {
+    if (!game || !game->path) {
+        log(RETRO_LOG_ERROR, "no game script given");
+        return false;
+    }
+    auto manifest = game::load_manifest(game->path);
+    if (!manifest) {
+        log(RETRO_LOG_ERROR, manifest.error());
+        return false;
+    }
+    retro_pixel_format format = manifest->color == "16bpp" ? RETRO_PIXEL_FORMAT_RGB565 : RETRO_PIXEL_FORMAT_XRGB8888;
+    environment(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &format);
+    if (!negotiate_hardware_render()) {
+        log(RETRO_LOG_ERROR, "the frontend offers no OpenGL or OpenGL ES context");
+        return false;
+    }
+
+    auto fresh = std::make_unique<Core>();
+    fresh->content = game->path;
+    fresh->game_name = manifest->name;
+    fresh->width = manifest->width;
+    fresh->height = manifest->height;
+    fresh->filter_forced = manifest->core_options.contains("musa-filter");
+    fresh->filter = manifest->filter == "nearest" ? render::Target::Filter::Nearest : render::Target::Filter::Bilinear;
+    fresh->hot_reload = manifest->hot_reload;
+    fresh->hot_reload_forced = manifest->core_options.contains("musa-hot-reload");
+    fresh->session = std::make_unique<libretro::RoomsSession>(environment, fresh->game_name);
+    auto runtime = game::Runtime::open(manifest->root, manifest->script, *fresh->session, [](std::string_view line) { log(RETRO_LOG_INFO, std::string{line}); }, manifest->workers);
+    if (!runtime) {
+        log(RETRO_LOG_ERROR, runtime.error());
+        return false;
+    }
+    fresh->runtime = std::move(*runtime);
+    fresh->state_size = fresh->runtime->state_size();
+    core = std::move(fresh);
+    refresh_options();
+    return true;
+}
+
+RETRO_API bool retro_load_game_special(unsigned, const retro_game_info*, size_t) { return false; }
+
+RETRO_API void retro_unload_game() { core.reset(); }
+
+RETRO_API void retro_reset() {
+    if (!core) return;
+    if (auto ok = core->runtime->restart(); !ok) log(RETRO_LOG_ERROR, ok.error());
+    core->frame = 0;
+}
+
+namespace {
+
+using Clock = std::chrono::steady_clock;
+
+bool perf_enabled() {
+    static const char* value = std::getenv("MUSA_PERF");
+    return value && *value && *value != '0';
+}
+
+struct Perf {
+    static constexpr unsigned kWindow = 300;
+    Clock::time_point window_start = Clock::now();
+    double update = 0, script_draw = 0, gl = 0;
+    unsigned frames = 0;
+
+    static double ms(Clock::time_point from, Clock::time_point to) { return std::chrono::duration<double, std::milli>(to - from).count(); }
+
+    struct Frame {
+        std::size_t commands;
+        std::uint64_t triangles, static_vertices, streamed_vertices, streamed_bytes;
+        unsigned trees, impostors;
+    };
+
+    void report(const Frame& f) {
+        if (!perf_enabled() || ++frames < kWindow) return;
+        const auto now = Clock::now();
+        const double wall = ms(window_start, now);
+        char text[320];
+        std::snprintf(text, sizeof text, "perf: %.1f fps, per frame update %.2f ms, script draw %.2f ms, gl submit %.2f ms, %zu draw commands, %llu triangles, %llu static vertices, %llu streamed vertices, %llu streamed KB, %u trees 3d, %u trees 2d", frames * 1000.0 / wall,
+                      update / frames, script_draw / frames, gl / frames, f.commands, static_cast<unsigned long long>(f.triangles), static_cast<unsigned long long>(f.static_vertices),
+                      static_cast<unsigned long long>(f.streamed_vertices), static_cast<unsigned long long>(f.streamed_bytes / 1024), f.trees - f.impostors, f.impostors);
+        log(RETRO_LOG_INFO, text);
+        window_start = now;
+        update = script_draw = gl = 0;
+        frames = 0;
+    }
+};
+
+Perf perf;
+
+}
+
+RETRO_API void retro_run() {
+    if (!core) return;
+    bool options_changed = false;
+    if (environment(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &options_changed) && options_changed) refresh_options();
+
+    const auto t0 = Clock::now();
+    input_poll();
+    core->session->update(1.0f / 60.0f);
+    static Clock::time_point last_run = t0;
+    const double wall = Perf::ms(last_run, t0) / 1000.0;
+    last_run = t0;
+    unsigned steps = 1;
+    if (core->session->player_count() <= 1 && wall > 1.5 / 60.0) steps = static_cast<unsigned>(std::min(wall * 60.0 + 0.5, 4.0));
+    const auto input = read_input();
+    for (unsigned step = 0; step < steps; ++step) core->runtime->update(input);
+    perf.update += Perf::ms(t0, Clock::now());
+
+    if (core->hot_reload && ++core->frame % kReloadPollFrames == 0 && core->runtime->script_changed()) {
+        switch (core->runtime->reload()) {
+            case game::ReloadOutcome::KeptState: log(RETRO_LOG_INFO, "reloaded, state kept"); break;
+            case game::ReloadOutcome::FreshState: log(RETRO_LOG_INFO, "reloaded, state restarted"); break;
+            default: break;
+        }
+    }
+
+    if (!video_enabled()) return;
+    const auto t1 = Clock::now();
+    static Clock::time_point last_frame = t1;
+    static float smooth_fps = 60.0f;
+    const float dt = static_cast<float>(Perf::ms(last_frame, t1));
+    last_frame = t1;
+    if (dt > 0.1f) smooth_fps += (1000.0f / dt - smooth_fps) * 0.05f;
+    core->runtime->set_fps(smooth_fps);
+    core->runtime->draw();
+    const auto t2 = Clock::now();
+    perf.script_draw += Perf::ms(t1, t2);
+    if (core->renderer) {
+        core->renderer->render(core->runtime->scene(), core->runtime->library(), {static_cast<unsigned>(hardware.get_current_framebuffer()), static_cast<int>(core->width), static_cast<int>(core->height), core->filter});
+        for (const std::string& error : core->renderer->take_errors()) log(RETRO_LOG_ERROR, error);
+        static bool format_logged = false;
+        if (!format_logged && perf_enabled() && !core->renderer->framebuffer_format().empty()) {
+            log(RETRO_LOG_INFO, core->renderer->framebuffer_format());
+            format_logged = true;
+        }
+        static const char* shot_path = std::getenv("MUSA_SHOT");
+        static const long shot_frame = std::getenv("MUSA_SHOT_FRAME") ? std::atol(std::getenv("MUSA_SHOT_FRAME")) : 600;
+        static long shot_counter = 0;
+        if (shot_path && ++shot_counter == shot_frame) {
+            const bool saved = core->renderer->capture_ppm(shot_path, static_cast<int>(core->width), static_cast<int>(core->height));
+            log(RETRO_LOG_INFO, saved ? "framebuffer captured" : "framebuffer capture failed");
+        }
+        video_refresh(RETRO_HW_FRAME_BUFFER_VALID, core->width, core->height, 0);
+        perf.gl += Perf::ms(t2, Clock::now());
+        const render::Scene& scene = core->runtime->scene();
+        const render::Renderer& r = *core->renderer;
+        perf.report({scene.commands.size(), r.last_triangles(), r.last_static_vertices(), r.last_streamed_vertices(), r.last_streamed_bytes(), scene.instances, scene.impostors});
+    } else {
+        video_refresh(nullptr, core->width, core->height, 0);
+    }
+}
+
+RETRO_API size_t retro_serialize_size() { return core ? core->state_size : 0; }
+
+RETRO_API bool retro_serialize(void* data, size_t size) {
+    if (!core) return false;
+    auto ok = core->runtime->save({static_cast<std::uint8_t*>(data), size});
+    if (!ok) log(RETRO_LOG_ERROR, ok.error());
+    return ok.has_value();
+}
+
+RETRO_API bool retro_unserialize(const void* data, size_t size) {
+    if (!core) return false;
+    auto ok = core->runtime->load({static_cast<const std::uint8_t*>(data), size});
+    if (!ok) log(RETRO_LOG_ERROR, ok.error());
+    return ok.has_value();
+}
+
+RETRO_API void retro_cheat_reset() {}
+RETRO_API void retro_cheat_set(unsigned, bool, const char*) {}
+RETRO_API unsigned retro_get_region() { return RETRO_REGION_NTSC; }
+RETRO_API void* retro_get_memory_data(unsigned) { return nullptr; }
+RETRO_API size_t retro_get_memory_size(unsigned) { return 0; }
+
+}

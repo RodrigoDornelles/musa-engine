@@ -7,14 +7,14 @@
 #include <thread>
 #include <vector>
 
-#include "musa-engine/assets/procedural.hpp"
-#include "musa-engine/core/files.hpp"
-#include "musa-engine/core/loader.hpp"
-#include "musa-engine/game/manifest.hpp"
-#include "musa-engine/game/runtime.hpp"
-#include "musa-engine/math/mat4.hpp"
-#include "musa-engine/math/random.hpp"
-#include "musa-engine/net/lobby.hpp"
+#include "musa-engine/backend/assets/procedural.hpp"
+#include "musa-engine/common/io/files.hpp"
+#include "musa-engine/core/task/loader.hpp"
+#include "musa-engine/frontend/dev/manifest.hpp"
+#include "musa-engine/frontend/dev/runtime.hpp"
+#include "musa-engine/common/math/mat4.hpp"
+#include "musa-engine/common/math/random.hpp"
+#include "musa-engine/backend/net/lobby.hpp"
 
 namespace {
 

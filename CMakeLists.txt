@@ -30,8 +30,8 @@ target_compile_options(musa_meshopt PRIVATE -w -O2 -fno-exceptions -fno-rtti ${M
 
 file(GLOB_RECURSE MUSA_ENGINE_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/musa-engine/*.cpp")
 set(MUSA_LIBRETRO_SOURCES ${MUSA_ENGINE_SOURCES})
-list(FILTER MUSA_ENGINE_SOURCES EXCLUDE REGEX "/musa-engine/libretro/")
-list(FILTER MUSA_LIBRETRO_SOURCES INCLUDE REGEX "/musa-engine/libretro/")
+list(FILTER MUSA_ENGINE_SOURCES EXCLUDE REGEX "/musa-engine/frontend/machine/libretro/")
+list(FILTER MUSA_LIBRETRO_SOURCES INCLUDE REGEX "/musa-engine/frontend/machine/libretro/")
 
 add_library(musa_engine STATIC ${MUSA_ENGINE_SOURCES})
 target_include_directories(musa_engine PUBLIC "${CMAKE_SOURCE_DIR}/include")
@@ -86,4 +86,5 @@ if(MUSA_TESTS AND NOT EMSCRIPTEN)
     target_compile_options(musa_tests PRIVATE -Wall -Wextra ${MUSA_DETERMINISM})
     enable_testing()
     add_test(NAME musa_tests COMMAND musa_tests)
+    add_test(NAME layers COMMAND ${CMAKE_COMMAND} -DROOT=${CMAKE_SOURCE_DIR} -P ${CMAKE_SOURCE_DIR}/cmake/check_layers.cmake)
 endif()
