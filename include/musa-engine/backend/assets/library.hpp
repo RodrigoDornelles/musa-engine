@@ -15,16 +15,16 @@ using MeshId = std::uint32_t;
 using TextureId = std::uint32_t;
 using ShaderId = std::uint32_t;
 
-inline constexpr ShaderId kShaderCutout = 0xFFFFFF01u;
-inline constexpr ShaderId kShaderBillboard = 0xFFFFFF02u;
-inline constexpr ShaderId kShaderBatchBillboard = 0xFFFFFF03u;
-inline constexpr ShaderId kShaderTerrain = 0xFFFFFF04u;
-inline constexpr ShaderId kShaderGround = 0xFFFFFF05u;
-inline constexpr ShaderId kShaderFlat = 0xFFFFFF06u;
-inline constexpr ShaderId kShaderHud = 0xFFFFFF07u;
-inline constexpr ShaderId kShaderShadow = 0xFFFFFF08u;
-inline constexpr ShaderId kShaderText = 0xFFFFFF09u;
-inline constexpr ShaderId kShaderBuiltinFirst = 0xFFFFFF00u;
+inline constexpr ShaderId kShaderCutout = 0x00FFFF01u;
+inline constexpr ShaderId kShaderBillboard = 0x00FFFF02u;
+inline constexpr ShaderId kShaderBatchBillboard = 0x00FFFF03u;
+inline constexpr ShaderId kShaderTerrain = 0x00FFFF04u;
+inline constexpr ShaderId kShaderGround = 0x00FFFF05u;
+inline constexpr ShaderId kShaderFlat = 0x00FFFF06u;
+inline constexpr ShaderId kShaderHud = 0x00FFFF07u;
+inline constexpr ShaderId kShaderShadow = 0x00FFFF08u;
+inline constexpr ShaderId kShaderText = 0x00FFFF09u;
+inline constexpr ShaderId kShaderBuiltinFirst = 0x00FFFF00u;
 
 struct UniformValue {
     std::array<float, 4> values{};

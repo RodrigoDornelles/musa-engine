@@ -537,10 +537,10 @@ class Shader {
   foreign static load_(path)
   foreign static set_(id, name, value)
   static load(path) { Shader.new_(load_(path)) }
-  static ground { Shader.new_(4294967045) }
-  static terrain { Shader.new_(4294967044) }
-  static cutout { Shader.new_(4294967041) }
-  static billboard { Shader.new_(4294967042) }
+  static ground { Shader.new_(16776965) }
+  static terrain { Shader.new_(16776964) }
+  static cutout { Shader.new_(16776961) }
+  static billboard { Shader.new_(16776962) }
   set(name, value) {
     Shader.set_(_id, name, value)
     return this
@@ -863,7 +863,10 @@ class Game is Scene {
   }
   static time { __time == null ? 0 : __time }
   static update_(dt) {
-    __time = Game.time + dt
+    var step = dt - (__carry || 0)
+    var next = Game.time + step
+    __carry = next - Game.time - step
+    __time = next
     Scheduler.pump_()
     var world = __game.world()
     if (world != null) World.set_(world)
@@ -878,7 +881,7 @@ class Game is Scene {
     __game.draw()
     __game.menu()
   }
-  static save_() { [spec_, pack_(__game.params, "scene params", 0), pack_(shared, "Game.shared", 0), __game.save(), Camera.state, Game.time] }
+  static save_() { [spec_, pack_(__game.params, "scene params", 0), pack_(shared, "Game.shared", 0), __game.save(), Camera.state, Game.time, __carry || 0] }
   static specOf_(state) { state[0] }
   static prepare_(state) { __nextParams = unpack_(state[1]) }
   static load_(state) {
@@ -889,6 +892,7 @@ class Game is Scene {
     __game.load(state[3])
     Camera.state = state[4]
     __time = state[5]
+    __carry = state[6]
   }
 }
 

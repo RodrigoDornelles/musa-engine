@@ -905,7 +905,7 @@ void audio_tests() {
         "    Engine.log(\"bell %((sum / 2000 - 50).abs < 1)\")\n"
         "    var copy = Rng.fromSerialized(bell.toSerialized())\n"
         "    Engine.log(\"copy %(copy.toNum == bell.toNum)\")\n"
-        "    var known = Rng.fromSerialized([1, 2, 3, 4, false, 0, 1, 0, 1])\n"
+        "    var known = Rng.fromSerialized([1, 0, 2, 0, 3, 0, 4, 0, false, 0, 1, 0, 1])\n"
         "    Engine.log(\"xoshiro %(known.toNum * 16777216 == 0 && known.toNum * 16777216 == 48 && known.toNum * 16777216 == 98352 && known.toNum * 16777216 == 106588 && known.toNum * 16777216 == 155780 && known.toNum * 16777216 == 4454526 && known.toNum * 16777216 == 12798094 && known.toNum * 16777216 == 16055592)\")\n"
         "    Math.setSeed(42)\n"
         "    var one = [Math.random(), Math.random(100), Math.random(), Math.random(100), Math.random(), Math.random(100)]\n"

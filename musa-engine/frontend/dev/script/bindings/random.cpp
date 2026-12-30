@@ -40,20 +40,23 @@ void set_words(WrenVM* vm, const std::uint32_t* words, int count) {
     wrenEnsureSlots(vm, 2);
     wrenSetSlotNewList(vm, 0);
     for (int i = 0; i < count; ++i) {
-        wrenSetSlotDouble(vm, 1, words[i]);
-        wrenInsertInList(vm, 0, -1, 1);
+        for (const std::uint32_t half : {words[i] & 0xFFFFu, words[i] >> 16}) {
+            wrenSetSlotDouble(vm, 1, half);
+            wrenInsertInList(vm, 0, -1, 1);
+        }
     }
 }
 
 bool get_words(WrenVM* vm, std::uint32_t* words, int count) {
     wrenEnsureSlots(vm, 3);
-    if (wrenGetSlotType(vm, 1) != WREN_TYPE_LIST || wrenGetListCount(vm, 1) != count) return false;
-    for (int i = 0; i < count; ++i) {
+    if (wrenGetSlotType(vm, 1) != WREN_TYPE_LIST || wrenGetListCount(vm, 1) != count * 2) return false;
+    for (int i = 0; i < count * 2; ++i) {
         wrenGetListElement(vm, 1, i, 2);
         if (wrenGetSlotType(vm, 2) != WREN_TYPE_NUM) return false;
         const double value = wrenGetSlotDouble(vm, 2);
-        if (!(value >= 0.0 && value <= 4294967295.0)) return false;
-        words[i] = static_cast<std::uint32_t>(value);
+        if (!(value >= 0.0 && value <= 65535.0)) return false;
+        const auto half = static_cast<std::uint32_t>(value);
+        words[i / 2] = i % 2 ? words[i / 2] | half << 16 : half;
     }
     return true;
 }
@@ -87,11 +90,11 @@ void random_step(WrenVM* vm) {
     if (!get_words(vm, s, 4)) return fail(vm, "not an Rng state");
     const std::uint32_t out = s[0] + s[3];
     math::xoshiro128_advance(s);
-    for (int i = 0; i < 4; ++i) {
-        wrenSetSlotDouble(vm, 2, s[i]);
+    for (int i = 0; i < 8; ++i) {
+        wrenSetSlotDouble(vm, 2, (s[i / 2] >> (i % 2 * 16)) & 0xFFFFu);
         wrenSetListElement(vm, 1, i, 2);
     }
-    wrenSetSlotDouble(vm, 0, out);
+    wrenSetSlotDouble(vm, 0, out >> 8);
 }
 
 }
