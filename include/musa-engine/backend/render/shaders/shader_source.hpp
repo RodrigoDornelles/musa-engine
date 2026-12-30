@@ -8,11 +8,11 @@
 
 namespace musa::render {
 
-const char* vertex_prefix();
-const char* fragment_prefix();
-const char* lighting_prefix();
-const char* fragment_minimal_prefix();
-std::string builtin_shader(assets::ShaderId id);
+std::string vertex_prefix();
+std::string fragment_prefix();
+std::string lighting_prefix();
+std::string fragment_minimal_prefix();
+assets::ShaderData builtin_shader(assets::ShaderId id);
 Result<assets::ShaderData> split_shader(std::string_view text);
 
 }

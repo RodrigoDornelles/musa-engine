@@ -33,7 +33,40 @@ set(MUSA_LIBRETRO_SOURCES ${MUSA_ENGINE_SOURCES})
 list(FILTER MUSA_ENGINE_SOURCES EXCLUDE REGEX "/musa-engine/frontend/machine/libretro/")
 list(FILTER MUSA_LIBRETRO_SOURCES INCLUDE REGEX "/musa-engine/frontend/machine/libretro/")
 
-add_library(musa_engine STATIC ${MUSA_ENGINE_SOURCES})
+if(DEFINED TARGET)
+    set(MUSA_HOST_CXX "${CMAKE_BINARY_DIR}/zig-cxx-host")
+elseif(CMAKE_CROSSCOMPILING)
+    find_program(MUSA_HOST_CXX NAMES c++ g++ clang++ REQUIRED NO_CMAKE_FIND_ROOT_PATH)
+else()
+    set(MUSA_HOST_CXX "${CMAKE_CXX_COMPILER}")
+endif()
+
+set(MUSA_GENERATED "${CMAKE_BINARY_DIR}/generated")
+set(MUSA_XXD "${MUSA_GENERATED}/musa-xxd")
+file(MAKE_DIRECTORY "${MUSA_GENERATED}")
+add_custom_command(
+    OUTPUT "${MUSA_XXD}"
+    COMMAND "${MUSA_HOST_CXX}" -std=c++23 -O2 "${CMAKE_SOURCE_DIR}/musa-scripts/xxd.cpp" -o "${MUSA_XXD}"
+    DEPENDS "${CMAKE_SOURCE_DIR}/musa-scripts/xxd.cpp"
+    VERBATIM)
+
+function(musa_embed NAME)
+    set(header "${MUSA_GENERATED}/${NAME}.hpp")
+    add_custom_command(
+        OUTPUT "${header}"
+        COMMAND "${MUSA_XXD}" -o "${header}" ${ARGN}
+        DEPENDS "${MUSA_XXD}" ${ARGN}
+        VERBATIM)
+    set(MUSA_EMBEDDED ${MUSA_EMBEDDED} "${header}" PARENT_SCOPE)
+endfunction()
+
+file(GLOB MUSA_SHADERS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/musa-assets/shaders/*.glsl")
+musa_embed(musa_shaders ${MUSA_SHADERS})
+musa_embed(musa_wren "${CMAKE_SOURCE_DIR}/musa-assets/wren/musa.wren")
+musa_embed(musa_fonts "${NOTO_SANS_DIR}/NotoSans-Regular-ASCII.ttf")
+
+add_library(musa_engine STATIC ${MUSA_ENGINE_SOURCES} ${MUSA_EMBEDDED})
+target_include_directories(musa_engine PRIVATE "${MUSA_GENERATED}")
 target_include_directories(musa_engine PUBLIC "${CMAKE_SOURCE_DIR}/include")
 target_include_directories(musa_engine SYSTEM PRIVATE "${CGLTF_DIR}" "${STB_DIR}")
 find_package(Threads REQUIRED)
@@ -82,7 +115,7 @@ if(MUSA_TESTS AND NOT EMSCRIPTEN)
     if(DEFINED TARGET)
         target_link_options(musa_tests PRIVATE -static)
     endif()
-    target_compile_definitions(musa_tests PRIVATE MUSA_GAMES_DIR="${CMAKE_SOURCE_DIR}/musa-games")
+    target_compile_definitions(musa_tests PRIVATE MUSA_GAMES_DIR="${CMAKE_SOURCE_DIR}/musa-games" MUSA_FIXTURES_DIR="${CMAKE_SOURCE_DIR}/tests/fonts")
     target_compile_options(musa_tests PRIVATE -Wall -Wextra ${MUSA_DETERMINISM})
     enable_testing()
     add_test(NAME musa_tests COMMAND musa_tests)

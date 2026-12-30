@@ -11,6 +11,8 @@
 
 #include "musa-engine/frontend/dev/content.hpp"
 #include "musa-engine/backend/assets/procedural.hpp"
+#include "musa-engine/backend/assets/text.hpp"
+#include "musa-engine/backend/render/text.hpp"
 #include "musa-engine/common/io/files.hpp"
 #include "musa-engine/common/io/source.hpp"
 #include "musa-engine/core/task/loader.hpp"
@@ -93,6 +95,83 @@ void procedural_tests() {
     check(assets::build_sphere(8, 12, 1, {1, 1, 1, 1}).has_value(), "sphere builds");
     auto texture = assets::build_checker(8, 2, {1, 1, 1, 1}, {0, 0, 0, 1}, assets::PixelFormat::Rgb565);
     check(texture.bytes.size() == 8 * 8 * 2, "RGB565 texture is 2 bytes per pixel");
+}
+
+void text_tests() {
+    using namespace musa;
+    const std::filesystem::path dir{MUSA_FIXTURES_DIR};
+    auto bytes_of = [&](const char* name) {
+        auto bytes = read_file(dir / name);
+        return bytes ? *bytes : std::vector<std::uint8_t>{};
+    };
+    auto face_of = [&](const char* name) { return assets::FontFace::parse(bytes_of(name), std::filesystem::path{name}.extension().string()); };
+
+    auto bdf = face_of("test.bdf");
+    check(bdf.has_value(), "BDF parses");
+    if (!bdf) return;
+    const assets::FontMetrics reference = (*bdf)->metrics(10);
+    check(reference.ascent == 8 && reference.descent == 2 && reference.scale == 1, "BDF metrics");
+    check((*bdf)->metrics(25).scale == 2 && (*bdf)->metrics(4).scale == 1, "bitmap fonts only scale by whole steps");
+    const auto g = (*bdf)->rasterize(reference, 'g');
+    check(g.width == 5 && g.height == 7 && g.top == 5 && g.advance == 6, "BDF descender placement");
+
+    for (const char* name : {"test.pcf", "test-lsb.pcf", "test.pcf.gz", "test.otb"}) {
+        auto face = face_of(name);
+        bool same = face.has_value();
+        if (same) {
+            const assets::FontMetrics m = (*face)->metrics(10);
+            const int ascent = std::string_view{name} == "test.otb" ? 7 : reference.ascent;
+            same = m.ascent == ascent && m.descent == reference.descent;
+            for (std::uint32_t c : {' ', '?', 'A', 'W', 'g'}) {
+                const auto a = (*bdf)->rasterize(reference, c), b = (*face)->rasterize(m, c);
+                same = same && (*face)->has(m, c) && a.advance == b.advance && a.width == b.width && a.height == b.height && a.left == b.left && a.top == b.top && a.alpha == b.alpha;
+            }
+        } else {
+            std::printf("     %s\n", face.error().c_str());
+        }
+        check(same, (std::string{name} + " matches the BDF glyphs").c_str());
+    }
+
+    bool survived = true;
+    for (const char* name : {"test.bdf", "test.pcf", "test.otb", "test.pcf.gz"}) {
+        const auto whole = bytes_of(name);
+        for (std::size_t cut = 0; cut < whole.size(); cut += 7) {
+            auto face = assets::FontFace::parse({whole.begin(), whole.begin() + static_cast<std::ptrdiff_t>(cut)}, std::filesystem::path{name}.extension().string());
+            survived = survived && (!face || *face);
+        }
+    }
+    check(survived, "truncated fonts are handled");
+
+    assets::Library library;
+    assets::Fonts fonts;
+    const auto embedded = assets::default_font_bytes();
+    const auto id = fonts.add("", 16, {embedded.begin(), embedded.end()}, ".ttf");
+    check(id.has_value(), "embedded NotoSans loads");
+    if (!id) return;
+    check(fonts.find("", 16) == *id && fonts.find("", 17) == 0, "fonts are cached by path and size");
+    const auto one = fonts.measure(*id, "Hello"), two = fonts.measure(*id, "Hello\nHi");
+    check(one.width > 20 && one.height == fonts.line_height(*id) && two.height == 2 * one.height && two.width == one.width, "text measure");
+    check(fonts.measure(*id, "\xc3\xa9").width == fonts.measure(*id, "?").width, "missing glyph falls back to ?");
+
+    std::vector<assets::GlyphQuad> quads;
+    fonts.layout(library, *id, "AA A", 10, 20, quads);
+    check(quads.size() == 3 && quads[0].u0 == quads[1].u0 && quads[1].x > quads[0].x, "glyphs share one atlas slot");
+    const auto* page = library.texture(quads.empty() ? 0 : quads[0].texture);
+    check(page && page->format == assets::PixelFormat::Alpha8 && page->updates.size() == 1, "atlas records one upload per glyph");
+
+    render::Scene scene;
+    render::append_text(scene, quads, {1, 1, 1, 1});
+    render::append_text(scene, quads, {1, 0, 0, 1});
+    check(scene.commands.size() == 1 && scene.transients.size() == 1 && scene.transients[0].vertices.size() == 24, "text on the same page is one draw call");
+
+    std::string every;
+    for (char c = '!'; c <= '~'; ++c) every += c;
+    for (int size = 40; size <= 128; size += 4) {
+        const auto big = fonts.add("", size, {}, ".ttf");
+        quads.clear();
+        if (big) fonts.layout(library, *big, every, 0, 0, quads);
+    }
+    check(fonts.atlas().pages() > 1 && fonts.atlas().pages() <= assets::kAtlasMaxPages, "atlas spills into new pages");
 }
 
 void lobby_tests() {
@@ -862,6 +941,7 @@ int main() {
     loader_tests();
     procedural_tests();
     lobby_tests();
+    text_tests();
     runtime_tests();
     scene_tests();
     transition_tests();

@@ -52,6 +52,11 @@ private:
         std::unordered_map<std::string, gl::GLint> custom;
     };
 
+    struct GpuTexture {
+        gl::GLuint id = 0;
+        std::size_t applied = 0;
+    };
+
     Renderer() = default;
 
     Program& program_for(assets::ShaderId id, const assets::Library& library);
@@ -62,6 +67,7 @@ private:
     const GpuMesh* upload_mesh(assets::MeshId id, const assets::Library& library);
     gl::GLuint upload_texture(assets::TextureId id, const assets::Library& library);
     void bind_vertex_layout();
+    void refresh_texture(GpuTexture& texture, const assets::TextureData& data);
 
     gl::Functions gl_;
     gl::GLuint white_ = 0;
@@ -83,7 +89,7 @@ private:
     std::vector<std::string> errors_;
     std::unordered_map<assets::ShaderId, Program> programs_;
     std::unordered_map<assets::MeshId, GpuMesh> meshes_;
-    std::unordered_map<assets::TextureId, gl::GLuint> textures_;
+    std::unordered_map<assets::TextureId, GpuTexture> textures_;
 };
 
 }

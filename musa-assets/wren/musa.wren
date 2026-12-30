@@ -1,9 +1,3 @@
-#include "musa-engine/frontend/dev/script/vm.hpp"
-
-namespace musa::script {
-
-std::string_view prelude_source() {
-    return R"wren(
 class Math {
   foreign static sin(x)
   foreign static cos(x)
@@ -640,7 +634,31 @@ class Grass {
   draw() { _scatter.draw(_range, 0.3) }
 }
 
+class Font {
+  construct new_(id) { _id = id }
+  id { _id }
+  foreign static default_(size)
+  foreign static load_(path, size)
+  foreign static width_(id, text)
+  foreign static height_(id, text)
+  foreign static lineHeight_(id)
+  static default(size) { Font.new_(default_(size)) }
+  static load(path, size) { Font.new_(load_(path, size)) }
+  width(text) { Font.width_(_id, text.toString) }
+  height(text) { Font.height_(_id, text.toString) }
+  lineHeight { Font.lineHeight_(_id) }
+}
+
+class Screen {
+  foreign static width
+  foreign static height
+}
+
 class Draw {
+  foreign static text_(font, text, x, y, color)
+  static text(text, x, y) { text_(Font.default_(16), text.toString, x, y, Vec4.white) }
+  static text(font, text, x, y) { text_(font.id, text.toString, x, y, Vec4.white) }
+  static text(font, text, x, y, color) { text_(font.id, text.toString, x, y, color) }
   foreign static model_(mesh, texture, position, rotation, scale, tint, shader)
   foreign static hud_()
   foreign static vignette_(strength)
@@ -881,7 +899,3 @@ class Game is Scene {
 }
 
 Camera.init_()
-)wren";
-}
-
-}

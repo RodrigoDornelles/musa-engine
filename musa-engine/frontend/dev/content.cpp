@@ -5,7 +5,7 @@
 #include <chrono>
 #include <string>
 
-#include "musa-engine/backend/formats/zip.hpp"
+#include "musa-engine/backend/formats/archive/zip.hpp"
 #include "musa-engine/common/io/files.hpp"
 #include "musa-engine/common/io/source.hpp"
 

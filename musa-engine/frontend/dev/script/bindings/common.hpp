@@ -10,7 +10,7 @@
 #include <string_view>
 
 #include "musa-engine/backend/assets/bake.hpp"
-#include "musa-engine/backend/formats/glb.hpp"
+#include "musa-engine/backend/formats/models/glb.hpp"
 #include "musa-engine/backend/assets/procedural.hpp"
 #include "musa-engine/backend/assets/simplify.hpp"
 #include "musa-engine/common/io/files.hpp"

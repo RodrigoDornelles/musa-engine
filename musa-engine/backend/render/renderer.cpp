@@ -78,7 +78,7 @@ Renderer::Program& Renderer::program_for(assets::ShaderId id, const assets::Libr
     const bool builtin = id == 0 || id >= assets::kShaderBuiltinFirst;
     Result<assets::ShaderData> parts = failure("unknown shader");
     if (builtin) {
-        parts = split_shader(builtin_shader(id));
+        parts = builtin_shader(id);
     } else if (const assets::ShaderData* data = library.shader(id)) {
         parts = *data;
     }
@@ -87,8 +87,8 @@ Renderer::Program& Renderer::program_for(assets::ShaderId id, const assets::Libr
         errors_.push_back(parts.error());
         return program;
     }
-    auto vertex = compile(gl::kVertexShader, std::string{vertex_prefix()} + (builtin ? lighting_prefix() : "") + parts->vertex);
-    auto fragment = compile(gl::kFragmentShader, std::string{builtin ? fragment_minimal_prefix() : fragment_prefix()} + parts->fragment);
+    auto vertex = compile(gl::kVertexShader, vertex_prefix() + (builtin ? lighting_prefix() : std::string{}) + parts->vertex);
+    auto fragment = compile(gl::kFragmentShader, (builtin ? fragment_minimal_prefix() : fragment_prefix()) + parts->fragment);
     if (!vertex || !fragment) {
         if (vertex) gl_.DeleteShader(*vertex);
         if (fragment) gl_.DeleteShader(*fragment);
@@ -182,7 +182,7 @@ void Renderer::forget_content() {
         gl_.DeleteBuffers(1, &mesh.vertices);
         gl_.DeleteBuffers(1, &mesh.indices);
     }
-    for (auto& [id, texture] : textures_) gl_.DeleteTextures(1, &texture);
+    for (auto& [id, texture] : textures_) gl_.DeleteTextures(1, &texture.id);
     for (auto& [id, program] : programs_) {
         if (program.id) gl_.DeleteProgram(program.id);
     }
@@ -210,8 +210,12 @@ const Renderer::GpuMesh* Renderer::upload_mesh(assets::MeshId id, const assets::
 
 gl::GLuint Renderer::upload_texture(assets::TextureId id, const assets::Library& library) {
     if (id == 0) return white_;
-    if (const auto found = textures_.find(id); found != textures_.end()) return found->second;
+    const auto found = textures_.find(id);
     const assets::TextureData* data = library.texture(id);
+    if (found != textures_.end()) {
+        if (data && data->format == assets::PixelFormat::Alpha8) refresh_texture(found->second, *data);
+        return found->second.id;
+    }
     if (!data) return white_;
     gl::GLuint texture = 0;
     gl_.GenTextures(1, &texture);
@@ -223,6 +227,8 @@ gl::GLuint Renderer::upload_texture(assets::TextureId id, const assets::Library&
         type = gl::kUnsignedShort565;
     } else if (data->format == assets::PixelFormat::Rgba5551) {
         type = gl::kUnsignedShort5551;
+    } else if (data->format == assets::PixelFormat::Alpha8) {
+        format = gl::kAlpha;
     }
     gl_.TexImage2D(gl::kTexture2d, 0, static_cast<gl::GLint>(format), data->width, data->height, 0, format, type, data->bytes.data());
     const bool tiles = power_of_two(data->width) && power_of_two(data->height);
@@ -231,9 +237,24 @@ gl::GLuint Renderer::upload_texture(assets::TextureId id, const assets::Library&
     gl_.TexParameteri(gl::kTexture2d, gl::kTextureMagFilter, filter);
     gl_.TexParameteri(gl::kTexture2d, gl::kTextureWrapS, tiles ? gl::kRepeat : gl::kClampToEdge);
     gl_.TexParameteri(gl::kTexture2d, gl::kTextureWrapT, tiles ? gl::kRepeat : gl::kClampToEdge);
-    textures_.emplace(id, texture);
+    textures_.emplace(id, GpuTexture{texture, data->updates.size()});
     bound_texture_ = texture;
     return texture;
+}
+
+void Renderer::refresh_texture(GpuTexture& texture, const assets::TextureData& data) {
+    if (texture.applied >= data.updates.size()) return;
+    int top = data.height, bottom = 0;
+    for (std::size_t i = texture.applied; i < data.updates.size(); ++i) {
+        top = std::min(top, data.updates[i].top);
+        bottom = std::max(bottom, data.updates[i].top + data.updates[i].rows);
+    }
+    texture.applied = data.updates.size();
+    gl_.BindTexture(gl::kTexture2d, texture.id);
+    bound_texture_ = texture.id;
+    gl_.PixelStorei(gl::kUnpackAlignment, 1);
+    gl_.TexSubImage2D(gl::kTexture2d, 0, 0, top, data.width, bottom - top, gl::kAlpha, gl::kUnsignedByte,
+                      data.bytes.data() + static_cast<std::size_t>(top) * static_cast<std::size_t>(data.width));
 }
 
 void Renderer::bind_vertex_layout() {

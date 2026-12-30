@@ -23,6 +23,9 @@ void TextureData::put(int x, int y, unsigned r, unsigned g, unsigned b, unsigned
             bytes[offset + 2] = static_cast<std::uint8_t>(b);
             bytes[offset + 3] = static_cast<std::uint8_t>(a);
             break;
+        case PixelFormat::Alpha8:
+            bytes[offset] = static_cast<std::uint8_t>(a);
+            break;
     }
 }
 

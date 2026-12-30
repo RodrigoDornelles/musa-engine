@@ -43,6 +43,7 @@ void register_terrain(Table& table);
 void register_shader(Table& table);
 void register_wind(Table& table);
 void register_particles(Table& table);
+void register_text(Table& table);
 
 WrenForeignMethodFn bind_method(WrenVM* vm, const char* module, const char* class_name, bool is_static, const char* signature);
 WrenForeignClassMethods bind_class(WrenVM* vm, const char* module, const char* class_name);

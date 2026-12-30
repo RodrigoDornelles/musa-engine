@@ -55,6 +55,8 @@ struct Scene {
     math::Vec4 clear{0.05f, 0.08f, 0.14f, 1.0f};
     float time = 0.0f;
     float fps = 0.0f;
+    int width = 640;
+    int height = 480;
     mutable unsigned instances = 0;
     mutable unsigned impostors = 0;
     TerrainState terrain;

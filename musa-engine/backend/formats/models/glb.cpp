@@ -1,4 +1,4 @@
-#include "musa-engine/backend/formats/glb.hpp"
+#include "musa-engine/backend/formats/models/glb.hpp"
 
 #include <algorithm>
 #include <cmath>

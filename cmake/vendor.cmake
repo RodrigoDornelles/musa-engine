@@ -22,6 +22,17 @@ vendor_file(
     "${STB_DIR}/stb_image.h"
     dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020)
 
+vendor_file(
+    "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_truetype.h"
+    "${STB_DIR}/stb_truetype.h"
+    428cfe93520f2aed5e413a220b0db5bba5b17e2ebe5a64e4a8efa9eeeb67ec5f)
+
+set(NOTO_SANS_DIR "${CMAKE_SOURCE_DIR}/vendor/fonts/noto_sans")
+vendor_file(
+    "https://raw.githubusercontent.com/gly-engine/archive/e59cd110b9a32f88130ddf85b58f2732e006b853/Noto_Sans/NotoSans-Regular-ASCII.ttf"
+    "${NOTO_SANS_DIR}/NotoSans-Regular-ASCII.ttf"
+    17e89810565fede55e7496c4d0039d99110631fd200b72fa3c16c7e7d03940ea)
+
 set(MESHOPT_DIR "${CMAKE_SOURCE_DIR}/vendor/meshoptimizer")
 set(MESHOPT_URL "https://raw.githubusercontent.com/zeux/meshoptimizer/v0.22")
 vendor_file("${MESHOPT_URL}/src/meshoptimizer.h" "${MESHOPT_DIR}/meshoptimizer.h"

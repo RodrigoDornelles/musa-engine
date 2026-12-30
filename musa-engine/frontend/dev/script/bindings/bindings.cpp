@@ -23,6 +23,7 @@ const std::map<std::string, WrenForeignMethodFn, std::less<>>& table() {
         register_shader(t);
         register_wind(t);
         register_particles(t);
+        register_text(t);
         return std::move(t.entries);
     }();
     return entries;

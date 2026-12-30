@@ -15,7 +15,7 @@ namespace {
 constexpr int kSlots = 64;
 constexpr const char* kEngineModule = "musa";
 constexpr const char* kEngineImports =
-    "import \"musa\" for Math, Vec2, Vec3, Vec4, Random, Engine, Button, Axis, Input, Multiplayer, PixelFormat, Texture, Model, Voxels, Actor, Draw, Camera, Game, Scatter, Collision, Layer, Hit, Shader, Wind, Particles, Grass, Terrain, Sun, Load, Scheduler, Task, Scene, World\n";
+    "import \"musa\" for Math, Vec2, Vec3, Vec4, Random, Engine, Button, Axis, Input, Multiplayer, PixelFormat, Texture, Model, Voxels, Actor, Draw, Camera, Game, Scatter, Collision, Layer, Hit, Shader, Wind, Particles, Grass, Terrain, Sun, Load, Scheduler, Task, Scene, World, Font, Screen\n";
 constexpr int kMaxDepth = 40;
 
 Vm& self(WrenVM* vm) { return *static_cast<Vm*>(wrenGetUserData(vm)); }
@@ -157,7 +157,7 @@ Result<std::unique_ptr<Vm>> Vm::create(Host& host, std::string_view game_source)
     config.userData = vm.get();
     vm->vm_ = wrenNewVM(&config);
 
-    if (auto ok = vm->interpret(kEngineModule, prelude_source()); !ok) return failure("prelude: " + ok.error());
+    if (auto ok = vm->interpret(kEngineModule, engine_source()); !ok) return failure("musa.wren: " + ok.error());
     scan_setups(host, "main", std::string{game_source});
     if (auto ok = vm->interpret("main", std::string{kEngineImports} + std::string{game_source} + "\nEngine.moduleDone_(\"main\")\n"); !ok) return std::unexpected{ok.error()};
 

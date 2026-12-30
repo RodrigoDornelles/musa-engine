@@ -28,6 +28,8 @@ public:
         std::string scene_class;
         bool discover = false;
         std::size_t capacity = 0;
+        int width = 640;
+        int height = 480;
     };
 
     static Result<std::unique_ptr<Runtime>> open(std::filesystem::path root, std::filesystem::path script, net::Session& session, Log log, Options options);

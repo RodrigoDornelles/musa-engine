@@ -67,7 +67,7 @@ private:
     unsigned scenes_ = 0;
 };
 
-std::string_view prelude_source();
+std::string_view engine_source();
 std::string scene_failure(const std::string& message, const std::string& module, const std::string& name);
 
 }

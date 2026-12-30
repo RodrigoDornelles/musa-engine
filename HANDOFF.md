@@ -57,7 +57,7 @@ Nada foi commitado. Branch `develop`, main `main`. Regras do projeto: sem coment
   - O bake dos impostores usa `BakeLight` fixa (direção, cor e ambiente da cena no momento do bake).
 - **Terreno:** `world::Terrain{amplitude, wavelength, seed, step}` com 3 senos. `height()` na CPU interpola na grade de `step` para bater com a malha do chão, e o GLSL tem `musa_height`. Em Wren: `Terrain.set({...})` e `Terrain.height(x,z)`.
 - **Scatter** (`world/scatter.*`), instâncias procedurais por hash (célula, slot) com cache e rejeição por espaçamento.
-  - Opções por `Scatter`: `cell, density, perCell, layer, bands, tightness, altitude, lods(near,far), impostors, jitter, spacing, band, tilt, trunk, thin(halfWidth, keep), flat(band, degrees), clearing()`. A configuração vai ao nativo como lista de 20 números (`keys_` no prelude, `scatter_configure` em `bindings.cpp`).
+  - Opções por `Scatter`: `cell, density, perCell, layer, bands, tightness, altitude, lods(near,far), impostors, jitter, spacing, band, tilt, trunk, thin(halfWidth, keep), flat(band, degrees), clearing()`. A configuração vai ao nativo como lista de 20 números (`keys_` em `musa-assets/wren/musa.wren`, `scatter_configure` em `bindings.cpp`).
   - **Colisão:** discos verticais por faixa de altura. `trunk` (fração) mantém só a parte de baixo.
   - **Troca 3D/2D:** 3D até `lod_far` (com fator `kAheadBoost=1.25` na direção da câmera). Vira 2D se estiver além disso, se `|x| > flat_band`, ou se estiver a mais de `kAsideMin=14 m` e fora do cone `flat_cosine`.
   - **Visibilidade:** `Scatter::draw(range, cone, inner)`. A margem agora soma a altura da árvore (`billboard_height`).

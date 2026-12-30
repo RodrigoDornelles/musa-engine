@@ -53,6 +53,8 @@ Result<std::unique_ptr<Runtime::Instance>> Runtime::build() const {
         text = "import \"" + options_.scene_module + "\" for " + options_.scene_class + "\nGame.run(" + options_.scene_class + ".new(), \"" + options_.scene_module + ".wren:" + options_.scene_class + "\")\n";
     }
     auto instance = std::make_unique<Instance>(session_, root_, log_);
+    instance->scene.width = options_.width;
+    instance->scene.height = options_.height;
     instance->host.loader = std::make_unique<Loader>(options_.workers);
     if (options_.discover) instance->host.files = DirSource{root_}.list({}, ".wren");
     auto vm = script::Vm::create(instance->host, text);

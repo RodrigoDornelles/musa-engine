@@ -30,6 +30,7 @@ inline constexpr GLenum kNearest = 0x2600;
 inline constexpr GLenum kLinear = 0x2601;
 inline constexpr GLenum kRepeat = 0x2901;
 inline constexpr GLenum kClampToEdge = 0x812F;
+inline constexpr GLenum kAlpha = 0x1906;
 inline constexpr GLenum kRgb = 0x1907;
 inline constexpr GLenum kRgba = 0x1908;
 inline constexpr GLenum kUnsignedShort565 = 0x8363;
@@ -108,6 +109,7 @@ using GetProc = void (*(*)(const char*))();
     X(void, BindTexture, GLenum, GLuint)                                                                                                           \
     X(void, ActiveTexture, GLenum)                                                                                                                 \
     X(void, TexImage2D, GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*)                                                \
+    X(void, TexSubImage2D, GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void*)                                              \
     X(void, TexParameteri, GLenum, GLenum, GLint)                                                                                                  \
     X(void, PixelStorei, GLenum, GLint)                                                                                                            \
     X(void, BindFramebuffer, GLenum, GLuint)                                                                                                      \
