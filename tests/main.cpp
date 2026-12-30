@@ -9,6 +9,7 @@
 #include <thread>
 #include <vector>
 
+#include "musa-engine/backend/audio/effects.hpp"
 #include "musa-engine/frontend/dev/content.hpp"
 #include "musa-engine/backend/assets/procedural.hpp"
 #include "musa-engine/backend/assets/text.hpp"
@@ -914,6 +915,12 @@ void audio_tests() {
         "    two.addAll([Math.random(100), Math.random(), Math.random(100)])\n"
         "    Random.state = held\n"
         "    Engine.log(\"seeded %(one.toString == two.toString) %(Math.random(100) == one[3])\")\n"
+        "    var fanfare = Audio.new([{\"from\": 523, \"release\": 0.02}, {\"volume\": 0, \"hold\": 0.05}, {\"wave\": \"sine\", \"from\": 784, \"to\": rng}])\n"
+        "    fanfare.play()\n"
+        "    Engine.log(\"chained\")\n"
+        "    Audio.new({\"wave\": \"noise\", \"lowpass\": 2000, \"lowpassTo\": 200, \"highpass\": rng}).play()\n"
+        "    Engine.log(\"filtered\")\n"
+        "    Engine.log(\"looped=%(Audio.new({\"from\": 100, \"loop\": true}).loop)\")\n"
         "    _jump.play(100, 0, rng)\n"
         "    Engine.log(\"audio ready\")\n"
         "  }\n"
@@ -938,6 +945,21 @@ void audio_tests() {
     check(has_log(logs, "rng true true 5 true") && has_log(logs, "bell true") && has_log(logs, "copy true"), "Math.random and Rng");
     check(has_log(logs, "xoshiro true"), "Rng follows xoshiro128+");
     check(has_log(logs, "seeded true true"), "Math.random shares one seeded state");
+    check(has_log(logs, "chained"), "a list of steps becomes one sound");
+    check(has_log(logs, "filtered"), "a synth map accepts lowpass and highpass");
+    const auto roughness = [](float lowpass, float highpass) {
+        musa::audio::Effect effect{musa::audio::Wave::Noise, 8000, 8000, 0, 0.1f, 0, 0.5f, 0.5f, lowpass, lowpass, highpass, highpass};
+        const auto pcm = musa::audio::synthesize(effect);
+        long jumps = 0, body = 0;
+        for (std::size_t i = 2; i < pcm.size(); i += 2) {
+            jumps += std::abs(pcm[i] - pcm[i - 2]);
+            body += std::abs(pcm[i]);
+        }
+        return static_cast<double>(jumps) / static_cast<double>(body);
+    };
+    check(roughness(500, 0) < roughness(0, 0) * 0.5, "lowpass softens noise");
+    check(roughness(0, 4000) > roughness(0, 0), "highpass keeps the sharp part");
+    check(has_log(logs, "looped=true"), "a synth map can ask to loop");
     math::Random lanes{9};
     math::Random::State words = lanes.state();
     bool follows = true;

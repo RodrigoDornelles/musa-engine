@@ -8,14 +8,15 @@ class Audio {
       if (midi && channel != null && channel != "music") Audio.warn_("a MIDI file only plays on the music channel")
       _channel = midi ? "music" : (channel != null ? channel : "sfx")
       _id = Audio.load_(source, _channel == "music")
-    } else if (source is Map) {
+    } else if (source is Map || source is List) {
       if (channel == "music") Audio.warn_("synthesized sounds are not supported on the music channel, using sfx")
       _channel = channel != null && channel != "music" ? channel : "sfx"
-      var from = Audio.value_(source["from"] || 440)
-      var to = Audio.value_(source["to"] || from)
-      _id = Audio.synth_(source["wave"] || "square", from, to, source["attack"] || 0.005, source["hold"] || 0.1, source["release"] || 0.1, source["volume"] || 50, source["duty"] || 0.5)
+      var parts = source is Map ? [source] : source
+      _id = Audio.synth_(parts.map {|part| Audio.part_(part) }.toList)
+      if (source is Map && source["loop"] != null) this.loop = source["loop"]
+      if (source is List && parts.any {|part| part["loop"] != null }) Audio.warn_("loop is not supported in a step, set it on the sound")
     } else {
-      Fiber.abort("Audio.new expects a file path or a Map of synth settings")
+      Fiber.abort("Audio.new expects a file path, a Map of synth settings or a List of them")
     }
   }
   channel { _channel }
@@ -76,6 +77,14 @@ class Audio {
   static init_() {
     __channels = {}
   }
+  static part_(part) {
+    if (!(part is Map)) Fiber.abort("every step of a chained sound must be a Map")
+    var from = value_(part["from"] || 440)
+    var low = value_(part["lowpass"] || 0)
+    var high = value_(part["highpass"] || 0)
+    return [part["wave"] || "square", from, value_(part["to"] || from), part["attack"] || 0.005, part["hold"] || 0.1, part["release"] || 0.1, part["volume"] || 50, part["duty"] || 0.5,
+      low, value_(part["lowpassTo"] || low), high, value_(part["highpassTo"] || high)]
+  }
   static value_(value) { value is Rng ? value.toNum : value }
   static warn_(message) { Engine.log("warning: " + message) }
   static midiFile_(path) {
@@ -85,7 +94,7 @@ class Audio {
 
   foreign static midi(csv)
   foreign static load_(path, stream)
-  foreign static synth_(wave, from, to, attack, hold, release, volume, duty)
+  foreign static synth_(parts)
   foreign static play_(id, group, volume, pan, pitch, loop, limit)
   foreign static music_(id, volume, loop)
   foreign static stop_(id)

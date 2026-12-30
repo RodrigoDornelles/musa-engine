@@ -70,18 +70,31 @@ void audio_load(WrenVM* vm) {
 }
 
 void audio_synth(WrenVM* vm) {
-    std::string wave;
-    if (!require_text(vm, 1, wave)) return;
+    if (wrenGetSlotType(vm, 1) != WREN_TYPE_LIST || wrenGetListCount(vm, 1) == 0) return fail(vm, "a sound needs at least one step");
     constexpr std::array<std::string_view, 5> kWaves{"square", "sine", "saw", "triangle", "noise"};
-    const auto found = std::find(kWaves.begin(), kWaves.end(), wave);
-    if (found == kWaves.end()) return fail(vm, "wave must be square, sine, saw, triangle or noise");
-    double values[7];
-    for (int i = 0; i < 7; ++i) {
-        if (!require_finite(vm, i + 2, values[i])) return;
+    wrenEnsureSlots(vm, 4);
+    std::vector<std::int16_t> samples;
+    for (int step = 0; step < wrenGetListCount(vm, 1); ++step) {
+        wrenGetListElement(vm, 1, step, 2);
+        if (wrenGetSlotType(vm, 2) != WREN_TYPE_LIST || wrenGetListCount(vm, 2) != 12) return fail(vm, "broken sound step");
+        std::string wave;
+        wrenGetListElement(vm, 2, 0, 3);
+        if (!require_text(vm, 3, wave)) return;
+        const auto found = std::find(kWaves.begin(), kWaves.end(), wave);
+        if (found == kWaves.end()) return fail(vm, "wave must be square, sine, saw, triangle or noise");
+        float values[11];
+        for (int i = 0; i < 11; ++i) {
+            double value = 0;
+            wrenGetListElement(vm, 2, i + 1, 3);
+            if (!require_finite(vm, 3, value)) return;
+            values[i] = static_cast<float>(value);
+        }
+        const audio::Effect effect{static_cast<audio::Wave>(found - kWaves.begin()), values[0], values[1], values[2], values[3], values[4], values[5] / 100.0f, values[6], values[7], values[8], values[9], values[10]};
+        const auto part = audio::synthesize(effect);
+        samples.insert(samples.end(), part.begin(), part.end());
+        if (samples.size() / 2 > audio::kMaxSoundFrames) return fail(vm, "a sound can last at most 60 seconds");
     }
-    const auto f = [&](int i) { return static_cast<float>(values[i]); };
-    const audio::Effect effect{static_cast<audio::Wave>(found - kWaves.begin()), f(0), f(1), f(2), f(3), f(4), f(5) / 100.0f, f(6)};
-    auto id = mixer_of(vm).add(audio::synthesize(effect));
+    auto id = mixer_of(vm).add(std::move(samples));
     if (!id) return fail(vm, id.error());
     wrenSetSlotDouble(vm, 0, *id);
 }
@@ -144,7 +157,7 @@ void midi_csv(WrenVM* vm) {
 
 void register_audio(Table& table) {
     table.add(true, "Audio", "load_(_,_)", audio_load);
-    table.add(true, "Audio", "synth_(_,_,_,_,_,_,_,_)", audio_synth);
+    table.add(true, "Audio", "synth_(_)", audio_synth);
     table.add(true, "Audio", "play_(_,_,_,_,_,_,_)", audio_play);
     table.add(true, "Audio", "music_(_,_,_)", audio_music);
     table.add(true, "Audio", "stop_(_)", audio_stop);

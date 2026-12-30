@@ -1,27 +1,62 @@
 class Sfx {
-  static make_(wave, from, to, attack, hold, release, volume, channel) {
-    return Audio.new({"wave": wave, "from": from, "to": to, "attack": attack, "hold": hold, "release": release, "volume": volume}, channel)
-  }
-
   static sounds_ {
     if (__sounds != null) return __sounds
     Audio.setChannel("sfx", "limit", 10)
     __on = {}
     __pitch = Math.random({"min": 0.88, "max": 1.12, "seed": 1})
     __sounds = {
-      "laser": [make_("square", 1600, 280, 0.002, 0.02, 0.16, 14, "sfx")],
-      "boom": [make_("noise", 4000, 300, 0.002, 0.02, 0.3, 30, "sfx")],
-      "bang": [make_("noise", 2600, 120, 0.002, 0.05, 0.7, 45, "sfx")],
-      "death": [make_("noise", 1600, 60, 0.002, 0.15, 1.1, 50, "sfx"), make_("sine", 160, 45, 0.002, 0.15, 1.1, 60, "sfx")],
-      "impact": [make_("noise", 1900, 300, 0.001, 0.01, 0.11, 35, "sfx")],
-      "pickup": [make_("sine", 600, 1450, 0.005, 0.02, 0.14, 35, "sfx")],
-      "blip": [make_("triangle", 800, 800, 0.002, 0.01, 0.05, 30, "sfx")],
-      "deny": [make_("square", 220, 120, 0.002, 0.05, 0.1, 18, "sfx")],
-      "boost": [make_("sine", 330, 950, 0.08, 0.02, 0.2, 25, "sfx")],
-      "thrust": [make_("noise", 900, 900, 0, 1, 0, 9, "engine")],
-      "fire": [make_("noise", 350, 350, 0, 1, 0, 14, "engine")]
+      "laser": [Audio.new({
+        "wave": "square", "from": 1600, "to": 280,
+        "attack": 0.002, "hold": 0.02, "release": 0.16, "volume": 14
+      })],
+      "boom": [Audio.new({
+        "wave": "noise", "from": 4000, "to": 300,
+        "attack": 0.002, "hold": 0.02, "release": 0.3, "volume": 30
+      })],
+      "bang": [Audio.new({
+        "wave": "noise", "from": 2600, "to": 120,
+        "attack": 0.002, "hold": 0.05, "release": 0.7, "volume": 45
+      })],
+      "death": [
+        Audio.new({
+          "wave": "noise", "from": 1600, "to": 60,
+          "attack": 0.002, "hold": 0.15, "release": 1.1, "volume": 50
+        }),
+        Audio.new({
+          "wave": "sine", "from": 160, "to": 45,
+          "attack": 0.002, "hold": 0.15, "release": 1.1, "volume": 60
+        })
+      ],
+      "impact": [Audio.new({
+        "wave": "noise", "from": 1900, "to": 300,
+        "attack": 0.001, "hold": 0.01, "release": 0.11, "volume": 35
+      })],
+      "pickup": [Audio.new([
+        {"wave": "triangle", "from": 660, "hold": 0.05, "release": 0.02, "volume": 35},
+        {"wave": "triangle", "from": 990, "hold": 0.05, "release": 0.02, "volume": 35},
+        {"wave": "triangle", "from": 1320, "hold": 0.06, "release": 0.16, "volume": 35}
+      ])],
+      "blip": [Audio.new({
+        "wave": "triangle", "from": 800,
+        "attack": 0.002, "hold": 0.01, "release": 0.05, "volume": 30
+      })],
+      "deny": [Audio.new([
+        {"from": 220, "hold": 0.07, "release": 0.02, "volume": 18},
+        {"from": 150, "hold": 0.1, "release": 0.06, "volume": 18}
+      ])],
+      "boost": [Audio.new({
+        "wave": "sine", "from": 330, "to": 950,
+        "attack": 0.08, "hold": 0.02, "release": 0.2, "volume": 25
+      })],
+      "thrust": [Audio.new({
+        "wave": "noise", "from": 900, "lowpass": 900,
+        "attack": 0, "hold": 1, "release": 0, "volume": 12, "loop": true
+      }, "engine")],
+      "fire": [Audio.new({
+        "wave": "noise", "from": 350,
+        "attack": 0, "hold": 1, "release": 0, "volume": 14, "loop": true
+      }, "engine")]
     }
-    for (name in ["thrust", "fire"]) __sounds[name][0].loop = true
     return __sounds
   }
 

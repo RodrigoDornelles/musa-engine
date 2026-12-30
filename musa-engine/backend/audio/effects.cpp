@@ -15,6 +15,14 @@ std::vector<std::int16_t> synthesize(const Effect& effect) {
     float phase = 0.0f;
     std::uint32_t noise = 0x7FFFu;
     float level = 1.0f;
+    float low[2]{}, high[2]{};
+    const auto pass = [](float (&state)[2], float input, float cutoff) {
+        const float w = std::clamp(cutoff, 1.0f, 20000.0f) * 6.2831853f / static_cast<float>(kSampleRate);
+        const float a = w / (1.0f + w);
+        state[0] += a * (input - state[0]);
+        state[1] += a * (state[0] - state[1]);
+        return state[1];
+    };
     for (std::size_t i = 0; i < total; ++i) {
         const float t = static_cast<float>(i) / static_cast<float>(total);
         const float frequency = std::clamp(effect.from + (effect.to - effect.from) * t, 0.0f, 20000.0f);
@@ -32,6 +40,8 @@ std::vector<std::int16_t> synthesize(const Effect& effect) {
             case Wave::Triangle: value = phase < 0.5f ? phase * 4.0f - 1.0f : 3.0f - phase * 4.0f; break;
             case Wave::Noise: value = level; break;
         }
+        if (effect.lowpass > 0.0f) value = pass(low, value, effect.lowpass + (effect.lowpass_to - effect.lowpass) * t);
+        if (effect.highpass > 0.0f) value -= pass(high, value, effect.highpass + (effect.highpass_to - effect.highpass) * t);
         float envelope = 1.0f;
         if (i < attack) envelope = static_cast<float>(i) / static_cast<float>(attack);
         else if (i >= attack + hold) envelope = static_cast<float>(total - i) / static_cast<float>(release);
