@@ -112,7 +112,7 @@ void Runtime::draw() {
     if (faulted_) return;
     Instance& i = *instance_;
     i.scene.commands.clear();
-    i.scene.transients.clear();
+    i.scene.recycle();
     i.scene.instances = 0;
     i.scene.impostors = 0;
     if (auto ok = i.vm->draw(); !ok) fault(ok.error());

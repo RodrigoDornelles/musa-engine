@@ -14,7 +14,7 @@ assets::MeshData& batch_for(Scene& scene, assets::TextureId texture) {
             return scene.transients.back();
         }
     }
-    scene.transients.emplace_back();
+    scene.transients.push_back(scene.borrow());
     DrawCommand command;
     command.shader = assets::kShaderText;
     command.texture = texture;

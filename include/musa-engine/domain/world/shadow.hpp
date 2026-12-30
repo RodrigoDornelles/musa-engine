@@ -20,10 +20,12 @@ public:
     bool full() const { return mesh_.vertices.size() > 64000; }
     bool empty() const { return mesh_.indices.empty(); }
     float strength() const { return strength_; }
+    void reuse(assets::MeshData&& buffer) { mesh_ = std::move(buffer); }
     void flush(render::Scene& scene);
 
 private:
     float ground_at(float x, float z, float lift_distance) const;
+    void push(math::Vec3 position, float alpha);
     void ellipse(math::Vec3 centre, float half_along, float half_across, float alpha);
     std::uint16_t vertex(float x, float z, float alpha, float distance);
 
@@ -34,6 +36,7 @@ private:
     float cotangent_ = 0.0f;
     float strength_ = 0.0f;
     math::Vec4 tint_;
+    assets::Vertex blank_;
     assets::MeshData mesh_;
 };
 

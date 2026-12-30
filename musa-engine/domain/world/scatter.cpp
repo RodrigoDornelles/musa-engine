@@ -154,7 +154,7 @@ void Scatter::draw(float range, float cone_cosine, float inner, render::Scene& s
     if (kinds_.empty()) return;
     const render::CameraState& camera = scene.camera;
     std::vector<render::DrawCommand>& out = scene.commands;
-    assets::MeshData batch;
+    assets::MeshData batch = scene.borrow();
     const Vec3 forward = math::normalized(camera.target - camera.eye);
     const auto lo_x = static_cast<std::int64_t>(std::floor((camera.eye.x() - range) / settings.cell));
     const auto hi_x = static_cast<std::int64_t>(std::floor((camera.eye.x() + range) / settings.cell));
@@ -162,6 +162,7 @@ void Scatter::draw(float range, float cone_cosine, float inner, render::Scene& s
     const auto hi_z = static_cast<std::int64_t>(std::floor((camera.eye.z() + range) / settings.cell));
 
     ShadowBatch shadows{ground, scene.light, camera.eye};
+    shadows.reuse(scene.borrow());
     const bool shading = settings.shadow > 0.0f && settings.shadow_range > 0.0f;
     const float shadow_alpha = settings.shadow * shadows.strength();
     const bool floating = settings.altitude_high > 0.0f;
@@ -247,6 +248,8 @@ void Scatter::draw(float range, float cone_cosine, float inner, render::Scene& s
             }
         }
         out.push_back(command);
+    } else {
+        scene.give_back(std::move(batch));
     }
     shadows.flush(scene);
 }

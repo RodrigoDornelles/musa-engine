@@ -1,5 +1,6 @@
 #pragma once
 
+#include <climits>
 #include <cstdint>
 #include <vector>
 
@@ -23,12 +24,12 @@ private:
     mutable float cached_wavelength = -1.0f;
     mutable float cached_amplitude = -1.0f;
     struct Corner {
-        std::int64_t x = 0, z = 0;
+        std::int32_t x = INT32_MIN, z = INT32_MIN;
         float value = 0.0f;
-        bool valid = false;
     };
     mutable std::vector<Corner> corners;
-    float corner(std::int64_t ix, std::int64_t iz) const;
+    void refresh() const;
+    float corner(std::int32_t ix, std::int32_t iz) const;
 };
 
 }

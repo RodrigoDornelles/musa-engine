@@ -18,6 +18,17 @@ constexpr int kSegments = 12;
 constexpr float kInner = 0.7f;
 constexpr float kMid = 0.4f;
 
+struct Ring {
+    float cos[kSegments], sin[kSegments];
+    Ring() {
+        for (int i = 0; i < kSegments; ++i) {
+            const float angle = static_cast<float>(i) / static_cast<float>(kSegments) * math::kTau;
+            cos[i] = math::cos(angle);
+            sin[i] = math::sin(angle);
+        }
+    }
+};
+
 float luma(Vec3 c) { return 0.3f * c.x() + 0.55f * c.y() + 0.15f * c.z(); }
 
 }
@@ -36,6 +47,16 @@ ShadowBatch::ShadowBatch(const Terrain* terrain, const render::Light& light, Vec
     const float sun = luma(light.color), sky = luma(light.ambient);
     strength_ = sun / std::max(sun + sky, 1e-3f);
     tint_ = Vec4{light.ambient.x() * 0.3f, light.ambient.y() * 0.3f, light.ambient.z() * 0.3f, 1.0f};
+    blank_ = assets::make_vertex(Vec3{0, 0, 0}, Vec3{0, 1, 0}, 0.0f, 0.0f, tint_);
+}
+
+void ShadowBatch::push(Vec3 position, float alpha) {
+    assets::Vertex vertex = blank_;
+    vertex.position[0] = position.x();
+    vertex.position[1] = position.y();
+    vertex.position[2] = position.z();
+    vertex.color[3] = static_cast<std::uint8_t>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f + 0.5f);
+    mesh_.vertices.push_back(vertex);
 }
 
 float ShadowBatch::length_of(float height) const { return height * cotangent_; }
@@ -58,9 +79,7 @@ Vec3 ShadowBatch::project(Vec3 point) const {
 
 std::uint16_t ShadowBatch::vertex(float x, float z, float alpha, float distance) {
     const float y = ground_at(x, z, distance);
-    Vec4 color = tint_;
-    color.at(3) = std::clamp(alpha, 0.0f, 1.0f);
-    mesh_.vertices.push_back(assets::make_vertex(Vec3{x, y, z}, Vec3{0, 1, 0}, 0.0f, 0.0f, color));
+    push(Vec3{x, y, z}, alpha);
     return static_cast<std::uint16_t>(mesh_.vertices.size() - 1);
 }
 
@@ -70,9 +89,9 @@ void ShadowBatch::ellipse(Vec3 centre, float half_along, float half_across, floa
     const float cx = -az, cz = ax;
     const std::uint16_t middle = vertex(centre.x(), centre.z(), alpha, distance);
     std::uint16_t mid[kSegments], inner[kSegments], outer[kSegments];
+    static const Ring ring_table;
     for (int i = 0; i < kSegments; ++i) {
-        const float angle = static_cast<float>(i) / static_cast<float>(kSegments) * math::kTau;
-        const float u = math::cos(angle), v = math::sin(angle);
+        const float u = ring_table.cos[i], v = ring_table.sin[i];
         for (int ring = 0; ring < 3; ++ring) {
             const float scale = ring == 0 ? kMid : (ring == 1 ? kInner : 1.0f);
             const float along = u * half_along * scale, across = v * half_across * scale;
@@ -113,9 +132,7 @@ void ShadowBatch::silhouette(const assets::MeshData& mesh, const math::Mat4& mod
     const std::size_t first = mesh_.vertices.size();
     for (const assets::Vertex& source : mesh.vertices) {
         const Vec3 ground = project(model.transform_point(assets::position_of(source)));
-        Vec4 color = tint_;
-        color.at(3) = std::clamp(alpha, 0.0f, 1.0f);
-        mesh_.vertices.push_back(assets::make_vertex(Vec3{ground.x(), ground.y() + 0.22f + math::length(ground - eye_) * 0.003f, ground.z()}, Vec3{0, 1, 0}, 0.0f, 0.0f, color));
+        push(Vec3{ground.x(), ground.y() + 0.22f + math::length(ground - eye_) * 0.003f, ground.z()}, alpha);
     }
     for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
         const assets::Vertex& a = mesh_.vertices[first + mesh.indices[i]];
@@ -128,7 +145,7 @@ void ShadowBatch::silhouette(const assets::MeshData& mesh, const math::Mat4& mod
 }
 
 void ShadowBatch::flush(render::Scene& scene) {
-    if (mesh_.indices.empty()) return;
+    if (mesh_.indices.empty()) return scene.give_back(std::move(mesh_));
     scene.transients.push_back(std::move(mesh_));
     mesh_ = {};
     render::DrawCommand command;

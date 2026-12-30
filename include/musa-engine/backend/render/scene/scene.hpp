@@ -62,6 +62,25 @@ struct Scene {
     math::Vec3 wind;
     std::vector<DrawCommand> commands;
     std::vector<assets::MeshData> transients;
+    std::vector<assets::MeshData> spare;
+
+    assets::MeshData borrow() {
+        if (spare.empty()) return {};
+        assets::MeshData mesh = std::move(spare.back());
+        spare.pop_back();
+        return mesh;
+    }
+
+    void give_back(assets::MeshData&& mesh) {
+        mesh.vertices.clear();
+        mesh.indices.clear();
+        spare.push_back(std::move(mesh));
+    }
+
+    void recycle() {
+        for (auto mesh = transients.rbegin(); mesh != transients.rend(); ++mesh) give_back(std::move(*mesh));
+        transients.clear();
+    }
 };
 
 }

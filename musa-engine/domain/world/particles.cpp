@@ -98,12 +98,13 @@ void swirl(const EmitterSettings& s, const Wind& wind, const render::CameraState
 }
 
 void emit_particles(const EmitterSettings& s, const Wind* wind, const render::CameraState& camera, double time, render::Scene& scene) {
-    assets::MeshData mesh;
+    assets::MeshData mesh = scene.borrow();
     mesh.vertices.reserve(static_cast<std::size_t>(s.count) * 4);
+    mesh.indices.reserve(static_cast<std::size_t>(s.count) * 6);
     const View view = view_of(camera);
     if (s.per_vortex > 0 && wind) swirl(s, *wind, camera, view, time, mesh);
     else drift(s, camera, view, time, mesh);
-    if (mesh.indices.empty()) return;
+    if (mesh.indices.empty()) return scene.give_back(std::move(mesh));
 
     scene.transients.push_back(std::move(mesh));
     render::DrawCommand command;

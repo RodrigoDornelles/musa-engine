@@ -7,7 +7,7 @@ namespace {
 void draw_hud(WrenVM* vm) {
     constexpr unsigned kDigits[10] = {0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF};
     render::Scene& scene = vm_of(vm).host().scene;
-    assets::MeshData mesh;
+    assets::MeshData mesh = scene.borrow();
     const float cx = 0.0075f, cy = 0.0133f;
     const auto number = [&](unsigned value, float right, float y, Vec4 color) {
         char text[12];
@@ -41,7 +41,7 @@ void draw_bar(WrenVM* vm) {
     double fraction = 0;
     if (!require_number(vm, 1, fraction)) return;
     fraction = std::clamp(fraction, 0.0, 1.0);
-    assets::MeshData mesh;
+    assets::MeshData mesh = vm_of(vm).host().scene.borrow();
     const auto quad = [&](float x0, float x1, float y0, float y1, Vec4 color) {
         const auto first = static_cast<std::uint16_t>(mesh.vertices.size());
         const float xs[4] = {x0, x1, x1, x0}, ys[4] = {y1, y1, y0, y0};
@@ -65,7 +65,7 @@ void draw_vignette(WrenVM* vm) {
     constexpr unsigned kSegments = 24;
     constexpr float kRadius[3] = {0.62f, 1.0f, 1.5f};
     const float alpha[3] = {0.0f, static_cast<float>(strength) * 0.3f, static_cast<float>(strength)};
-    assets::MeshData mesh;
+    assets::MeshData mesh = vm_of(vm).host().scene.borrow();
     for (unsigned ring = 0; ring < 3; ++ring) {
         for (unsigned i = 0; i < kSegments; ++i) {
             const float a = static_cast<float>(i) / static_cast<float>(kSegments) * math::kTau;
@@ -138,6 +138,7 @@ void draw_shadow_model(WrenVM* vm) {
     const assets::MeshData* mesh = host.library.mesh(static_cast<assets::MeshId>(mesh_id));
     if (!mesh) return;
     world::ShadowBatch batch{&host.terrain, host.scene.light, host.scene.camera.eye};
+    batch.reuse(host.scene.borrow());
     const math::Mat4 model = math::Mat4::translation(position) * math::Mat4::rotation_y(rotation.y()) * math::Mat4::rotation_x(rotation.x()) * math::Mat4::rotation_z(rotation.z()) * math::Mat4::scaling(scale);
     const float height = std::max(position.y() - batch.project(position).y(), 0.0f);
     batch.silhouette(*mesh, model, static_cast<float>(strength) * batch.strength() * std::clamp(1.0f - height / 40.0f, 0.3f, 1.0f));
@@ -155,6 +156,7 @@ void draw_shadow(WrenVM* vm) {
     if (!require_vec(vm, 1, 3, position) || !require_number(vm, 2, radius) || !require_number(vm, 3, strength)) return;
     Host& host = vm_of(vm).host();
     world::ShadowBatch batch{&host.terrain, host.scene.light, host.scene.camera.eye};
+    batch.reuse(host.scene.borrow());
     const Vec3 ground = batch.project(position);
     const float height = std::max(position.y() - ground.y(), 0.0f);
     const float fade = std::clamp(1.0f - height / 40.0f, 0.3f, 1.0f);
