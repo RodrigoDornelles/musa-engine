@@ -131,11 +131,14 @@ std::filesystem::path scratch_dir() {
     return (error ? std::filesystem::path{"."} : temp) / "musa-content";
 }
 
-bool video_enabled() {
+bool output_enabled(int bit) {
     int flags = 3;
     environment(RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, &flags);
-    return (flags & 1) != 0;
+    return (flags & bit) != 0;
 }
+
+constexpr int kVideoOutput = 1, kAudioOutput = 2;
+constexpr std::size_t kAudioFrames = audio::kSampleRate / 60;
 
 }
 
@@ -182,7 +185,7 @@ RETRO_API void retro_get_system_av_info(retro_system_av_info* info) {
     info->geometry.max_height = height;
     info->geometry.aspect_ratio = static_cast<float>(width) / static_cast<float>(height);
     info->timing.fps = 60.0;
-    info->timing.sample_rate = 48000.0;
+    info->timing.sample_rate = audio::kSampleRate;
 }
 
 RETRO_API void retro_set_controller_port_device(unsigned, unsigned) {}
@@ -220,7 +223,7 @@ RETRO_API bool retro_load_game(const retro_game_info* game) {
     fresh->hot_reload = manifest->hot_reload;
     fresh->hot_reload_forced = manifest->core_options.contains("musa-hot-reload");
     fresh->session = std::make_unique<libretro::RoomsSession>(environment, fresh->game_name);
-    auto runtime = game::Runtime::open(manifest->root, manifest->script, *fresh->session, [](std::string_view line) { log(RETRO_LOG_INFO, std::string{line}); }, {.workers = manifest->workers, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity, .width = static_cast<int>(manifest->width), .height = static_cast<int>(manifest->height)});
+    auto runtime = game::Runtime::open(manifest->root, manifest->script, *fresh->session, [](std::string_view line) { log(RETRO_LOG_INFO, std::string{line}); }, {.workers = manifest->workers, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity, .width = static_cast<int>(manifest->width), .height = static_cast<int>(manifest->height), .audio_use_fm = manifest->audio_use_fm, .soundfont = manifest->soundfont});
     if (!runtime) {
         log(RETRO_LOG_ERROR, runtime.error());
         return false;
@@ -298,6 +301,8 @@ RETRO_API void retro_run() {
     unsigned steps = 1;
     if (core->session->player_count() <= 1 && wall > 1.5 / 60.0) steps = static_cast<unsigned>(std::min(wall * 60.0 + 0.5, 4.0));
     const auto input = read_input();
+    const bool audible = output_enabled(kAudioOutput);
+    core->runtime->set_audible(audible);
     for (unsigned step = 0; step < steps; ++step) core->runtime->update(input);
     perf.update += Perf::ms(t0, Clock::now());
 
@@ -309,7 +314,13 @@ RETRO_API void retro_run() {
         }
     }
 
-    if (!video_enabled()) return;
+    if (audible && audio_batch) {
+        static std::int16_t samples[kAudioFrames * 2];
+        core->runtime->render_audio(samples);
+        audio_batch(samples, kAudioFrames);
+    }
+
+    if (!output_enabled(kVideoOutput)) return;
     const auto t1 = Clock::now();
     static Clock::time_point last_frame = t1;
     static float smooth_fps = 60.0f;

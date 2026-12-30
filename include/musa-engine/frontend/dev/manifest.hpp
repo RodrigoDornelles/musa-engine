@@ -22,6 +22,8 @@ struct Manifest {
     bool hot_reload = false;
     unsigned workers = 2;
     std::size_t capacity = 0;
+    bool audio_use_fm = false;
+    std::filesystem::path soundfont;
     std::map<std::string, std::string> core_options;
 };
 

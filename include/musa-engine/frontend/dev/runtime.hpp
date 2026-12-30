@@ -30,6 +30,8 @@ public:
         std::size_t capacity = 0;
         int width = 640;
         int height = 480;
+        bool audio_use_fm = false;
+        std::filesystem::path soundfont{};
     };
 
     static Result<std::unique_ptr<Runtime>> open(std::filesystem::path root, std::filesystem::path script, net::Session& session, Log log, Options options);
@@ -39,6 +41,8 @@ public:
     void draw();
 
     void set_fps(float fps);
+    void set_audible(bool audible);
+    void render_audio(std::span<std::int16_t> stereo);
     const render::Scene& scene() const;
     const assets::Library& library() const;
     bool faulted() const { return faulted_; }

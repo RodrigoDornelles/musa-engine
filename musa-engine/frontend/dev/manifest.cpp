@@ -1,5 +1,6 @@
 #include "musa-engine/frontend/dev/manifest.hpp"
 
+#include <algorithm>
 #include <charconv>
 
 #include "musa-engine/common/io/files.hpp"
@@ -60,12 +61,16 @@ Result<Manifest> load_manifest(const std::filesystem::path& entry) {
     std::string game;
     std::string scene;
     std::string capacity;
+    std::string use_fm;
+    std::string soundfont;
     bool has_capacity = false;
     for (const TomlEntry& item : parse_toml(*text)) {
         if (item.table == "musa.options" && item.key == "game") game = item.value;
         else if (item.table == "musa.options" && item.key == "scene") scene = item.value;
         else if (item.table == "musa.options" && item.key == "capacity") capacity = item.value, has_capacity = true;
         else if (item.table == "musa.options" && item.key == "name") manifest.name = item.value;
+        else if (item.table == "musa.options" && item.key == "audio_use_fm") use_fm = item.value;
+        else if (item.table == "musa.options" && item.key == "soundfont") soundfont = item.value;
         else if (item.table == "core.options") manifest.core_options[item.key] = item.value;
     }
     if (!scene.empty()) {
@@ -80,6 +85,17 @@ Result<Manifest> load_manifest(const std::filesystem::path& entry) {
         manifest.script = root / game;
     } else {
         return failure(entry.string() + ": [musa.options] needs scene=\"scene/main.wren:ClassName\" or game=\"script.wren\"");
+    }
+
+    if (!use_fm.empty()) {
+        if (use_fm != "true" && use_fm != "false") return failure(entry.string() + ": audio_use_fm must be true or false");
+        manifest.audio_use_fm = use_fm == "true";
+    }
+    if (!soundfont.empty()) {
+        const std::filesystem::path file{soundfont};
+        if (file.has_root_path() || std::find(file.begin(), file.end(), "..") != file.end()) return failure(entry.string() + ": soundfont must be inside the game folder");
+        if (manifest.audio_use_fm) return failure(entry.string() + ": soundfont cannot be used with audio_use_fm");
+        manifest.soundfont = root / file;
     }
 
     if (has_capacity) {

@@ -16,6 +16,7 @@ option(DEBUG "keep symbols and skip size optimizations" OFF)
 option(MUSA_TESTS "build the determinism and scripting tests" OFF)
 
 include(cmake/vendor.cmake)
+include(cmake/audio.cmake)
 
 set(MUSA_DETERMINISM -ffp-contract=off -fno-math-errno -fno-fast-math)
 
@@ -62,7 +63,7 @@ endfunction()
 
 file(GLOB MUSA_SHADERS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/musa-assets/shaders/*.glsl")
 musa_embed(musa_shaders ${MUSA_SHADERS})
-musa_embed(musa_wren "${CMAKE_SOURCE_DIR}/musa-assets/wren/musa.wren")
+musa_embed(musa_wren "${CMAKE_SOURCE_DIR}/musa-assets/wren/musa.wren" "${CMAKE_SOURCE_DIR}/musa-assets/wren/audio.wren")
 musa_embed(musa_fonts "${NOTO_SANS_DIR}/NotoSans-Regular-ASCII.ttf")
 
 add_library(musa_engine STATIC ${MUSA_ENGINE_SOURCES} ${MUSA_EMBEDDED})
@@ -71,7 +72,7 @@ target_include_directories(musa_engine PUBLIC "${CMAKE_SOURCE_DIR}/include")
 target_include_directories(musa_engine SYSTEM PRIVATE "${CGLTF_DIR}" "${STB_DIR}")
 find_package(Threads REQUIRED)
 target_link_libraries(musa_engine PUBLIC musa_wren Threads::Threads ${CMAKE_DL_LIBS})
-target_link_libraries(musa_engine PRIVATE musa_meshopt)
+target_link_libraries(musa_engine PRIVATE musa_meshopt musa_audio)
 target_compile_options(musa_engine PRIVATE
     -Wall -Wextra -Wpedantic -Wno-ignored-attributes
     -fno-exceptions -fno-rtti

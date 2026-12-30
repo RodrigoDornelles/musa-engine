@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "musa-engine/backend/assets/library.hpp"
+#include "musa-engine/backend/audio/mixer.hpp"
 #include "musa-engine/backend/assets/text.hpp"
 #include "musa-engine/common/input/input.hpp"
 #include "musa-engine/core/task/loader.hpp"
@@ -45,6 +46,7 @@ struct Host {
     std::unique_ptr<Loader> loader;
     std::unordered_set<std::uint64_t> failed_assets;
     assets::Fonts fonts;
+    audio::Mixer audio;
 };
 
 }

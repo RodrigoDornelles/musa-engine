@@ -12,6 +12,8 @@
 #include "musa-engine/frontend/dev/content.hpp"
 #include "musa-engine/backend/assets/procedural.hpp"
 #include "musa-engine/backend/assets/text.hpp"
+#include "musa-engine/backend/audio/mixer.hpp"
+#include "musa-engine/backend/formats/audio/midicsv.hpp"
 #include "musa-engine/backend/render/text.hpp"
 #include "musa-engine/common/io/files.hpp"
 #include "musa-engine/common/io/source.hpp"
@@ -780,6 +782,144 @@ void write_zip(const std::filesystem::path& path, const std::vector<std::pair<st
     write_file(path, body + directory + end);
 }
 
+void audio_tests() {
+    using namespace musa;
+    const std::filesystem::path dir = std::filesystem::path{MUSA_FIXTURES_DIR}.parent_path() / "audio";
+    auto block = [](audio::Mixer& mixer, int frames = 60) {
+        std::vector<std::int16_t> all, one(735 * 2);
+        for (int i = 0; i < frames; ++i) {
+            mixer.render(one);
+            all.insert(all.end(), one.begin(), one.end());
+        }
+        return all;
+    };
+    auto peak = [](const std::vector<std::int16_t>& samples) {
+        int top = 0;
+        for (const auto s : samples) top = std::max(top, std::abs(static_cast<int>(s)));
+        return top;
+    };
+    auto note = [&](bool fm) {
+        audio::Mixer mixer;
+        check(mixer.configure(fm, {}).has_value(), "mixer configures");
+        const std::uint8_t on[] = {0x90, 60, 110};
+        check(mixer.midi(on).has_value(), "live note is accepted");
+        return block(mixer);
+    };
+    const auto wavetable = note(false), fm = note(true);
+    check(peak(wavetable) > 500 && peak(fm) > 500, "live notes are audible in wavetable and FM");
+    check(wavetable != fm, "FM and wavetable sound different");
+
+    const std::string song{"MThd\0\0\0\6\0\0\0\1\0\x60MTrk\0\0\0\x0c\0\x90\x3c\x64\x81\x40\x80\x3c\0\0\xff\x2f\0", 34};
+    audio::Mixer mixer;
+    const auto midi_id = mixer.load("a.mid", {song.begin(), song.end()}, true);
+    check(midi_id && mixer.music(*midi_id, 1.0f, false).has_value(), "midi file opens");
+    check(peak(block(mixer)) > 500, "midi file plays");
+    block(mixer, 300);
+    check(peak(block(mixer, 5)) < 50, "midi file ends");
+    check(midi_id && mixer.music(*midi_id, 1.0f, false).has_value() && peak(block(mixer)) > 500, "midi file plays again after ending");
+
+    for (const char* name : {"tone.ogg", "tone.mp3"}) {
+        auto bytes = read_file(dir / name);
+        check(bytes.has_value(), "audio fixture exists");
+        if (!bytes) continue;
+        audio::Mixer player;
+        const auto streamed = player.load(name, *bytes, true);
+        check(streamed.has_value(), (std::string{name} + " loads as music").c_str());
+        if (!streamed) continue;
+        check(player.music(*streamed, 1.0f, false).has_value() && peak(block(player, 6)) > 1000, (std::string{name} + " streams").c_str());
+        block(player, 60);
+        check(peak(block(player, 5)) == 0 && !player.music_playing(), (std::string{name} + " ends").c_str());
+        check(player.music(*streamed, 1.0f, true).has_value() && peak(block(player, 90)) > 1000 && peak(block(player, 5)) > 1000, (std::string{name} + " loops").c_str());
+        player.volume("music", 0.0f);
+        check(peak(block(player, 5)) == 0, (std::string{name} + " follows the channel volume").c_str());
+        const auto id = player.load(name, *bytes, false);
+        check(id.has_value() && player.find(name, false) == *id, (std::string{name} + " loads as a sound").c_str());
+        for (std::size_t cut = 0; cut < bytes->size(); cut += 97) {
+            (void)player.load("cut" + std::to_string(cut), {bytes->begin(), bytes->begin() + static_cast<std::ptrdiff_t>(cut)}, false);
+        }
+    }
+
+    std::string wav{"RIFF\x2c\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x22\x56\0\0\x44\xac\0\0\x02\0\x10\0" "data\x08\0\0\0\0\x40\0\x40\0\x40\0\x40", 52};
+    audio::Mixer effects;
+    const auto id = effects.load("a.wav", {wav.begin(), wav.end()}, false);
+    check(id.has_value(), "wav loads");
+    if (id) {
+        effects.play(*id, {.pan = -1.0f});
+        const auto out = block(effects, 1);
+        check(out[0] == 16384 && out[1] == 0 && out[14] == 16384 && out[20] == 0, "wav is resampled and panned");
+        effects.set_audible(false);
+        effects.play(*id, {});
+        check(peak(block(effects, 1)) == 0, "nothing is queued while the frontend discards audio");
+    }
+    const auto first = audio::synthesize({.wave = audio::Wave::Noise}), again = audio::synthesize({.wave = audio::Wave::Noise});
+    check(!first.empty() && first == again && peak(first) > 1000, "synthesized effects are reproducible");
+
+    const std::filesystem::path font{"/usr/share/sounds/sf2/TimGM6mb.sf2"};
+    if (std::filesystem::exists(font)) {
+        audio::Mixer with_font;
+        auto bytes = read_file(font);
+        check(bytes && with_font.configure(false, std::move(*bytes)).has_value(), "system sf2 loads");
+        const std::uint8_t on[] = {0x90, 60, 110};
+        (void)with_font.midi(on);
+        const auto out = block(with_font);
+        check(peak(out) > 500 && out != wavetable, "sf2 replaces the built-in instruments");
+    }
+    const auto csv = assets::parse_midicsv("# comment\n0, 0, Header, 1, 2, 480\n1, 0, Title_t, \"a, b\"\n1, 0, Note_on_c, 0, 60, 90\r\nprogram_c, 9, 5\n2, 96, Pitch_bend_c, 1, 8192\n");
+    check(csv && csv->size() == 3, "midi csv skips comments and meta records");
+    if (csv && csv->size() == 3) {
+        check((*csv)[0].bytes == std::array<std::uint8_t, 3>{0x90, 60, 90} && (*csv)[1].size == 2 && (*csv)[1].bytes[0] == 0xC9, "midi csv note and program");
+        check((*csv)[2].bytes == std::array<std::uint8_t, 3>{0xE1, 0, 64}, "midi csv pitch bend");
+    }
+    for (const char* line : {"1, 0, Note_on_c, 16, 60, 90", "1, 0, Note_on_c, 0, 200, 90", "1, 0, Note_on_c, 0, 60", "1, 0, Note_on_c, 0, 60, 90, 1", "1, Note_on_c, 0, 60, 90", "boom"}) {
+        check(!assets::parse_midicsv(line), (std::string{"midi csv rejects "} + line).c_str());
+    }
+
+    audio::Mixer broken;
+    check(!broken.configure(false, std::vector<std::uint8_t>(64, 7)).has_value(), "a bad soundfont is reported");
+
+    const std::filesystem::path game = std::filesystem::temp_directory_path() / "musa_audio";
+    std::filesystem::remove_all(game);
+    write_file(game / "musa.toml", "[musa.options]\nscene=\"scene/main.wren:Main\"\naudio_use_fm=true\n");
+    std::filesystem::create_directories(game);
+    std::filesystem::copy_file(dir / "tone.ogg", game / "tone.ogg");
+    write_file(game / "scene" / "main.wren",
+        "class Main is Scene {\n"
+        "  construct new() { super() }\n"
+        "  setup() {\n"
+        "    _jump = Audio.new({\"wave\": \"square\", \"from\": 300, \"to\": 900})\n"
+        "    Audio.setChannel(\"music\", \"volume\", 50)\n"
+        "    Audio.setChannel(9, \"volume\", 70)\n"
+        "    Audio.setChannel(\"sfx\", \"limit\", 4)\n"
+        "    Audio.midi(\"Program_c, 0, 80\\nNote_on_c, 0, 61, 100\\nNote_on_c, 9, 36, 127\")\n"
+        "    Audio.midi(\"1, 0, Pitch_bend_c, 0, 12288\\nControl_c, 0, 7, 100\\nNote_off_c, 9, 36, 0\")\n"
+        "    _jump.play(100, 0.5)\n"
+        "    Audio.new(\"tone.ogg\", \"music\").play(100, 1)\n"
+        "    Engine.log(\"audio ready\")\n"
+        "  }\n"
+        "  update(dt) {}\n"
+        "}\n");
+    auto manifest = game::load_manifest(game / "musa.toml");
+    check(manifest && manifest->audio_use_fm, "audio_use_fm is read");
+    if (!manifest) return;
+    FakeSession session;
+    std::vector<std::string> logs;
+    auto runtime = game::Runtime::open(manifest->root, manifest->script, session, [&](std::string_view line) { logs.emplace_back(line); }, {.workers = 0, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .audio_use_fm = true});
+    check(runtime.has_value(), "audio script opens");
+    if (!runtime) {
+        std::printf("     %s\n", runtime.error().c_str());
+        return;
+    }
+    run_frames(**runtime, 0, 2);
+    for (const auto& line : logs) std::printf("     log: %s\n", line.c_str());
+    std::vector<std::int16_t> out(735 * 2);
+    (*runtime)->render_audio(out);
+    check(has_log(logs, "audio ready") && !(*runtime)->faulted() && peak(out) > 500, "wren audio API plays");
+    check(has_log(logs, "warning: pan and pitch") && !(*runtime)->faulted(), "unsupported features only warn");
+
+    write_file(game / "musa.toml", "[musa.options]\nscene=\"scene/main.wren:Main\"\naudio_use_fm=true\nsoundfont=\"a.sf2\"\n");
+    check(!game::load_manifest(game / "musa.toml"), "soundfont conflicts with audio_use_fm");
+}
+
 void content_tests() {
     const std::filesystem::path dir = std::filesystem::temp_directory_path() / "musa_content";
     std::filesystem::remove_all(dir);
@@ -947,6 +1087,7 @@ int main() {
     transition_tests();
     spaceshipper_flow_tests();
     content_tests();
+    audio_tests();
     std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;
 }

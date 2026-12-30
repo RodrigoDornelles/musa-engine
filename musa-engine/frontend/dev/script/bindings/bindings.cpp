@@ -24,6 +24,7 @@ const std::map<std::string, WrenForeignMethodFn, std::less<>>& table() {
         register_wind(t);
         register_particles(t);
         register_text(t);
+        register_audio(t);
         return std::move(t.entries);
     }();
     return entries;

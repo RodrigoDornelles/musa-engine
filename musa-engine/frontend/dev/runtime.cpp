@@ -56,6 +56,13 @@ Result<std::unique_ptr<Runtime::Instance>> Runtime::build() const {
     instance->scene.width = options_.width;
     instance->scene.height = options_.height;
     instance->host.loader = std::make_unique<Loader>(options_.workers);
+    std::vector<std::uint8_t> soundfont;
+    if (!options_.soundfont.empty()) {
+        auto bytes = read_file(options_.soundfont);
+        if (!bytes) return std::unexpected{bytes.error()};
+        soundfont = std::move(*bytes);
+    }
+    if (auto ok = instance->host.audio.configure(options_.audio_use_fm, std::move(soundfont)); !ok) return std::unexpected{ok.error()};
     if (options_.discover) instance->host.files = DirSource{root_}.list({}, ".wren");
     auto vm = script::Vm::create(instance->host, text);
     if (!vm) {
@@ -111,6 +118,10 @@ void Runtime::draw() {
 }
 
 void Runtime::set_fps(float fps) { instance_->scene.fps = fps; }
+
+void Runtime::set_audible(bool audible) { instance_->host.audio.set_audible(audible); }
+
+void Runtime::render_audio(std::span<std::int16_t> stereo) { instance_->host.audio.render(stereo); }
 
 const render::Scene& Runtime::scene() const { return instance_->scene; }
 
