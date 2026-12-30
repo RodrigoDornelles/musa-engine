@@ -7,6 +7,8 @@ class GameOverScene is MenuScene {
     super()
   }
 
+  track { "over" }
+
   update(dt) {
     super.update(dt)
     if (clock < 0.8) return

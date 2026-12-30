@@ -1,6 +1,7 @@
 import "source/tuning" for Tuning
 import "source/progress" for Progress
 import "source/fx" for Fx
+import "source/music" for Music
 
 class Space {
   static world {
@@ -33,11 +34,13 @@ class MenuScene is Scene {
   }
 
   progress { _progress }
+  track { "menu" }
   clock { _clock }
   world() { Space.world }
 
   update(dt) {
     _clock = _clock + dt
+    Music.tick(track, dt)
     _fx.scroll = 0.3
     _fx.update(dt)
   }

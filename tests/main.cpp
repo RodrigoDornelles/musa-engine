@@ -1036,6 +1036,16 @@ void spaceshipper_flow_tests() {
         runtime.draw();
     }
     check(active_scene(runtime) == "scene/title.wren:TitleScene" && has_log(logs, "title credits=525"), "flow starts at the title with credits");
+    int loudest = 0;
+    std::vector<std::int16_t> heard(735 * 2);
+    for (int i = 0; i < 180; ++i) {
+        runtime.update({});
+        runtime.draw();
+        runtime.render_audio(heard);
+        for (const auto sample : heard) loudest = std::max(loudest, std::abs(static_cast<int>(sample)));
+    }
+    check(loudest > 300 && !runtime.faulted(), "the title music is audible");
+    std::printf("     title music peak %d\n", loudest);
 
     const std::string title = "scene/title.wren:TitleScene";
     const std::string hangar = "scene/hangar.wren:HangarScene";

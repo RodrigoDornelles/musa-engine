@@ -6,6 +6,7 @@ import "source/progress" for Progress
 import "source/ui" for Ui
 import "source/space" for Space
 import "source/sfx" for Sfx
+import "source/music" for Music
 
 class GameplayScene is Scene {
   construct new() {
@@ -60,6 +61,7 @@ class GameplayScene is Scene {
     if (_dying == 0 && Input.pressed(0, Button.start)) {
       _paused = true
       Sfx.quiet()
+      Music.silence()
       return
     }
     play_(dt)
@@ -67,6 +69,7 @@ class GameplayScene is Scene {
 
   play_(dt) {
     _tick = _tick + 1
+    Music.tick("play", dt)
     if (_dying == 0) {
       if (_ship.alive) {
         _ship.update(dt, 0, _enemies.wave)
