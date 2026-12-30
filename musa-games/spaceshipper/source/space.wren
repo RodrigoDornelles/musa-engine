@@ -1,6 +1,6 @@
 import "source/tuning" for Tuning
-import "source/hangar" for Hangar
-import "source/ui" for Ui
+import "source/progress" for Progress
+import "source/fx" for Fx
 
 class Space {
   static world {
@@ -15,25 +15,44 @@ class Space {
     world.clear = Tuning.space
     return world
   }
+}
 
-  static menuCamera() {
+class MenuScene is Scene {
+  construct new() {
+    super()
+  }
+
+  setup() {
+    _progress = Progress.open()
+    _fx = Fx.new()
+    _clock = 0
     Camera.fov = 50
     Camera.clearTarget()
     Camera.position = Vec3.new(0, 0.3, -11)
     Camera.lookAt(Vec3.zero)
   }
 
-  static pulse(clock) { 1 + Math.sin(clock * 6) * 0.15 }
+  progress { _progress }
+  clock { _clock }
+  world() { Space.world }
 
-  static choice(y, choice, clock) {
-    var lit = Vec4.white
-    Ui.arrow(-1.6, y, 0.3 * (choice == 0 ? pulse(clock) : 0.8), choice == 0 ? Hangar.green : Hangar.grey)
-    for (i in 0...3) Ui.block(1.6 + (i - 1) * 0.35, y + 0.1 + i * 0.1, 0, Vec3.new(0.25, 0.3 + i * 0.25, 0.2), choice == 1 ? Hangar.gold : Hangar.grey)
-    Ui.frame(choice == 0 ? -1.6 : 1.6, y + 0.1, 1.8, 1.6, 0.06, lit)
+  update(dt) {
+    _clock = _clock + dt
+    _fx.scroll = 0.3
+    _fx.update(dt)
   }
 
-  static toggled(choice) {
-    if (Input.pressed(0, Button.up) || Input.pressed(0, Button.down)) return 1 - choice
-    return choice
+  draw() {
+    _fx.anchor = 0
+    _fx.drawBackground()
+    Draw.vignette(0.6)
+  }
+
+  save() { [_fx.save(), _clock] }
+
+  load(state) {
+    _progress = Progress.open()
+    _fx.load(state[0])
+    _clock = state[1]
   }
 }

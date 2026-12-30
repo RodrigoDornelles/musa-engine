@@ -53,10 +53,12 @@ class Progress {
     return true
   }
 
-  earn(score) {
-    _credits = _credits + score
+  earn(score, wave) {
+    var earned = (score / 10).floor + wave * 25
+    _credits = _credits + earned
     if (score > _best) _best = score
     commit()
+    return earned
   }
 
   commit() {

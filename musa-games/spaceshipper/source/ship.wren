@@ -31,6 +31,19 @@ class ShipMesh {
     if (positions.count == 0) return null
     return Model.mesh(positions, indices, color)
   }
+
+  static show(loadout, x, y, size, time) {
+    if (__cache == null) __cache = {}
+    var key = loadout.join(",")
+    if (!__cache.containsKey(key)) {
+      var boxes = Catalog.boxes(loadout)
+      var color = Catalog.color(loadout)
+      __cache[key] = [build(boxes, 0, 0, false, color.primary), build(boxes, 0, 0, true, color.accent)]
+    }
+    for (model in __cache[key]) {
+      if (model != null) Draw.model(model, Vec3.new(x, y, 0), Vec3.new(-0.3, time * 0.9, 0), Vec3.new(size, size, size))
+    }
+  }
 }
 
 class Ship is Actor {
@@ -88,26 +101,29 @@ class Ship is Actor {
   hitsRight { _right }
   invulnerable { _invuln > 0 }
 
-  update(dt, player) {
+  down_(player, button, other) { Input.held(player, button) || Input.held(player, other) }
+
+  stick_(player, axis, minus, plus) {
+    if (Input.held(player, minus)) return -1
+    if (Input.held(player, plus)) return 1
+    var value = Input.axis(player, axis)
+    return value.abs > 0.25 ? value : 0
+  }
+
+  update(dt, player, wave) {
     _time = _time + dt
     if (_invuln > 0) _invuln = _invuln - dt
     var f = dt * 60
-    var ix = 0
-    var up = 0
-    if (Input.held(player, Button.left)) {
-      ix = -1
-    } else if (Input.held(player, Button.right)) {
-      ix = 1
-    }
-    if (Input.held(player, Button.up)) {
-      up = 1
-    } else if (Input.held(player, Button.down)) {
-      up = -1
-    }
-    _boosting = Input.held(player, Button.a)
+    var ix = stick_(player, Axis.leftX, Button.left, Button.right)
+    var up = -stick_(player, Axis.leftY, Button.up, Button.down)
+    _boosting = down_(player, Button.b, Button.r2)
 
-    var target = Tuning.baseSpeed * _stats["speed"]
-    if (_boosting) target = target * 2.1
+    var target = Tuning.baseSpeed * _stats["speed"] + wave * 0.03
+    if (_boosting) {
+      target = target * 2.1
+    } else if (down_(player, Button.l, Button.l2)) {
+      target = target * 0.45
+    }
     _speed = Math.lerp(_speed, target, Math.min(1, 0.08 * f))
 
     var pull = Math.clamp((_dmgRight - _dmgLeft) / 400, -1, 1)
@@ -127,7 +143,7 @@ class Ship is Actor {
     rotation = Vec3.new(-_pitch, 0, _roll)
 
     if (_cool > 0) _cool = _cool - dt
-    if (alive && _cool <= 0) {
+    if (alive && _cool <= 0 && down_(player, Button.a, Button.r)) {
       shoot_()
       _cool = (_stats["cooldown"] + (_lives <= 1 ? 2 : 0)) / 60
     }
@@ -137,15 +153,13 @@ class Ship is Actor {
     var count = _stats["bullets"]
     var spread = _stats["spread"]
     var worst = Math.max(_left, _right)
-    var speed = Math.max(40, 90 - worst * 14) + _speed * 20
+    var speed = _speed * 60 + 120 - worst * 25
     for (i in 0...count) {
       var t = i - (count - 1) / 2
       var lateral = t * (1.2 + spread * 2)
       if (lateral < 0 && _left >= 2) continue
       if (lateral > 0 && _right >= 2) continue
-      for (d in 0..._stats["damage"]) {
-        _shots.add([position + Vec3.new(lateral, 0, 1.2 + d * 0.9), Vec3.new(t * spread * 8, 0, speed)])
-      }
+      _shots.add([position + Vec3.new(lateral, 0, 1.2), Vec3.new(t * spread * 8, 0, speed), _stats["damage"]])
     }
   }
 
@@ -267,6 +281,7 @@ class Bullets {
     _pos = []
     _vel = []
     _age = []
+    _damage = []
     _model = Model.cube(Vec3.new(0.5, 0.5, 0.5), Vec4.new(0.35, 1, 0.55, 1))
     _core = Model.cube(Vec3.new(0.5, 0.5, 0.5), Vec4.new(0.9, 1, 0.9, 1))
     _model.tint = Vec4.new(1.5, 1.5, 1.5, 1)
@@ -274,20 +289,15 @@ class Bullets {
   }
 
   list { _pos }
-
-  clear() {
-    _pos = []
-    _vel = []
-    _age = []
-  }
-
+  damage(i) { _damage[i] }
   count { _pos.count }
 
-  spawn(pos, vel) {
+  spawn(pos, vel, damage) {
     if (_pos.count >= Tuning.maxBullets) return
     _pos.add(pos)
     _vel.add(vel)
     _age.add(0)
+    _damage.add(damage)
   }
 
   update(dt) {
@@ -295,15 +305,13 @@ class Bullets {
     while (i >= 0) {
       _pos[i] = _pos[i] + _vel[i] * dt
       _age[i] = _age[i] + dt
-      if (_age[i] > 1.6) kill(i)
+      if (_age[i] > 1) kill(i)
       i = i - 1
     }
   }
 
   kill(i) {
-    _pos.removeAt(i)
-    _vel.removeAt(i)
-    _age.removeAt(i)
+    for (list in [_pos, _vel, _age, _damage]) list.removeAt(i)
   }
 
   draw() {
@@ -315,22 +323,12 @@ class Bullets {
     }
   }
 
-  save() {
-    var out = []
-    for (i in 0..._pos.count) out.addAll([_pos[i].x, _pos[i].y, _pos[i].z, _vel[i].x, _vel[i].y, _vel[i].z, _age[i]])
-    return out
-  }
+  save() { (0..._pos.count).map {|i| [_pos[i], _vel[i], _age[i], _damage[i]] }.toList }
 
   load(s) {
-    _pos = []
-    _vel = []
-    _age = []
-    var i = 0
-    while (i < s.count) {
-      _pos.add(Vec3.new(s[i], s[i + 1], s[i + 2]))
-      _vel.add(Vec3.new(s[i + 3], s[i + 4], s[i + 5]))
-      _age.add(s[i + 6])
-      i = i + 7
-    }
+    _pos = s.map {|b| b[0] }.toList
+    _vel = s.map {|b| b[1] }.toList
+    _age = s.map {|b| b[2] }.toList
+    _damage = s.map {|b| b[3] }.toList
   }
 }

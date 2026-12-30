@@ -10,6 +10,10 @@ class Math {
   static lerp(a, b, t) { a + (b - a) * t }
   static radians(degrees) { degrees * 0.017453292519943295 }
   static sqrt(x) { x.sqrt }
+  static setSeed(value) { Random.seed(value) }
+  static random() { Random.unit }
+  static random(value) { value is Map ? Rng.new(value) : random(0, value) }
+  static random(a, b) { Random.integer(min(a, b).floor, max(a, b).floor) }
 }
 
 foreign class Vec2 {
@@ -81,16 +85,6 @@ foreign class Vec4 {
   foreign toString
   static zero { Vec4.new(0, 0, 0, 0) }
   static white { Vec4.new(1, 1, 1, 1) }
-}
-
-class Random {
-  foreign static seed(value)
-  foreign static unit
-  foreign static hash(a, b)
-  foreign static range(low, high)
-  foreign static integer(low, high)
-  foreign static state
-  foreign static state=(value)
 }
 
 class Engine {

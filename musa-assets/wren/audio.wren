@@ -11,8 +11,9 @@ class Audio {
     } else if (source is Map) {
       if (channel == "music") Audio.warn_("synthesized sounds are not supported on the music channel, using sfx")
       _channel = channel != null && channel != "music" ? channel : "sfx"
-      var from = source["from"] || 440
-      _id = Audio.synth_(source["wave"] || "square", from, source["to"] || from, source["attack"] || 0.005, source["hold"] || 0.1, source["release"] || 0.1, source["volume"] || 50, source["duty"] || 0.5)
+      var from = Audio.value_(source["from"] || 440)
+      var to = Audio.value_(source["to"] || from)
+      _id = Audio.synth_(source["wave"] || "square", from, to, source["attack"] || 0.005, source["hold"] || 0.1, source["release"] || 0.1, source["volume"] || 50, source["duty"] || 0.5)
     } else {
       Fiber.abort("Audio.new expects a file path or a Map of synth settings")
     }
@@ -28,6 +29,9 @@ class Audio {
   play(volume) { play(volume, 0, 1) }
   play(volume, pan) { play(volume, pan, 1) }
   play(volume, pan, pitch) {
+    volume = Audio.value_(volume)
+    pan = Audio.value_(pan)
+    pitch = Audio.value_(pitch)
     if (_paused) resume()
     if (_channel == "music") {
       if (pan != 0 || pitch != 1) Audio.warn_("pan and pitch are not supported on the music channel")
@@ -72,6 +76,7 @@ class Audio {
   static init_() {
     __channels = {}
   }
+  static value_(value) { value is Rng ? value.toNum : value }
   static warn_(message) { Engine.log("warning: " + message) }
   static midiFile_(path) {
     var extension = path.split(".")[-1]

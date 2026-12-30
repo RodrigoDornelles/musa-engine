@@ -12,7 +12,7 @@ namespace {
 
 constexpr double kLoadBudgetMs = 3.0;
 constexpr std::uint32_t kMagic = 0x4153554du;
-constexpr std::uint32_t kVersion = 1;
+constexpr std::uint32_t kVersion = 2;
 
 struct Header {
     std::uint32_t magic;
@@ -23,7 +23,7 @@ struct Header {
 };
 
 struct NativeBlock {
-    std::uint64_t random;
+    math::Random::State random;
     PadState previous[kMaxPlayers];
 };
 

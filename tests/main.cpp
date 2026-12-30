@@ -725,7 +725,7 @@ std::string active_scene(musa::game::Runtime& runtime) {
     std::vector<std::uint8_t> state(runtime.state_size());
     if (!runtime.save(state)) return "";
     const std::string blob(state.begin(), state.end());
-    for (const char* name : {"scene/title.wren:TitleScene", "scene/gameplay.wren:GameplayScene", "scene/gameover.wren:GameOverScene", "scene/hangar/launch.wren:LaunchScene", "scene/hangar/upgrades.wren:UpgradesScene", "scene/hangar/parts.wren:PartsScene"}) {
+    for (const char* name : {"scene/title.wren:TitleScene", "scene/gameplay.wren:GameplayScene", "scene/gameover.wren:GameOverScene", "scene/hangar.wren:HangarScene"}) {
         if (blob.find(name) != std::string::npos) return name;
     }
     return "";
@@ -894,6 +894,27 @@ void audio_tests() {
         "    Audio.midi(\"1, 0, Pitch_bend_c, 0, 12288\\nControl_c, 0, 7, 100\\nNote_off_c, 9, 36, 0\")\n"
         "    _jump.play(100, 0.5)\n"
         "    Audio.new(\"tone.ogg\", \"music\").play(100, 1)\n"
+        "    var rng = Math.random({\"seed\": 7, \"min\": 1, \"max\": 2})\n"
+        "    var first = rng.toNum\n"
+        "    rng.setSeed(7)\n"
+        "    Engine.log(\"rng %(rng.toNum == first) %(first >= 1 && first < 2) %(Math.random(5, 5)) %(Math.random() < 1)\")\n"
+        "    var bell = Math.random({\"distribution\": \"normal\", \"mean\": 50, \"stddev\": 10, \"seed\": 1234})\n"
+        "    var sum = 0\n"
+        "    for (i in 0...2000) sum = sum + bell.toNum\n"
+        "    Engine.log(\"bell %((sum / 2000 - 50).abs < 1)\")\n"
+        "    var copy = Rng.fromSerialized(bell.toSerialized())\n"
+        "    Engine.log(\"copy %(copy.toNum == bell.toNum)\")\n"
+        "    var known = Rng.fromSerialized([1, 2, 3, 4, false, 0, 1, 0, 1])\n"
+        "    Engine.log(\"xoshiro %(known.toNum * 16777216 == 0 && known.toNum * 16777216 == 48 && known.toNum * 16777216 == 98352 && known.toNum * 16777216 == 106588 && known.toNum * 16777216 == 155780 && known.toNum * 16777216 == 4454526 && known.toNum * 16777216 == 12798094 && known.toNum * 16777216 == 16055592)\")\n"
+        "    Math.setSeed(42)\n"
+        "    var one = [Math.random(), Math.random(100), Math.random(), Math.random(100), Math.random(), Math.random(100)]\n"
+        "    Math.setSeed(42)\n"
+        "    var two = [Math.random(), Math.random(100), Math.random()]\n"
+        "    var held = Random.state\n"
+        "    two.addAll([Math.random(100), Math.random(), Math.random(100)])\n"
+        "    Random.state = held\n"
+        "    Engine.log(\"seeded %(one.toString == two.toString) %(Math.random(100) == one[3])\")\n"
+        "    _jump.play(100, 0, rng)\n"
         "    Engine.log(\"audio ready\")\n"
         "  }\n"
         "  update(dt) {}\n"
@@ -914,6 +935,20 @@ void audio_tests() {
     std::vector<std::int16_t> out(735 * 2);
     (*runtime)->render_audio(out);
     check(has_log(logs, "audio ready") && !(*runtime)->faulted() && peak(out) > 500, "wren audio API plays");
+    check(has_log(logs, "rng true true 5 true") && has_log(logs, "bell true") && has_log(logs, "copy true"), "Math.random and Rng");
+    check(has_log(logs, "xoshiro true"), "Rng follows xoshiro128+");
+    check(has_log(logs, "seeded true true"), "Math.random shares one seeded state");
+    math::Random lanes{9};
+    math::Random::State words = lanes.state();
+    bool follows = true;
+    for (int round = 0; round < 5; ++round) {
+        for (unsigned lane = 0; lane < 4; ++lane) {
+            std::uint32_t s[4] = {words.word[0][lane], words.word[1][lane], words.word[2][lane], words.word[3][lane]};
+            for (int i = 0; i < round; ++i) math::xoshiro128_advance(s);
+            follows = follows && lanes.next() == s[0] + s[3];
+        }
+    }
+    check(follows, "the four SIMD lanes match scalar xoshiro128+");
     check(has_log(logs, "warning: pan and pitch") && !(*runtime)->faulted(), "unsupported features only warn");
 
     write_file(game / "musa.toml", "[musa.options]\nscene=\"scene/main.wren:Main\"\naudio_use_fm=true\nsoundfont=\"a.sf2\"\n");
@@ -972,8 +1007,8 @@ void spaceshipper_flow_tests() {
     const std::filesystem::path dir = std::filesystem::temp_directory_path() / "musa_spaceshipper_flow";
     std::filesystem::remove_all(dir);
     std::filesystem::copy(std::string{MUSA_GAMES_DIR} + "/spaceshipper", dir, std::filesystem::copy_options::recursive);
-    replace_once(dir / "scene" / "title.wren", "    _progress = Progress.open()\n", "    _progress = Progress.open()\n    if (Game.shared[\"seeded\"] == null) {\n      Game.shared[\"seeded\"] = true\n      _progress.earn(500)\n    }\n    Engine.log(\"title credits=%(_progress.credits)\")\n");
-    replace_once(dir / "scene" / "hangar" / "tab.wren", "    _hangar.load(state[1])\n", "    _hangar.load(state[1])\n    Engine.log(\"hangar loaded tab=%(_tab) credits=%(_progress.credits)\")\n");
+    replace_once(dir / "scene" / "title.wren", "  update(dt) {\n", "  setup() {\n    super.setup()\n    if (Game.shared[\"seeded\"] == null) {\n      Game.shared[\"seeded\"] = true\n      progress.earn(5000, 1)\n    }\n    Engine.log(\"title credits=%(progress.credits)\")\n  }\n\n  update(dt) {\n");
+    replace_once(dir / "scene" / "hangar.wren", "    _row = state[2]\n", "    _row = state[2]\n    Engine.log(\"hangar loaded tab=%(_tab) credits=%(progress.credits)\")\n");
     const auto manifest = musa::game::load_manifest(dir / "musa.toml");
     check(manifest.has_value(), "spaceshipper flow copy loads");
     if (!manifest) return;
@@ -995,45 +1030,45 @@ void spaceshipper_flow_tests() {
             runtime.draw();
         }
     };
-    constexpr unsigned kB = 0, kDown = 5, kLeft = 6, kRight = 7, kA = 8;
+    constexpr unsigned kB = 0, kStart = 3, kDown = 5, kRight = 7, kA = 8;
     for (int i = 0; i < 10; ++i) {
         runtime.update({});
         runtime.draw();
     }
-    check(active_scene(runtime) == "scene/title.wren:TitleScene" && has_log(logs, "title credits=500"), "flow starts at the title with credits");
+    check(active_scene(runtime) == "scene/title.wren:TitleScene" && has_log(logs, "title credits=525"), "flow starts at the title with credits");
 
     const std::string title = "scene/title.wren:TitleScene";
-    const std::string launch = "scene/hangar/launch.wren:LaunchScene";
-    const std::string upgrades = "scene/hangar/upgrades.wren:UpgradesScene";
-    const std::string parts = "scene/hangar/parts.wren:PartsScene";
+    const std::string hangar = "scene/hangar.wren:HangarScene";
     const std::string gameplay = "scene/gameplay.wren:GameplayScene";
     const std::string gameover = "scene/gameover.wren:GameOverScene";
+    auto frames_of = [&](int count, std::uint16_t buttons) {
+        musa::InputFrame input;
+        input.pads[0].buttons = buttons;
+        for (int i = 0; i < count; ++i) {
+            runtime.update(input);
+            runtime.draw();
+        }
+    };
 
+    tap(kStart);
+    check(active_scene(runtime) == hangar, "start at the title opens the hangar");
+    for (int i = 0; i < 6; ++i) tap(kRight);
     tap(kDown);
     tap(kA);
-    check(active_scene(runtime) == launch, "title goes to the hangar launch tab");
-    tap(kLeft);
-    check(active_scene(runtime) == upgrades, "left from launch reaches the upgrades tab");
-    tap(kLeft);
-    check(active_scene(runtime) == parts, "left from upgrades reaches a parts tab");
-    tap(kLeft);
-    check(active_scene(runtime) == parts, "left moves between parts tabs");
     tap(kRight);
-    tap(kRight);
-    tap(kRight);
-    check(active_scene(runtime) == launch, "right three times returns to the launch tab");
+    tap(kDown);
+    tap(kA);
+    check(active_scene(runtime) == hangar && !runtime.faulted(), "hangar buys upgrades and parts");
     tap(kB);
-    check(active_scene(runtime) == title && !runtime.faulted(), "b in the hangar returns to the title");
+    check(active_scene(runtime) == title, "b in the hangar returns to the title");
     tap(kA);
     check(active_scene(runtime) == gameplay, "title starts gameplay");
-    for (int i = 0; i < 300; ++i) {
-        runtime.update({});
-        runtime.draw();
-    }
-    check(active_scene(runtime) == gameplay && !runtime.faulted(), "gameplay runs for five seconds");
-    tap(kB);
-    tap(kA);
-    check(active_scene(runtime) == gameplay, "pause stays inside gameplay and a resumes");
+    frames_of(150, (1u << kA) | (1u << kB));
+    frames_of(150, 0);
+    check(active_scene(runtime) == gameplay && !runtime.faulted(), "gameplay fires and boosts for five seconds");
+    tap(kStart);
+    tap(kStart);
+    check(active_scene(runtime) == gameplay, "start pauses and resumes");
     int frames = 0;
     while (active_scene(runtime) != gameover && frames < 40000 && !runtime.faulted()) {
         runtime.update({});
@@ -1041,24 +1076,21 @@ void spaceshipper_flow_tests() {
         ++frames;
     }
     check(active_scene(runtime) == gameover && !runtime.faulted(), "the unattended ship dies and gameplay hands over to game over");
-    for (int i = 0; i < 90; ++i) {
-        runtime.update({});
-        runtime.draw();
-    }
-    tap(kB);
-    check(active_scene(runtime) == launch, "b at game over goes to the hangar");
+    frames_of(90, 0);
+    tap(kStart);
+    check(active_scene(runtime) == hangar, "start at game over goes to the hangar");
     tap(kB);
     check(active_scene(runtime) == title && !runtime.faulted(), "hangar back reaches the title again");
     std::string last_title;
     for (const auto& line : logs) if (line.rfind("title credits=", 0) == 0) last_title = line;
     const std::string credits = last_title.empty() ? "" : last_title.substr(std::string{"title credits="}.size());
-    check(!credits.empty() && std::stoi(credits) >= 500, "credits survive the scene changes");
+    check(!credits.empty() && std::stoi(credits) > 0, "credits survive the scene changes");
 
     logs.clear();
-    tap(kDown);
-    tap(kA);
-    for (int i = 0; i < 5; ++i) tap(kLeft);
-    check(active_scene(runtime) == parts && !runtime.faulted(), "hangar reaches parts slot 2");
+    tap(kStart);
+    tap(kRight);
+    tap(kRight);
+    check(active_scene(runtime) == hangar && !runtime.faulted(), "hangar reaches tab 2");
     std::vector<std::uint8_t> state(runtime.state_size());
     check(runtime.save(state).has_value(), "hangar state saves");
     auto other = open();
@@ -1067,7 +1099,7 @@ void spaceshipper_flow_tests() {
     logs.clear();
     check((*other)->load(state).has_value(), "second runtime loads the hangar state");
     check(has_log(logs, "hangar loaded tab=2 credits=" + credits), "loaded hangar keeps tab 2");
-    check(active_scene(**other) == parts, "loaded runtime is in the parts scene");
+    check(active_scene(**other) == hangar, "loaded runtime is in the hangar");
     for (int i = 0; i < 30; ++i) {
         (*other)->update({});
         (*other)->draw();

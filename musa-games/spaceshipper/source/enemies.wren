@@ -1,5 +1,6 @@
 import "source/tuning" for Tuning
 import "source/ship" for ShipMesh
+import "source/sfx" for Sfx
 
 class Rock {
   static grid { 5 }
@@ -224,6 +225,7 @@ class Enemies {
   spawn_(ship) {
     var foe = Foe.new(Random.integer(0, 99) < 32)
     var z = ship.position.z + Random.range(95, 130)
+    foe.hp = foe.rock ? 1 : Math.min(4, 1 + (_wave / 5).floor)
     foe.place(Random.range(-Tuning.boundsX, Tuning.boundsX), Random.range(Tuning.boundsYLow + 0.5, Tuning.boundsYHigh - 0.5), z)
     _foes.add(foe)
   }
@@ -242,7 +244,11 @@ class Enemies {
       foe.step(dt, 9)
       if (foe.z < ship.position.z - 8) continue
       if (ship.alive && collides_(foe, ship.position, 0.8)) {
-        if (ship.hurt(foe.x < ship.position.x ? -1 : 1, foe.rock ? 2 : 1)) fx.hit()
+        if (ship.hurt(foe.x < ship.position.x ? -1 : 1, foe.rock ? 2 : 1)) {
+          fx.hit()
+          Sfx.play("impact")
+        }
+        Sfx.play("bang")
         fx.explode(foe.position, true)
         continue
       }
@@ -256,31 +262,37 @@ class Enemies {
   shot_(foe, bullets, fx) {
     var list = bullets.list
     for (i in 0...list.count) {
-      var b = list[i]
+      var at = list[i]
+      var b = Vec3.new(at.x, at.y, Math.clamp(foe.z, at.z - 4, at.z))
       if (!collides_(foe, b, foe.rock ? 0.25 : 0.35)) continue
+      var damage = bullets.damage(i)
       if (foe.rock) {
-        var removed = foe.carve(b, 0.45)
+        var removed = foe.carve(b, 0.35 + 0.1 * damage)
         if (removed == 0) continue
         bullets.kill(i)
         _score = _score + removed * 8
         fx.explode(b, false)
         for (n in 0...Math.min(removed, 4)) fx.debris(b)
-        if (foe.voxels.count == 0) {
-          _score = _score + 60
-          fx.explode(foe.position, true)
-          return false
+        if (foe.voxels.count > 0) {
+          Sfx.play("impact")
+          return true
         }
-        return true
-      }
-      bullets.kill(i)
-      foe.hp = foe.hp - 1
-      fx.explode(b, false)
-      if (foe.hp <= 0) {
-        _score = _score + 100
-        fx.explode(foe.position, false)
+        _score = _score + 60
+        fx.explode(foe.position, true)
+        Sfx.play("bang")
         return false
       }
-      return true
+      bullets.kill(i)
+      foe.hp = foe.hp - damage
+      fx.explode(b, false)
+      if (foe.hp > 0) {
+        Sfx.play("impact")
+        return true
+      }
+      _score = _score + 100
+      fx.explode(foe.position, false)
+      Sfx.play("boom")
+      return false
     }
     return true
   }

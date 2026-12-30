@@ -3,9 +3,9 @@ import "source/ship" for Ship, Bullets
 import "source/enemies" for Enemies
 import "source/fx" for Fx
 import "source/progress" for Progress
-import "source/hangar" for Hangar
 import "source/ui" for Ui
 import "source/space" for Space
+import "source/sfx" for Sfx
 
 class GameplayScene is Scene {
   construct new() {
@@ -42,21 +42,24 @@ class GameplayScene is Scene {
 
   finish_() {
     var score = _enemies.score
-    _progress.earn(score)
-    Scene.goTo("scene/gameover.wren:GameOverScene", {"score": score})
+    var earned = _progress.earn(score, _enemies.wave)
+    Scene.goTo("scene/gameover.wren:GameOverScene", {"score": score, "wave": _enemies.wave, "earned": earned})
   }
+
+  leave() { Sfx.quiet() }
 
   update(dt) {
     if (_paused) {
       if (Input.pressed(0, Button.b)) {
         Scene.goTo("scene/title.wren:TitleScene")
-      } else if (Input.pressed(0, Button.a)) {
+      } else if (Input.pressed(0, Button.start)) {
         _paused = false
       }
       return
     }
-    if (_dying == 0 && Input.pressed(0, Button.b)) {
+    if (_dying == 0 && Input.pressed(0, Button.start)) {
       _paused = true
+      Sfx.quiet()
       return
     }
     play_(dt)
@@ -66,8 +69,10 @@ class GameplayScene is Scene {
     _tick = _tick + 1
     if (_dying == 0) {
       if (_ship.alive) {
-        _ship.update(dt, 0)
-        for (shot in _ship.fire()) _bullets.spawn(shot[0], shot[1])
+        _ship.update(dt, 0, _enemies.wave)
+        var shots = _ship.fire()
+        if (shots.count > 0) Sfx.play("laser")
+        for (shot in shots) _bullets.spawn(shot[0], shot[1], shot[2])
         effects_()
       }
       _bullets.update(dt)
@@ -76,15 +81,17 @@ class GameplayScene is Scene {
         _dying = 1
         _dead = 0
         _fx.explode(_ship.position, true)
+        Sfx.play("bang")
       } else if (_ship.fate == 2) {
         beginFinale_()
-        _fx.explode(_ship.position, true)
       }
     } else {
       dying_(dt)
       _bullets.update(dt)
       _enemies.update(dt, _ship, _bullets, _fx)
     }
+    if (Sfx.loop("thrust", _dying == 0 && _ship.boosting)) Sfx.play("boost")
+    Sfx.loop("fire", _dying != 2 && _ship.hitsLeft + _ship.hitsRight > 0)
     _fx.scroll = _ship.speed
     _fx.update(dt)
     follow_()
@@ -94,6 +101,8 @@ class GameplayScene is Scene {
     _dying = 2
     _dead = 0
     _ship.vanish()
+    _fx.explode(_ship.position, true)
+    Sfx.play("death")
   }
 
   dying_(dt) {
@@ -107,7 +116,6 @@ class GameplayScene is Scene {
       }
       if (_dead >= 0.67) {
         beginFinale_()
-        _fx.explode(_ship.position, true)
       }
     } else {
       _ship.drift(dt)
@@ -134,23 +142,21 @@ class GameplayScene is Scene {
     _bullets.draw()
     _ship.draw()
     _fx.drawParticles()
-    Ui.origin = Camera.position - Vec3.new(_fx.shakeX, _fx.shakeY, 0) + Vec3.new(0, 0, 4)
-    Ui.hud(_ship.lives, _ship.maxLives, Math.clamp((_ship.speed - Tuning.baseSpeed * 0.4) / (Tuning.baseSpeed * 2.1), 0, 1), _ship.boosting)
-    Ui.number(_enemies.score, -3.6, 2.4, 0.1, Vec4.new(1, 0.95, 0.6, 1))
-    for (i in 0..._ship.maxLives) {
-      var lit = i < _ship.lives
-      Ui.block(3.2 - i * 0.3, 2.3, 0, Vec3.new(0.2, 0.2, 0.1), lit ? Vec4.new(0.4, 0.95, 0.5, 1) : Vec4.new(0.25, 0.1, 0.1, 1))
-    }
-    Ui.origin = Vec3.zero
-    if (_paused) drawPause_()
     Draw.vignette(0.6)
+    hud_()
   }
 
-  drawPause_() {
-    Ui.origin = Camera.position + Vec3.new(0, 0, 4)
-    Ui.block(-0.4, 0, 0, Vec3.new(0.3, 1.2, 0.1), Hangar.bright)
-    Ui.block(0.4, 0, 0, Vec3.new(0.3, 1.2, 0.1), Hangar.bright)
-    Ui.origin = Vec3.zero
+  hud_() {
+    Ui.text("SCORE %(_enemies.score)", 30, 20, 34, Ui.white)
+    Ui.text("WAVE %(_enemies.wave)", 30, 62, 26, Ui.cyan)
+    Ui.right("%(_progress.credits)c", 30, 20, 26, Ui.cyan)
+    var health = _ship.lives / _ship.maxLives
+    Ui.text("HULL  " + "|" * _ship.lives.max(0), 30, 660, 30, health > 0.5 ? Ui.green : (health > 0.25 ? Ui.yellow : Ui.red))
+    var speed = Math.clamp((_ship.speed / Tuning.baseSpeed - 0.4) / 2.1, 0, 1)
+    Ui.right("SPEED  " + "|" * (speed * 20).round, 30, 660, 30, _ship.boosting ? Ui.yellow : Ui.cyan)
+    if (!_paused) return
+    Ui.center("PAUSED", 290, 56, Ui.white)
+    Ui.center("START  resume      B  quit", 370, 26, Ui.dim)
   }
 
   save() { [_paused ? 1 : 0, _ship.save(), _bullets.save(), _enemies.save(), _fx.save(), [_dying, _dead, _tick]] }
