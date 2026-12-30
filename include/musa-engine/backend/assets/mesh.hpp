@@ -10,11 +10,11 @@ namespace musa::assets {
 struct Vertex {
     float position[3];
     std::int8_t normal[4];
-    float uv[2];
+    std::int16_t uv[2];
     std::uint8_t color[4];
 };
 
-static_assert(sizeof(Vertex) == 28);
+static_assert(sizeof(Vertex) == 24);
 
 struct MeshData {
     std::vector<Vertex> vertices;
@@ -24,6 +24,9 @@ struct MeshData {
 constexpr std::size_t kMaxVertices = 65535;
 
 constexpr float kMaxSway = 2.0f;
+
+constexpr float kUvScale = 1024.0f;
+constexpr float kMaxUv = 32767.0f / kUvScale;
 
 std::int8_t pack_normal_component(float value);
 void set_sway(Vertex& vertex, float weight);

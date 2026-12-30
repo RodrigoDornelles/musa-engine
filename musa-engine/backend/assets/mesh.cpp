@@ -1,5 +1,6 @@
 #include "musa-engine/backend/assets/mesh.hpp"
 
+#include <cmath>
 #include <algorithm>
 #include <utility>
 
@@ -24,8 +25,8 @@ Vertex make_vertex(Vec3 position, Vec3 normal, float u, float v, Vec4 color) {
     vertex.normal[0] = pack_normal_component(normal.x());
     vertex.normal[1] = pack_normal_component(normal.y());
     vertex.normal[2] = pack_normal_component(normal.z());
-    vertex.uv[0] = u;
-    vertex.uv[1] = v;
+    vertex.uv[0] = static_cast<std::int16_t>(std::lround(std::clamp(u, -kMaxUv, kMaxUv) * kUvScale));
+    vertex.uv[1] = static_cast<std::int16_t>(std::lround(std::clamp(v, -kMaxUv, kMaxUv) * kUvScale));
     for (int i = 0; i < 4; ++i) {
         vertex.color[i] = static_cast<std::uint8_t>(math::clamp(color[i], 0.0f, 1.0f) * 255.0f + 0.5f);
     }

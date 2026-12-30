@@ -3,7 +3,8 @@ precision highp float;
 #endif
 attribute vec3 a_position;
 attribute vec4 a_normal;
-attribute vec2 a_uv;
+attribute vec2 a_uv16;
+#define a_uv (a_uv16 / 1024.0)
 attribute vec4 a_color;
 uniform mat4 u_viewproj;
 uniform mat4 u_model;

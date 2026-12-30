@@ -102,7 +102,7 @@ Renderer::Program& Renderer::program_for(assets::ShaderId id, const assets::Libr
     gl_.AttachShader(program.id, *fragment);
     gl_.BindAttribLocation(program.id, kPosition, "a_position");
     gl_.BindAttribLocation(program.id, kNormal, "a_normal");
-    gl_.BindAttribLocation(program.id, kUv, "a_uv");
+    gl_.BindAttribLocation(program.id, kUv, "a_uv16");
     gl_.BindAttribLocation(program.id, kColor, "a_color");
     gl_.LinkProgram(program.id);
     gl_.DeleteShader(*vertex);
@@ -261,7 +261,7 @@ void Renderer::bind_vertex_layout() {
     constexpr gl::GLsizei stride = sizeof(assets::Vertex);
     gl_.VertexAttribPointer(kPosition, 3, gl::kFloat, 0, stride, reinterpret_cast<const void*>(offsetof(assets::Vertex, position)));
     gl_.VertexAttribPointer(kNormal, 4, gl::kByte, 1, stride, reinterpret_cast<const void*>(offsetof(assets::Vertex, normal)));
-    gl_.VertexAttribPointer(kUv, 2, gl::kFloat, 0, stride, reinterpret_cast<const void*>(offsetof(assets::Vertex, uv)));
+    gl_.VertexAttribPointer(kUv, 2, gl::kShort, 0, stride, reinterpret_cast<const void*>(offsetof(assets::Vertex, uv)));
     gl_.VertexAttribPointer(kColor, 4, gl::kUnsignedByte, 1, stride, reinterpret_cast<const void*>(offsetof(assets::Vertex, color)));
 }
 

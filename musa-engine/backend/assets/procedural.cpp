@@ -84,6 +84,7 @@ Result<MeshData> build_voxels(unsigned nx, unsigned ny, unsigned nz, float cell,
 
 Result<MeshData> build_grid(unsigned columns, unsigned rows, float width, float depth, float amplitude, std::uint64_t seed, Vec4 color, float uv_repeat) {
     if (columns < 2 || rows < 2) return failure("grid needs at least 2 columns and 2 rows");
+    if (!(uv_repeat >= -kMaxUv && uv_repeat <= kMaxUv)) return failure("grid uvRepeat goes from -31 to 31");
     math::Random random{seed};
     MeshData mesh;
     mesh.vertices.reserve(static_cast<std::size_t>(columns) * rows);

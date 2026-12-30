@@ -38,6 +38,7 @@ inline constexpr GLenum kUnsignedShort5551 = 0x8034;
 inline constexpr GLenum kUnpackAlignment = 0x0CF5;
 inline constexpr GLenum kByte = 0x1400;
 inline constexpr GLenum kUnsignedByte = 0x1401;
+inline constexpr GLenum kShort = 0x1402;
 inline constexpr GLenum kUnsignedShort = 0x1403;
 inline constexpr GLenum kFloat = 0x1406;
 inline constexpr GLenum kArrayBuffer = 0x8892;
