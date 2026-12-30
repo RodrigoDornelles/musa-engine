@@ -44,18 +44,16 @@ vendor_file("${MESHOPT_URL}/src/indexgenerator.cpp" "${MESHOPT_DIR}/indexgenerat
 vendor_file("${MESHOPT_URL}/src/simplifier.cpp" "${MESHOPT_DIR}/simplifier.cpp"
     05c4cc3606e19f9da8bd40a507f8da33c3b63fa86abbdf6307441936af1b3d7c)
 
-set(WREN_DIR "${CMAKE_SOURCE_DIR}/vendor/wren")
-set(WREN_ARCHIVE "${CMAKE_SOURCE_DIR}/vendor/wren-0.4.0.tar.gz")
+set(WREN_COMMIT e3fc56376cbea438eb77de3fda9daa376f351a32)
+string(SUBSTRING "${WREN_COMMIT}" 0 7 WREN_SHORT)
+set(WREN_DIR "${CMAKE_SOURCE_DIR}/vendor/wren-${WREN_SHORT}")
 if(NOT EXISTS "${WREN_DIR}/src/vm/wren_vm.c")
+    set(WREN_ARCHIVE "${WREN_DIR}.tar.gz")
     file(DOWNLOAD
-        "https://github.com/wren-lang/wren/archive/refs/tags/0.4.0.tar.gz"
+        "https://github.com/wren-lang/wren/archive/${WREN_COMMIT}.tar.gz"
         "${WREN_ARCHIVE}"
-        EXPECTED_HASH SHA256=23c0ddeb6c67a4ed9285bded49f7c91714922c2e7bb88f42428386bf1cf7b339
+        EXPECTED_HASH SHA256=0adcae8bcbaebdbd2b35b7fbf99ebe75227c1d6eae584edde42abf9bd2b396c2
         SHOW_PROGRESS)
-    file(MAKE_DIRECTORY "${WREN_DIR}")
     file(ARCHIVE_EXTRACT INPUT "${WREN_ARCHIVE}" DESTINATION "${CMAKE_SOURCE_DIR}/vendor")
-    file(REMOVE_RECURSE "${WREN_DIR}")
-    file(RENAME "${CMAKE_SOURCE_DIR}/vendor/wren-0.4.0" "${WREN_DIR}")
     file(REMOVE "${WREN_ARCHIVE}")
 endif()
-file(GLOB WREN_SOURCES "${WREN_DIR}/src/vm/*.c" "${WREN_DIR}/src/optional/*.c")
