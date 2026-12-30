@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstring>
 
+#include "musa-engine/backend/render/text.hpp"
 #include "musa-engine/common/io/files.hpp"
 #include "musa-engine/common/io/source.hpp"
 
@@ -115,6 +116,25 @@ void Runtime::draw() {
     i.scene.instances = 0;
     i.scene.impostors = 0;
     if (auto ok = i.vm->draw(); !ok) fault(ok.error());
+}
+
+void Runtime::overlay(std::string_view text) {
+    Instance& i = *instance_;
+    assets::Fonts& fonts = i.host.fonts;
+    const int size = std::max(12, i.scene.height / 36);
+    assets::FontId id = fonts.find("", size);
+    if (!id) {
+        const auto bytes = assets::default_font_bytes();
+        auto added = fonts.add("", size, {bytes.begin(), bytes.end()}, ".ttf");
+        if (!added) return;
+        id = *added;
+    }
+    std::vector<assets::GlyphQuad> quads;
+    for (const auto& [offset, color] : {std::pair{2, math::Vec4{0, 0, 0, 1}}, std::pair{0, math::Vec4{1, 1, 0.4f, 1}}}) {
+        quads.clear();
+        fonts.layout(i.library, id, text, size + offset, size + offset, quads);
+        render::append_text(i.scene, quads, color);
+    }
 }
 
 void Runtime::set_fps(float fps) { instance_->scene.fps = fps; }

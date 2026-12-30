@@ -47,6 +47,8 @@ struct Core {
     unsigned width = kDefaultWidth;
     unsigned height = kDefaultHeight;
     bool filter_forced = false;
+    bool metrics = false;
+    bool metrics_forced = false;
     render::Target::Filter filter = render::Target::Filter::Bilinear;
     std::size_t state_size = 0;
 };
@@ -62,6 +64,10 @@ void refresh_options() {
     if (!core->hot_reload_forced) {
         retro_variable variable{"musa-hot-reload", nullptr};
         core->hot_reload = environment && environment(RETRO_ENVIRONMENT_GET_VARIABLE, &variable) && variable.value && std::strcmp(variable.value, "enabled") == 0;
+    }
+    if (!core->metrics_forced) {
+        retro_variable variable{"musa-metrics", nullptr};
+        core->metrics = environment && environment(RETRO_ENVIRONMENT_GET_VARIABLE, &variable) && variable.value && std::strcmp(variable.value, "enabled") == 0;
     }
     if (!core->filter_forced) {
         retro_variable variable{"musa-filter", nullptr};
@@ -148,7 +154,7 @@ RETRO_API unsigned retro_api_version() { return RETRO_API_VERSION; }
 
 RETRO_API void retro_set_environment(retro_environment_t callback) {
     environment = callback;
-    static const retro_variable variables[] = {{"musa-hot-reload", "Hot reload the game script; disabled|enabled"}, {"musa-filter", "Scaling filter; bilinear|nearest"}, {nullptr, nullptr}};
+    static const retro_variable variables[] = {{"musa-hot-reload", "Hot reload the game script; disabled|enabled"}, {"musa-filter", "Scaling filter; bilinear|nearest"}, {"musa-metrics", "Show frame metrics; disabled|enabled"}, {nullptr, nullptr}};
     environment(RETRO_ENVIRONMENT_SET_VARIABLES, const_cast<retro_variable*>(variables));
     bool no_content = false;
     environment(RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME, &no_content);
@@ -220,6 +226,8 @@ RETRO_API bool retro_load_game(const retro_game_info* game) {
     fresh->height = manifest->height;
     fresh->filter_forced = manifest->core_options.contains("musa-filter");
     fresh->filter = manifest->filter == "nearest" ? render::Target::Filter::Nearest : render::Target::Filter::Bilinear;
+    fresh->metrics_forced = manifest->core_options.contains("musa-metrics");
+    fresh->metrics = fresh->metrics_forced && manifest->core_options.at("musa-metrics") == "enabled";
     fresh->hot_reload = manifest->hot_reload;
     fresh->hot_reload_forced = manifest->core_options.contains("musa-hot-reload");
     fresh->session = std::make_unique<libretro::RoomsSession>(environment, fresh->game_name);
@@ -285,6 +293,39 @@ struct Perf {
 
 Perf perf;
 
+struct Metrics {
+    static constexpr double kStutterMs = 30.0;
+    Clock::time_point previous{}, window_start{};
+    double update = 0, audio = 0, draw = 0, gl = 0;
+    double worst = 0;
+    unsigned frames = 0, stutters = 0;
+    char text[192] = "measuring";
+
+    void begin(Clock::time_point now) {
+        if (previous == Clock::time_point{}) previous = window_start = now;
+        const double gap = Perf::ms(previous, now);
+        previous = now;
+        if (gap > kStutterMs) {
+            ++stutters;
+            char line[192];
+            std::snprintf(line, sizeof line, "stutter: frame %.1f ms (update %.1f, audio %.1f, draw %.1f, gl %.1f, outside %.1f)", gap, update, audio, draw, gl, gap - update - audio - draw - gl);
+            log(RETRO_LOG_INFO, line);
+        }
+        worst = std::max(worst, gap);
+        ++frames;
+        const double wall = Perf::ms(window_start, now);
+        if (wall >= 1000.0) {
+            std::snprintf(text, sizeof text, "%.0f fps  worst %.0f ms  stutters %u\nupdate %.1f  audio %.1f  draw %.1f  gl %.1f", frames * 1000.0 / wall, worst, stutters, update, audio, draw, gl);
+            window_start = now;
+            worst = 0;
+            frames = 0;
+        }
+        update = audio = draw = gl = 0;
+    }
+};
+
+Metrics metrics;
+
 }
 
 RETRO_API void retro_run() {
@@ -293,6 +334,7 @@ RETRO_API void retro_run() {
     if (environment(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &options_changed) && options_changed) refresh_options();
 
     const auto t0 = Clock::now();
+    if (core->metrics) metrics.begin(t0);
     input_poll();
     core->session->update(1.0f / 60.0f);
     static Clock::time_point last_run = t0;
@@ -304,7 +346,8 @@ RETRO_API void retro_run() {
     const bool audible = output_enabled(kAudioOutput);
     core->runtime->set_audible(audible);
     for (unsigned step = 0; step < steps; ++step) core->runtime->update(input);
-    perf.update += Perf::ms(t0, Clock::now());
+    metrics.update = Perf::ms(t0, Clock::now());
+    perf.update += metrics.update;
 
     if (core->hot_reload && ++core->frame % kReloadPollFrames == 0 && core->runtime->script_changed()) {
         switch (core->runtime->reload()) {
@@ -316,7 +359,9 @@ RETRO_API void retro_run() {
 
     if (audible && audio_batch) {
         static std::int16_t samples[kAudioFrames * 2];
+        const auto before = Clock::now();
         core->runtime->render_audio(samples);
+        metrics.audio = Perf::ms(before, Clock::now());
         audio_batch(samples, kAudioFrames);
     }
 
@@ -329,8 +374,10 @@ RETRO_API void retro_run() {
     if (dt > 0.1f) smooth_fps += (1000.0f / dt - smooth_fps) * 0.05f;
     core->runtime->set_fps(smooth_fps);
     core->runtime->draw();
+    if (core->metrics) core->runtime->overlay(metrics.text);
     const auto t2 = Clock::now();
-    perf.script_draw += Perf::ms(t1, t2);
+    metrics.draw = Perf::ms(t1, t2);
+    perf.script_draw += metrics.draw;
     if (core->renderer) {
         core->renderer->render(core->runtime->scene(), core->runtime->library(), {static_cast<unsigned>(hardware.get_current_framebuffer()), static_cast<int>(core->width), static_cast<int>(core->height), core->filter});
         for (const std::string& error : core->renderer->take_errors()) log(RETRO_LOG_ERROR, error);
@@ -347,7 +394,8 @@ RETRO_API void retro_run() {
             log(RETRO_LOG_INFO, saved ? "framebuffer captured" : "framebuffer capture failed");
         }
         video_refresh(RETRO_HW_FRAME_BUFFER_VALID, core->width, core->height, 0);
-        perf.gl += Perf::ms(t2, Clock::now());
+        metrics.gl = Perf::ms(t2, Clock::now());
+        perf.gl += metrics.gl;
         const render::Scene& scene = core->runtime->scene();
         const render::Renderer& r = *core->renderer;
         perf.report({scene.commands.size(), r.last_triangles(), r.last_static_vertices(), r.last_streamed_vertices(), r.last_streamed_bytes(), scene.instances, scene.impostors});

@@ -39,6 +39,7 @@ public:
 
     void update(const InputFrame& input);
     void draw();
+    void overlay(std::string_view text);
 
     void set_fps(float fps);
     void set_audible(bool audible);
