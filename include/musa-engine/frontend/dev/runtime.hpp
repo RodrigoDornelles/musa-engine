@@ -41,7 +41,6 @@ public:
     void draw();
     void overlay(std::string_view text);
 
-    void set_fps(float fps);
     void set_audible(bool audible);
     void render_audio(std::span<std::int16_t> stereo);
     const render::Scene& scene() const;

@@ -132,12 +132,10 @@ void Runtime::overlay(std::string_view text) {
     std::vector<assets::GlyphQuad> quads;
     for (const auto& [offset, color] : {std::pair{2, math::Vec4{0, 0, 0, 1}}, std::pair{0, math::Vec4{1, 1, 0.4f, 1}}}) {
         quads.clear();
-        fonts.layout(i.library, id, text, size + offset, size + offset, quads);
+        fonts.layout(i.library, id, text, i.scene.width / 20 + offset, size + offset, quads);
         render::append_text(i.scene, quads, color);
     }
 }
-
-void Runtime::set_fps(float fps) { instance_->scene.fps = fps; }
 
 void Runtime::set_audible(bool audible) { instance_->host.audio.set_audible(audible); }
 

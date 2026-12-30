@@ -9,15 +9,16 @@ void draw_hud(WrenVM* vm) {
     render::Scene& scene = vm_of(vm).host().scene;
     assets::MeshData mesh;
     const float cx = 0.0075f, cy = 0.0133f;
-    const auto number = [&](unsigned value, float x, float y, Vec4 color) {
+    const auto number = [&](unsigned value, float right, float y, Vec4 color) {
         char text[12];
         const int length = std::snprintf(text, sizeof text, "%u", value);
         for (int d = 0; d < length; ++d) {
             const unsigned bits = kDigits[text[d] - '0'];
+            const float left = right - static_cast<float>(length * 4 - 1) * cx;
             for (int row = 0; row < 5; ++row) {
                 for (int col = 0; col < 3; ++col) {
                     if (!(bits >> (14 - (row * 3 + col)) & 1u)) continue;
-                    const float x0 = x + (static_cast<float>(d) * 4.0f + static_cast<float>(col)) * cx;
+                    const float x0 = left + (static_cast<float>(d) * 4.0f + static_cast<float>(col)) * cx;
                     const float y0 = y - static_cast<float>(row) * cy;
                     const auto first = static_cast<std::uint16_t>(mesh.vertices.size());
                     constexpr float kCorner[4][2] = {{0, 0}, {1, 0}, {1, -1}, {0, -1}};
@@ -27,8 +28,7 @@ void draw_hud(WrenVM* vm) {
             }
         }
     };
-    number(static_cast<unsigned>(scene.fps + 0.5f), -0.97f, 0.96f, Vec4{1.0f, 0.9f, 0.2f, 1});
-    number(scene.instances, -0.97f, 0.86f, Vec4{0.3f, 0.95f, 1.0f, 1});
+    number(scene.instances, 0.9f, 0.96f, Vec4{0.3f, 0.95f, 1.0f, 1});
     scene.transients.push_back(std::move(mesh));
     render::DrawCommand command;
     command.transient = static_cast<std::uint32_t>(scene.transients.size());

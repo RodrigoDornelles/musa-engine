@@ -367,12 +367,6 @@ RETRO_API void retro_run() {
 
     if (!output_enabled(kVideoOutput)) return;
     const auto t1 = Clock::now();
-    static Clock::time_point last_frame = t1;
-    static float smooth_fps = 60.0f;
-    const float dt = static_cast<float>(Perf::ms(last_frame, t1));
-    last_frame = t1;
-    if (dt > 0.1f) smooth_fps += (1000.0f / dt - smooth_fps) * 0.05f;
-    core->runtime->set_fps(smooth_fps);
     core->runtime->draw();
     if (core->metrics) core->runtime->overlay(metrics.text);
     const auto t2 = Clock::now();
