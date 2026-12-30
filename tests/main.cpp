@@ -9,6 +9,7 @@
 #include <thread>
 #include <vector>
 
+#include "musa-engine/frontend/dev/content.hpp"
 #include "musa-engine/backend/assets/procedural.hpp"
 #include "musa-engine/common/io/files.hpp"
 #include "musa-engine/common/io/source.hpp"
@@ -649,6 +650,104 @@ std::string active_scene(musa::game::Runtime& runtime) {
     return "";
 }
 
+void put_le(std::string& out, std::uint32_t value, int bytes) {
+    for (int i = 0; i < bytes; ++i) out += static_cast<char>((value >> (8 * i)) & 0xff);
+}
+
+void write_zip(const std::filesystem::path& path, const std::vector<std::pair<std::string, std::string>>& files, bool deflate) {
+    std::string body, directory;
+    for (const auto& [name, text] : files) {
+        std::string data = text;
+        if (deflate) {
+            data = "\x01";
+            put_le(data, static_cast<std::uint32_t>(text.size()), 2);
+            put_le(data, static_cast<std::uint32_t>(~text.size()), 2);
+            data += text;
+        }
+        const auto offset = static_cast<std::uint32_t>(body.size());
+        auto sizes = [&](std::string& out) {
+            put_le(out, deflate ? 8 : 0, 2);
+            put_le(out, 0, 4);
+            put_le(out, 0, 4);
+            put_le(out, static_cast<std::uint32_t>(data.size()), 4);
+            put_le(out, static_cast<std::uint32_t>(text.size()), 4);
+            put_le(out, static_cast<std::uint32_t>(name.size()), 2);
+        };
+        put_le(body, 0x04034b50u, 4);
+        put_le(body, 20, 2);
+        put_le(body, 0, 2);
+        sizes(body);
+        put_le(body, 0, 2);
+        body += name + data;
+        put_le(directory, 0x02014b50u, 4);
+        put_le(directory, 20, 2);
+        put_le(directory, 20, 2);
+        put_le(directory, 0, 2);
+        sizes(directory);
+        put_le(directory, 0, 4);
+        put_le(directory, 0, 4);
+        put_le(directory, 0, 4);
+        put_le(directory, offset, 4);
+        directory += name;
+    }
+    std::string end;
+    put_le(end, 0x06054b50u, 4);
+    put_le(end, 0, 4);
+    put_le(end, static_cast<std::uint32_t>(files.size()), 2);
+    put_le(end, static_cast<std::uint32_t>(files.size()), 2);
+    put_le(end, static_cast<std::uint32_t>(directory.size()), 4);
+    put_le(end, static_cast<std::uint32_t>(body.size()), 4);
+    put_le(end, 0, 2);
+    write_file(path, body + directory + end);
+}
+
+void content_tests() {
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "musa_content";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir / "foo");
+    const std::filesystem::path scratch = dir / "scratch";
+    const std::string toml = "[musa.options]\nscene=\"scene/main.wren:Main\"\n";
+    auto open = [&](const std::filesystem::path& input) { return musa::game::open_content(input, scratch); };
+
+    for (const bool deflate : {false, true}) {
+        write_zip(dir / "foo" / "bar.zip", {{"zag/musa.toml", toml}, {"zag/scene/main.wren", "x"}, {"zig/musa.toml", toml}}, deflate);
+        write_file(dir / "pick.txt", "\xEF\xBB\xBF# comment\r\nfoo/bar.zip\r\n\r\nzag\\musa.toml\r\n");
+        std::filesystem::path entry;
+        {
+            auto picked = open(dir / "pick.txt");
+            check(picked.has_value(), "txt picks a game inside a zip");
+            if (picked) {
+                entry = picked->entry();
+                check(entry.parent_path().filename() == "zag" && read_text(entry) == toml && read_text(entry.parent_path() / "scene" / "main.wren") == "x", "zip is unpacked next to the chosen musa.toml");
+            }
+        }
+        check(!entry.empty() && !std::filesystem::exists(entry), "unpacked files are removed on close");
+    }
+
+    write_file(dir / "folder.txt", "foo/bar.zip\nzig\n");
+    check(open(dir / "folder.txt").has_value(), "a folder inside the zip is searched for musa.toml");
+    auto ambiguous = open(dir / "foo" / "bar.zip");
+    check(!ambiguous && ambiguous.error().find("zag/musa.toml zig/musa.toml") != std::string::npos, "zip with two games lists them");
+
+    write_zip(dir / "one.zip", {{"musa.toml", toml}}, false);
+    {
+        auto single = open(dir / "one.zip");
+        check(single && single->entry().parent_path().filename() == "one", "zip alone finds musa.toml, game folder named after the zip");
+    }
+
+    write_zip(dir / "outer.zip", {{"deep/one.zip", read_text(dir / "one.zip")}}, false);
+    write_file(dir / "nested.txt", "outer.zip\ndeep/one.zip\n");
+    check(open(dir / "nested.txt").has_value(), "zip inside zip");
+
+    write_zip(dir / "evil.zip", {{"../evil.txt", "x"}}, false);
+    check(!open(dir / "evil.zip") && !std::filesystem::exists(scratch / "evil.txt"), "zip entries cannot escape");
+    write_file(dir / "escape.txt", "one.zip\n../../../musa.toml\n");
+    check(!open(dir / "escape.txt"), "txt cannot leave the zip");
+    write_file(dir / "plain.txt", "foo/missing.toml\n");
+    check(!open(dir / "plain.txt"), "missing path fails");
+    check(std::filesystem::is_empty(scratch), "nothing is left in the scratch folder");
+}
+
 void spaceshipper_flow_tests() {
     FakeSession session;
     const std::filesystem::path dir = std::filesystem::temp_directory_path() / "musa_spaceshipper_flow";
@@ -767,6 +866,7 @@ int main() {
     scene_tests();
     transition_tests();
     spaceshipper_flow_tests();
+    content_tests();
     std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;
 }

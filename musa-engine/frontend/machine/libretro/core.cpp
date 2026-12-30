@@ -7,6 +7,7 @@
 #include <string>
 
 #include "libretro.h"
+#include "musa-engine/frontend/dev/content.hpp"
 #include "musa-engine/frontend/dev/manifest.hpp"
 #include "musa-engine/frontend/dev/runtime.hpp"
 #include "musa-engine/frontend/machine/libretro/rooms_session.hpp"
@@ -31,6 +32,10 @@ retro_log_printf_t log_printf = nullptr;
 retro_hw_render_callback hardware{};
 
 struct Core {
+    game::Content source;
+
+    explicit Core(game::Content opened) : source{std::move(opened)} {}
+
     std::unique_ptr<libretro::RoomsSession> session;
     std::unique_ptr<game::Runtime> runtime;
     std::unique_ptr<render::Renderer> renderer;
@@ -118,6 +123,14 @@ InputFrame read_input() {
     return input;
 }
 
+std::filesystem::path scratch_dir() {
+    const char* saves = nullptr;
+    if (environment(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &saves) && saves && *saves) return std::filesystem::path{saves} / ".musa-content";
+    std::error_code error;
+    auto temp = std::filesystem::temp_directory_path(error);
+    return (error ? std::filesystem::path{"."} : temp) / "musa-content";
+}
+
 bool video_enabled() {
     int flags = 3;
     environment(RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, &flags);
@@ -154,9 +167,9 @@ RETRO_API void retro_get_system_info(retro_system_info* info) {
     std::memset(info, 0, sizeof *info);
     info->library_name = kCoreName;
     info->library_version = kVersion;
-    info->valid_extensions = "toml|wren";
+    info->valid_extensions = "toml|wren|zip|txt";
     info->need_fullpath = true;
-    info->block_extract = false;
+    info->block_extract = true;
 }
 
 RETRO_API void retro_get_system_av_info(retro_system_av_info* info) {
@@ -179,7 +192,12 @@ RETRO_API bool retro_load_game(const retro_game_info* game) {
         log(RETRO_LOG_ERROR, "no game script given");
         return false;
     }
-    auto manifest = game::load_manifest(game->path);
+    auto source = game::open_content(game->path, scratch_dir());
+    if (!source) {
+        log(RETRO_LOG_ERROR, source.error());
+        return false;
+    }
+    auto manifest = game::load_manifest(source->entry());
     if (!manifest) {
         log(RETRO_LOG_ERROR, manifest.error());
         return false;
@@ -192,7 +210,7 @@ RETRO_API bool retro_load_game(const retro_game_info* game) {
         return false;
     }
 
-    auto fresh = std::make_unique<Core>();
+    auto fresh = std::make_unique<Core>(std::move(*source));
     fresh->content = game->path;
     fresh->game_name = manifest->name;
     fresh->width = manifest->width;
