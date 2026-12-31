@@ -12,9 +12,17 @@ class Ui {
   static y_(value) { (Screen.height * value).floor }
   static rect(x, y, width, height, color) { Draw.rect(x_(x), y_(y), x_(width), y_(height), color) }
 
+  static font(size) { Fonts.get((Screen.height * size).floor.max(8)) }
+  static text(text, x, y, size, color) { Draw.text(font(size), text, x_(x), y_(y), color) }
+
   static center(text, x, y, size, color) {
-    var font = Fonts.get((Screen.height * size).floor.max(8))
-    Draw.text(font, text, x_(x) - (font.width(text) / 2).floor, y_(y), color)
+    var face = font(size)
+    Draw.text(face, text, x_(x) - (face.width(text) / 2).floor, y_(y), color)
+  }
+
+  static right(text, x, y, size, color) {
+    var face = font(size)
+    Draw.text(face, text, x_(x) - face.width(text).floor, y_(y), color)
   }
 
   static button(label, x, y, width, height, focused) {
@@ -24,9 +32,9 @@ class Ui {
     rect(left, y, width, height, edge)
     rect(left + 0.003, y + 0.005, width - 0.006, height - 0.01, fill)
     var size = height * 0.52
-    var font = Fonts.get((Screen.height * size).floor.max(8))
-    var top = y_(y) + ((y_(height) - font.lineHeight) / 2).floor
-    Draw.text(font, label, x_(x) - (font.width(label) / 2).floor, top, focused ? white : dim)
+    var face = font(size)
+    var top = y_(y) + ((y_(height) - face.lineHeight) / 2).floor
+    Draw.text(face, label, x_(x) - (face.width(label) / 2).floor, top, focused ? white : dim)
   }
 
   static veil(clock) {
