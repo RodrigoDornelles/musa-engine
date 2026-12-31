@@ -54,9 +54,11 @@ class Venue {
 
   static posts_ { [0.6, 8.2, 11.4, 14.6, 17.8] }
 
+  static nearPosts_ { [0.6, 8.2] }
+
   static corner_(z) {
     var k = 0.45 + 0.55 * ((back - z) / 1.2).clamp(0, 1)
-    for (post in posts_) {
+    for (post in nearPosts_) {
       var away = (post - z).max(z - post - 0.4).max(0)
       k = k.min(0.45 + 0.55 * (away / 0.35).clamp(0, 1))
     }
@@ -73,8 +75,8 @@ class Venue {
   }
 
   static room_(shape, high) {
-    var ys = [-0.06, 0.08, 0.25, 0.55, 0.75, 0.92, 0.94, 1.18, 1.6, 2.02, 2.45, wallTop]
-    var zs = high ? [front, -2, 0.25, 0.6, 1.0, 1.35, 2, 2.85, 4.5, 6.15, 7, 7.85, 8.2, 8.6, 8.95, 10.5, 11.05, 11.4, 11.8, 12.15, 14.25, 14.6, 15.0, 15.35, 17.45, 17.8, 18.2, 18.67, back] : [front, 2, 2.85, 4.5, 6.15, 7, 10.5, 15, 18.67, back]
+    var ys = [-0.06, 0.55, 0.75, 0.92, 0.94, 1.18, 2.02, 2.45, wallTop]
+    var zs = high ? [front, -2, 0.25, 0.6, 1.0, 1.35, 2, 2.85, 4.5, 6.15, 7, 7.85, 8.2, 8.6, 8.95, 11.4, 14.6, 18.67, back] : [front, 2, 2.85, 4.5, 6.15, 7, 10.5, 15, 18.67, back]
     for (side in [-1, 1]) {
       shape.paint = Fn.new {|p|
         var away = (((p.z - 4.5).abs - 1.65).max(0) / 0.85).max(((p.y - 1.6).abs - 0.42).max(0) / 0.43)
@@ -130,12 +132,14 @@ class Venue {
     var inner = side * (wallX - 0.16)
     var wall = side * wallX
     for (z in posts_) {
+      var shade = nearPosts_.contains(z) ? 1 : 0.82
       shape.paint = Fn.new {|p|
         var k = p.y < 0.25 ? 0.15 + 1.6 * (p.y + 0.06).max(0) : 0.65 + 0.35 * ((p.y - 0.25) / 1.15).clamp(0, 1)
+        k = k * shade
         return Vec4.new(0.27 * k, 0.25 * k, 0.29 * k, 1)
       }
       for (band in [[-0.06, 0.25], [0.25, 1.4], [1.4, wallTop]]) shape.front(inner.min(wall), inner.max(wall), band[0], band[1], z)
-      shape.paint = Fn.new {|p| p.y < 0.5 ? Vec4.new(0.05, 0.045, 0.055, 1) : Vec4.new(0.11, 0.1, 0.12, 1) }
+      shape.paint = Fn.new {|p| dim_(p.y < 0.5 ? Vec4.new(0.05, 0.045, 0.055, 1) : Vec4.new(0.11, 0.1, 0.12, 1), shade) }
       for (band in [[-0.06, 1.4], [1.4, wallTop]]) shape.side(inner, band[0], band[1], z, z + 0.4, -side)
     }
     shape.paint = null
@@ -237,11 +241,11 @@ class Venue {
     shape.top(x0, x1, -0.95, 0.15, 0.17)
     for (edge in [[x0, -1], [x1, 1]]) shape.side(edge[0], 0.1, 0.17, -0.95, 0.15, edge[1])
     var colors = [Vec4.new(0.3, 0.29, 0.32, 1), Vec4.new(0.17, 0.17, 0.19, 1), Vec4.new(0.27, 0.15, 0.3, 1)]
-    var profile = [[-0.1, 0], [-0.087, 0.05], [-0.05, 0.087], [0, 0.1], [0.05, 0.087], [0.087, 0.05], [0.1, 0]]
+    var profile = [[-0.1, 0], [-0.081, 0.059], [-0.031, 0.095], [0.031, 0.095], [0.081, 0.059], [0.1, 0]]
     for (i in 0...6) {
       var color = colors[(i + (side > 0 ? 1 : 0)) % 3]
       shape.shift = Vec3.new(x + (i % 2 == 0 ? -0.1 : 0.1), 0.27, -0.78 + (i / 2).floor * 0.3)
-      shape.revolve(profile, 12, Fn.new {|band| color })
+      shape.revolve(profile, 10, Fn.new {|band| color })
     }
     shape.shift = null
   }
