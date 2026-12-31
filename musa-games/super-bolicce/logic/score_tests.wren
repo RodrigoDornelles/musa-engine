@@ -123,14 +123,8 @@ class ScoreTests {
     only[1] = true
     table.pins[1].setVelocity([1, 0, 0])
     check_(failures, "standing pin moving waits", table.quiet(only), false)
-    check_(failures, "one pin wobbling is suspense", table.wobbling(only) != null, true)
     check_(failures, "wobbling pin blinks", table.moving(1), true)
     check_(failures, "resting pin does not blink", table.moving(3), false)
-    table.pins[1].setVelocity([0, 0, 0])
-    check_(failures, "one pin still is not", table.wobbling(only), null)
-    table.pins[1].setVelocity([1, 0, 0])
-    only[2] = true
-    check_(failures, "two pins standing are not", table.wobbling(only), null)
     table.world.destroy()
   }
 

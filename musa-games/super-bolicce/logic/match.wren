@@ -54,7 +54,6 @@ class Match {
     return out
   }
 
-  lastPin { _state == Turn.settling ? _table.wobbling(_standing) : null }
   changed { _changed }
   partyTick { _t - _partyAt }
   waiting { (_state == Turn.scoring || _state == Turn.over) && partyTick < 0 }
