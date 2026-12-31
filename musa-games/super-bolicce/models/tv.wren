@@ -54,7 +54,9 @@ class Tv {
     return model
   }
 
-  static draw(at) {
+  static draw() {
+    if (__shakes == null) __shakes = [Vec3.zero, Vec3.new(0.015, 0, 0), Vec3.new(-0.015, 0, 0)]
+    var at = __shakes[__shake]
     if (__mode == "low") {
       Draw.model(__models[1], at)
       Draw.model(__models[3], at)
@@ -86,12 +88,14 @@ class Tv {
 
   static paint(result, tick, player, view) {
     var menu = player == null
+    var waiting = result != null && tick < 0
+    __shake = waiting ? (view["frame"] % 2 == 0 ? 1 : 2) : 0
     var split = menu ? null : view["split"]
     var converted = result == "spare" && split != null
     var big = result == "strike" || result == "spare"
     var streak = menu || result != "strike" ? 0 : view["streak"]
-    var party = result != null && result != "over" && tick < (converted ? 150 : Stakes.partyTicks(streak))
-    var ceremony = result == "over" && view["celebrating"]
+    var party = !waiting && result != null && result != "over" && tick < (converted ? 150 : Stakes.partyTicks(streak))
+    var ceremony = !waiting && result == "over" && view["celebrating"]
     var slide = party || ceremony ? (tick / slideTicks_).floor.min(slides_) : slides_
     var first = menu ? view["focus"] : Score.signature(view["rolls"])
     var second = view["teams"]
@@ -106,7 +110,7 @@ class Tv {
       mode = "led"
     }
     var changed = !__painted || __result != result || __party != party || __slide != slide || __player != player ||
-        __first != first || __second != second || __third != third || __fourth != fourth || __stake != stake || __mode != mode || __ceremony != ceremony
+        __first != first || __second != second || __third != third || __fourth != fourth || __stake != stake || __mode != mode || __ceremony != ceremony || __waiting != waiting
     if (stake != "" && (!__painted || __stake != stake)) {
       __parts = stake.split("  ·  ")
       __start = frame
@@ -125,10 +129,14 @@ class Tv {
     __stake = stake
     __mode = mode
     __ceremony = ceremony
+    __waiting = waiting
     __drawn = beat
     if (changed) {
       var screen = canvas
-      if (menu) {
+      if (waiting) {
+        screen.clear(back)
+        faixa_(screen, 160)
+      } else if (menu) {
         menu_(screen, view)
       } else if (ceremony) {
         ceremony_(screen, view["rolls"], view["teams"], slide)

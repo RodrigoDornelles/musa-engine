@@ -126,7 +126,7 @@ class Models {
 
   static screen(result, tick, player, rolls) {
     Tv.paint(result, tick, player, rolls)
-    Tv.draw(__zero)
+    Tv.draw()
   }
 
   static neon_(time, side) {

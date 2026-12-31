@@ -227,7 +227,7 @@ class GameplayScene is Scene {
     var ball = _table.ball
     if (ball.mask != 0) Models.ball(ball.position, ball.rotation, side)
     var shown = _match.state == Turn.scoring ? _match.result : (_match.state == Turn.over ? "over" : null)
-    _tick = _match.state == Turn.scoring || _match.state == Turn.over ? _match.since : 0
+    _tick = _match.state == Turn.scoring || _match.state == Turn.over ? _match.partyTick : 0
     _shown = shown
     _board["rolls"] = _match.allRolls
     _board["teams"] = _match.teams
@@ -236,8 +236,9 @@ class GameplayScene is Scene {
     _board["frame"] = (_clock / Tuning.screenTicks).floor
     _board["celebrating"] = _match.celebrating
     _board["split"] = _match.split
+    var waiting = _match.waiting
     var key = (Score.signature(_match.allRolls) * 8 + _match.player) * 16 + _match.state
-    if (key != _streakKey) {
+    if (key != _streakKey && !waiting) {
       _streakKey = key
       var list = _match.rolls(_match.player)
       _streak = Score.streak(list)
@@ -250,7 +251,7 @@ class GameplayScene is Scene {
     }
     Glow.streak = _streak
     Models.screen(shown, _tick, _match.player, _board)
-    Models.glow(Game.time, shown == "strike" || shown == "spare" || _match.celebrating)
+    Models.glow(Game.time, !waiting && (shown == "strike" || shown == "spare" || _match.celebrating))
     if (!_paused && _match.state != Turn.scoring && _match.state != Turn.settling && _match.state != Turn.over) {
       Hud.draw(_match, Multiplayer.online && Multiplayer.playerId != _match.player % _ports, _ports)
     }

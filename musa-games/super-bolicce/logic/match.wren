@@ -34,9 +34,11 @@ class Match {
   gutter { _gutter }
   split { _split }
   changed { _changed }
-  ready { _state == Turn.scoring && _t >= Tuning.okTicks }
-  finished { _state == Turn.over && _t >= Tuning.overTicks }
-  celebrating { _state == Turn.over && !_skipped && _t < Tuning.ceremonyTicks }
+  partyTick { _t - _partyAt }
+  waiting { (_state == Turn.scoring || _state == Turn.over) && partyTick < 0 }
+  ready { _state == Turn.scoring && partyTick >= Tuning.okTicks }
+  finished { _state == Turn.over && partyTick >= Tuning.overTicks }
+  celebrating { _state == Turn.over && !_skipped && partyTick < Tuning.ceremonyTicks }
   upcoming { Score.next(_rolls, _player) }
   aiming { _state >= Turn.position && _state <= Turn.spin }
   step { _state - Turn.position }
@@ -61,13 +63,17 @@ class Match {
     _changed = _rolls.count > 1
     _skipped = false
     _split = null
+    _partyAt = 0
     prepare_()
   }
 
   enter_(state) {
     _state = state
     _t = 0
+    if (state == Turn.scoring || state == Turn.over) _partyAt = partyStart_()
   }
+
+  partyStart_() { Tuning.partyDelay }
 
   prepare_() {
     enter_(Turn.prepare)
@@ -103,8 +109,8 @@ class Match {
         advance_(events)
       }
     } else if (_state == Turn.over) {
-      if (accept && _t >= Tuning.skipTicks) _skipped = true
-      _t = (_t + 1).min(Tuning.ceremonyTicks)
+      if (accept && partyTick >= Tuning.skipTicks) _skipped = true
+      _t = (_t + 1).min(_partyAt + Tuning.ceremonyTicks)
     }
     return events
   }
@@ -199,7 +205,7 @@ class Match {
   }
 
   save() {
-    return [_state, _t, _ticks, _slow, _quiet, _player, _rolls, _values, _standing, _newRack, _fresh, _result, _gutter, _teams, _changed, _skipped, _split]
+    return [_state, _t, _ticks, _slow, _quiet, _player, _rolls, _values, _standing, _newRack, _fresh, _result, _gutter, _teams, _changed, _skipped, _split, _partyAt]
   }
 
   load(s) {
@@ -220,5 +226,6 @@ class Match {
     _changed = s[14]
     _skipped = s[15]
     _split = s[16]
+    _partyAt = s[17]
   }
 }

@@ -57,4 +57,5 @@ class Tuning {
   static quietTicks { 30 }
   static settleTicks { 240 }
   static screenTicks { 6 }
+  static partyDelay { 0 }
 }
