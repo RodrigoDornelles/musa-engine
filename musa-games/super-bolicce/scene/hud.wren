@@ -4,7 +4,6 @@ import "config/tuning" for Tuning
 import "logic/teams" for Teams
 import "logic/match" for Turn
 import "scene/ui" for Ui
-import "logic/split" for Split
 import "config/palette" for Palette
 
 class Hud {
@@ -106,17 +105,6 @@ class Hud {
     Ui.rect(x - 0.006, 0.904, 0.012, 0.044, white)
     Ui.rect(x - 0.004, 0.907, 0.008, 0.038, color)
     if (spin) Ui.center("reto", 0.5, 0.9, 0.037, white)
-  }
-
-  static pins(lit) {
-    Ui.rect(0.425, 0.04, 0.15, 0.2, panel)
-    for (i in 0...10) {
-      var x = 0.446 + Split.columns[i] * 0.018
-      var y = 0.058 + (3 - Split.rows[i]) * 0.044
-      var color = lit & (1 << i) != 0 ? white : zone
-      Ui.rect(x - 0.008, y + 0.004, 0.016, 0.022, color)
-      Ui.rect(x - 0.005, y, 0.01, 0.03, color)
-    }
   }
 
   static pause(focus) {
