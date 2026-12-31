@@ -11,6 +11,12 @@ class Stakes {
     return "STRIKE!"
   }
 
+  static run(streak) {
+    if (streak < 2) return null
+    if (streak > 6) return "%(streak) SEGUIDOS"
+    return ["DOUBLE", "TURKEY", "HAMBONE", "FIVE-BAGGER", "SIX PACK"][streak - 2]
+  }
+
   static broken(rolls) { rolls.count > 0 && Score.streak(rolls) == 0 && Score.streak(rolls[0...-1]) >= 2 }
 
   static last(rolls) { Score.currentFrame(rolls) == 9 && Score.currentBall(rolls) == 3 }

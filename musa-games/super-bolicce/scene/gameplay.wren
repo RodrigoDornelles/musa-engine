@@ -250,7 +250,6 @@ class GameplayScene is Scene {
       if (_match.result == "strike") return null
       return Split.count(mask) == 1 || (_match.split != null && _match.fresh) ? mask : null
     }
-    if (_match.fresh && !(state == Turn.settling && Split.count(mask) == 1)) return null
     var off = (_clock / Tuning.blinkTicks).floor % 2 == 1
     return off ? mask & (1023 - _match.movingMask) : mask
   }
@@ -289,11 +288,8 @@ class GameplayScene is Scene {
       var list = _match.rolls(_match.player)
       _streak = Score.streak(list)
       var stake = Stakes.line(_match.allRolls, _match.teams, _match.player)
-      var call = _match.split != null ? "SPLIT" : null
-      if (_match.leave != null) call = "%(Teams.tag(_match.player, _match.teams)) · %(_match.leave)"
-      if (call != null && _match.state != Turn.scoring) stake = stake == "" ? call : "%(call)  ·  %(stake)"
+      if (_match.split != null && _match.state != Turn.scoring) stake = stake == "" ? "SPLIT" : "SPLIT  ·  " + stake
       _board["stake"] = stake
-      _board["last"] = Stakes.last(list)
       _board["streak"] = _streak
       _board["broken"] = Stakes.broken(list)
     }
