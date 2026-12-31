@@ -14,8 +14,8 @@ class TitleScene is Scene {
   }
 
   setup() {
-    _players = 1
-    _teams = 0
+    _players = params.containsKey("players") ? params["players"] : 1
+    _teams = params.containsKey("teams") ? params["teams"] : 0
     _focus = 0
     Settings.apply()
     _look = World.new()
@@ -24,7 +24,10 @@ class TitleScene is Scene {
     Camera.fov = Tuning.fov
     Camera.position = Vec3.new(0, 1.7, 16.2)
     Camera.lookAt(Vec3.new(0, 1.6, 19.8))
-    if (Multiplayer.online) _players = Math.clamp(Multiplayer.playerCount, 1, Tuning.players)
+    if (Multiplayer.online) {
+      _players = Math.clamp(Multiplayer.playerCount, 1, Tuning.players)
+      if (!Teams.allowed(_teams).contains(_players)) _teams = 0
+    }
   }
 
   world() { _look }

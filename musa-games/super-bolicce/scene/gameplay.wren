@@ -98,6 +98,8 @@ class GameplayScene is Scene {
     follow_()
   }
 
+  leaveToTitle_() { Scene.goTo("scene/title.wren:TitleScene", {"players": _match.players, "teams": _match.teams}) }
+
   pause_() {
     BolicceAudio.quiet()
     _focus = Ui.move(_focus, 2, (any_(Button.down) ? 1 : 0) - (any_(Button.up) ? 1 : 0))
@@ -109,7 +111,7 @@ class GameplayScene is Scene {
       if (_focus == 0) {
         _paused = false
       } else {
-        Scene.goTo("scene/title.wren:TitleScene")
+        leaveToTitle_()
       }
     }
   }
@@ -129,7 +131,7 @@ class GameplayScene is Scene {
         _match.restart()
         BolicceAudio.machine()
       } else {
-        Scene.goTo("scene/title.wren:TitleScene")
+        leaveToTitle_()
       }
     }
     follow_()
