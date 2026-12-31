@@ -2,6 +2,7 @@ import "config/tuning" for Tuning
 import "logic/bars" for Bars
 import "logic/score" for Score
 import "logic/split" for Split
+import "logic/leave" for Leave
 import "config/dimensions" for Dimensions
 
 class Turn {
@@ -34,6 +35,7 @@ class Match {
   result { _result }
   gutter { _gutter }
   split { _split }
+  leave { _leave }
   fresh { _fresh }
 
   pinMask {
@@ -100,6 +102,7 @@ class Match {
     _changed = _rolls.count > 1
     _skipped = false
     _split = null
+    _leave = null
     _partyAt = 0
     prepare_()
   }
@@ -122,6 +125,7 @@ class Match {
       _table.keep(_standing)
     }
     _fresh = _newRack
+    _leave = _newRack ? null : Leave.name(_standing)
     _values = [0, 0, Tuning.forceMin, 0]
     _result = ""
     _gutter = 0
@@ -242,7 +246,7 @@ class Match {
   }
 
   save() {
-    return [_state, _t, _ticks, _slow, _quiet, _player, _rolls, _values, _standing, _newRack, _fresh, _result, _gutter, _teams, _changed, _skipped, _split, _partyAt]
+    return [_state, _t, _ticks, _slow, _quiet, _player, _rolls, _values, _standing, _newRack, _fresh, _result, _gutter, _teams, _changed, _skipped, _split, _partyAt, _leave]
   }
 
   load(s) {
@@ -264,5 +268,6 @@ class Match {
     _skipped = s[15]
     _split = s[16]
     _partyAt = s[17]
+    _leave = s[18]
   }
 }

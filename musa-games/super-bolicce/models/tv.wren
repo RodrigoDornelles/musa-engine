@@ -96,7 +96,8 @@ class Tv {
     __shake = waiting ? (view["frame"] % 2 == 0 ? 1 : 2) : 0
     var split = menu ? null : view["split"]
     var converted = result == "spare" && split != null
-    var big = result == "strike" || result == "spare"
+    var named = result == "spare" && view["leave"] != null
+    var big = result == "strike" || (result == "spare" && !named)
     var streak = menu || result != "strike" ? 0 : view["streak"]
     var party = !waiting && result != null && result != "over" && tick < view["party"]
     var ceremony = !waiting && result == "over" && view["celebrating"]
@@ -150,6 +151,8 @@ class Tv {
         menu_(screen, view)
       } else if (ceremony) {
         ceremony_(screen, view["rolls"], view["teams"], slide)
+      } else if (party && named) {
+        named_(screen, Teams.tag(player, view["teams"]), view["leave"], slide)
       } else if (party) {
         var note = view["broken"] ? "SEQUÊNCIA QUEBRADA" : null
         var text = result == "strike" ? Stakes.title(streak) : label_(result, fourth)
@@ -175,8 +178,10 @@ class Tv {
     } else if (ceremony) {
       grid_(__low, frame)
       bulbs_(__low, frame)
+    } else if (result == "strike") {
+      ticker_(__low, "%(Teams.tag(player, view["teams"]))  ·  STRIKE  ·  PLAY AGAIN!          ", frame)
     } else if (result != null) {
-      ticker_(__low, "%(Teams.tag(player, view["teams"]))  ·  %(result == "strike" ? Stakes.title(streak) : (split != null ? "SPLIT CONVERTIDO" : label_(result, fourth)))  ·  ", frame)
+      ticker_(__low, "%(Teams.tag(player, view["teams"]))  ·  %(split != null ? "SPLIT CONVERTIDO" : label_(result, fourth))  ·  ", frame)
     } else if (stake == "") {
       grid_(__low, frame)
     } else {
@@ -446,6 +451,14 @@ class Tv {
       var font = __row.width(labels[i]) > 214 ? __sum : __row
       button_(screen, font, labels[i], 20 + i * 246, 218, 226, 36, chosen == i, back, chosen == i ? soft : dim)
     }
+  }
+
+  static named_(screen, tag, name, slide) {
+    screen.clear(back)
+    var x = 256 - (slides_ - slide) * 170
+    center_(screen, __title, tag, 256, 40, neon)
+    var font = __big.width(name) > 490 ? __huge : __big
+    center_(screen, font, name, x, middle_(font, 40, 180), soft)
   }
 
   static party_(screen, text, slide, big, note, lit, asking) {

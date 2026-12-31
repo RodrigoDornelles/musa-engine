@@ -275,6 +275,7 @@ class GameplayScene is Scene {
     _board["frame"] = (_clock / Tuning.screenTicks).floor
     _board["celebrating"] = _match.celebrating
     _board["split"] = _match.split
+    _board["leave"] = _match.leave
     _board["party"] = _match.partyTicks
     _board["fresh"] = _match.fresh
     var asking = _match.prompting && !_paused
@@ -288,7 +289,9 @@ class GameplayScene is Scene {
       var list = _match.rolls(_match.player)
       _streak = Score.streak(list)
       var stake = Stakes.line(_match.allRolls, _match.teams, _match.player)
-      if (_match.split != null && _match.state != Turn.scoring) stake = stake == "" ? "SPLIT" : "SPLIT  ·  " + stake
+      var call = _match.split != null ? "SPLIT" : null
+      if (_match.leave != null) call = "%(Teams.tag(_match.player, _match.teams)) · %(_match.leave)"
+      if (call != null && _match.state != Turn.scoring) stake = stake == "" ? call : "%(call)  ·  %(stake)"
       _board["stake"] = stake
       _board["last"] = Stakes.last(list)
       _board["streak"] = _streak

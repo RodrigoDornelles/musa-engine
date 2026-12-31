@@ -4,6 +4,7 @@ import "logic/aim" for Aim
 import "logic/teams" for Teams
 import "logic/stakes" for Stakes
 import "logic/split" for Split
+import "logic/leave" for Leave
 import "logic/prompt" for Prompt
 import "logic/match" for Match, Turn
 import "config/tuning" for Tuning
@@ -106,6 +107,7 @@ class ScoreTests {
     table_(failures)
     stakes_(failures)
     splits_(failures)
+    leaves_(failures)
     prompt_(failures)
     party_(failures)
     return failures
@@ -184,6 +186,29 @@ class ScoreTests {
       wait_(match, 1)
       check_(failures, "%(case[0]) buttons after the party", match.prompting, true)
     }
+    table.world.destroy()
+  }
+
+  static leaves_(failures) {
+    check_(failures, "big four", Leave.name(rack_([4, 6, 7, 10])), "BIG FOUR")
+    check_(failures, "bedposts", Leave.name(rack_([7, 10])), "BEDPOSTS")
+    check_(failures, "greek church", Leave.name(rack_([4, 6, 7, 9, 10])), "GREEK CHURCH")
+    check_(failures, "sleeper", Leave.name(rack_([2, 8])), "SLEEPER")
+    check_(failures, "unnamed leave", Leave.name(rack_([4, 6, 7])), null)
+    check_(failures, "single pin has no name", Leave.name(rack_([10])), null)
+    var table = Table.new()
+    var match = Match.new(table, 1, 0)
+    var state = match.save()
+    state[0] = Turn.scoring
+    state[6] = [[6]]
+    state[8] = rack_([4, 6, 7, 10])
+    state[9] = false
+    state[10] = true
+    state[11] = "6"
+    match.load(state)
+    wait_(match, Tuning.okTicks)
+    match.update(true, false, 1 / 60)
+    check_(failures, "leave named before the spare ball", match.leave, "BIG FOUR")
     table.world.destroy()
   }
 
