@@ -300,7 +300,7 @@ class GameplayScene is Scene {
     Models.screen(shown, _tick, _match.player, _board)
     Models.glow(Game.time, !waiting && (shown == "strike" || shown == "spare" || _match.celebrating))
     if (!_paused && _match.state != Turn.scoring && _match.state != Turn.settling && _match.state != Turn.over) {
-      Hud.draw(_match, Multiplayer.online && Multiplayer.playerId != _match.player % _ports, _ports)
+      Hud.draw(_match, Multiplayer.online && Multiplayer.playerId != _match.player % _ports)
     }
     if (_paused) Hud.pause(_focus)
     Ui.veil(_clock)

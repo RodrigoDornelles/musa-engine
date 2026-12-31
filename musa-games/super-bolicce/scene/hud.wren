@@ -29,16 +29,14 @@ class Hud {
     return __zone
   }
 
-  static draw(match, waiting, ports) {
+  static draw(match, waiting) {
     var side = Teams.of(match.player, match.teams)
     var name = Teams.tag(match.player, match.teams)
     var width = Ui.font(0.05).width(name) / Screen.width
     Ui.rect(0.05, 0.05, width + 0.024, 0.074, panel)
     Ui.rect(0.05, 0.05, 0.005, 0.074, Palette.of(side))
     Ui.text(name, 0.064, 0.053, 0.05, Palette.of(side))
-    if (match.state == Turn.prepare && match.changed) {
-      turn_(match, ports, Palette.of(side))
-    } else if (match.aiming) {
+    if (match.aiming) {
       if (waiting) {
         wait_(match, Palette.of(side))
       } else {
@@ -47,14 +45,6 @@ class Hud {
     } else if (match.state == Turn.rolling && match.since < litTicks_ && !waiting) {
       bar_(match, 3, Bars.unit(3, match.locked(3)), Palette.of(side))
     }
-  }
-
-  static turn_(match, ports, color) {
-    var shared = match.players > ports
-    Ui.rect(0.28, 0.4, 0.44, shared ? 0.19 : 0.13, panel)
-    Ui.rect(0.28, 0.4, 0.44, 0.008, color)
-    Ui.center("VEZ DE %(Teams.tag(match.player, match.teams))", 0.5, 0.42, 0.085, color)
-    if (shared) Ui.center("controle %(match.player % ports + 1)", 0.5, 0.52, 0.045, white)
   }
 
   static wait_(match, color) {
