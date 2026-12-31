@@ -2,6 +2,7 @@ import "logic/score" for Score
 import "logic/bars" for Bars
 import "logic/aim" for Aim
 import "logic/teams" for Teams
+import "logic/stakes" for Stakes
 import "logic/table" for Table
 
 class ScoreTests {
@@ -98,6 +99,7 @@ class ScoreTests {
     check_(failures, "aim curves after 12m", Aim.x(0, 0, 6, 1, 18) > 0, true)
     check_(failures, "aim curves to the other side", Aim.x(0, 0, 6, -1, 18) < 0, true)
     table_(failures)
+    stakes_(failures)
     return failures
   }
 
@@ -116,11 +118,32 @@ class ScoreTests {
     table.world.destroy()
   }
 
+  static stakes_(failures) {
+    check_(failures, "strike passes the leader", Stakes.line([[3, 4], [9, 0]], 0, 0), "STRIKE VIRA O JOGO  ·  2 ATRÁS DE J2")
+    check_(failures, "strike alone does not pass", Stakes.line([[3, 4], [10, 9, 0]], 0, 0), "21 ATRÁS DE J2")
+    check_(failures, "strike short of the leader with a pending one", Stakes.line([[10], [9, 0, 9, 0, 9, 0, 9, 0]], 0, 0).contains("VIRA"), false)
+    check_(failures, "double pending passes", Stakes.line([[10, 10], [9, 0, 9, 0]], 0, 0), "STRIKE VIRA O JOGO  ·  VALE O TURKEY  ·  18 ATRÁS DE J2")
+    check_(failures, "no flip on a second ball", Stakes.line([[3], [9, 0]], 0, 0), "9 ATRÁS DE J2")
+    check_(failures, "leader with rival close", Stakes.line([[9, 0], [3, 4]], 0, 0), "J2 NA COLA  +2")
+    check_(failures, "tied", Stakes.line([[9, 0], [9, 0]], 0, 0), "EMPATADO COM J2")
+    check_(failures, "team lead", Stakes.line([[9, 0, 9, 0, 9, 0], [], [9, 0], []], 2, 0), "TIME A LIDERA POR 36")
+    check_(failures, "solo double", Stakes.line([[10]], 0, 0), "VALE O DOUBLE")
+    check_(failures, "solo quiet", Stakes.line([[3, 4]], 0, 0), "")
+    check_(failures, "sequence names", [1, 2, 3, 4].map {|n| Stakes.title(n) }.toList, ["STRIKE!", "DOUBLE!", "TURKEY!", "4 SEGUIDOS!"])
+    check_(failures, "sequence broken", Stakes.broken([10, 10, 4]), true)
+    check_(failures, "single strike is not broken", Stakes.broken([10, 4]), false)
+    check_(failures, "broken only once", Stakes.broken([10, 10, 4, 3]), false)
+    check_(failures, "last ball", Stakes.last(join_(zeros_, [10, 10])), true)
+    check_(failures, "not yet last ball", Stakes.last(join_(zeros_, [3])), false)
+    check_(failures, "fresh after spare", Stakes.fresh(join_(zeros_, [7, 3])), true)
+    check_(failures, "not fresh after 10th X4", Stakes.fresh(join_(zeros_, [10, 4])), false)
+  }
+
   static zeros_ { repeat_([0], 18) }
 
   static check_(failures, name, got, expected) {
     if (got.toString != expected.toString) failures.add("%(name): %(got), expected %(expected)")
   }
 
-  static count { cases_.count + 55 }
+  static count { cases_.count + 73 }
 }

@@ -2,6 +2,7 @@ import "config/fonts" for Fonts
 import "models/logo" for Logo
 import "logic/score" for Score
 import "logic/teams" for Teams
+import "logic/stakes" for Stakes
 import "scene/palette" for Palette
 
 class Tv {
@@ -21,8 +22,8 @@ class Tv {
       __sum = Fonts.get(21)
       __small = Fonts.get(18)
       __huge = Fonts.get(58)
+      __led = Fonts.get(46)
       __low = Canvas.new(width, 64)
-      __strip = Canvas.new(256, 64)
     }
     return __canvas
   }
@@ -34,7 +35,7 @@ class Tv {
       quad_(screen, 0, 192, 0.75),
       quad_(screen, 0, 160, 0.625),
       quad_(__low, 192, 256, 1),
-      quad_(__strip, 160, 256, 1)
+      quad_(__low, 160, 256, 1)
     ]
     __painted = false
     __drawn = null
@@ -86,7 +87,8 @@ class Tv {
   static paint(result, tick, player, data) {
     var menu = player == null
     var big = result == "strike" || result == "spare"
-    var party = result != null && result != "over" && tick < 80
+    var streak = menu || result != "strike" ? 0 : data[7]
+    var party = result != null && result != "over" && tick < Stakes.partyTicks(streak)
     var slide = party ? (tick / slideTicks_).floor.min(slides_) : slides_
     var first = menu ? data[0] : Score.signature(data[0])
     var second = data[1]
@@ -102,7 +104,12 @@ class Tv {
     }
     var changed = !__painted || __result != result || __party != party || __slide != slide || __player != player ||
         __first != first || __second != second || __third != third || __fourth != fourth || __stake != stake || __mode != mode
-    var moved = mode != "full" && (changed || __drawn != frame)
+    if (stake != "" && (!__painted || __stake != stake)) {
+      __parts = stake.split("  ·  ")
+      __start = frame
+    }
+    var beat = mode == "led" && stake != "" ? beat_(frame) : frame
+    var moved = mode != "full" && (changed || __drawn != beat)
     __painted = true
     __result = result
     __party = party
@@ -114,15 +121,17 @@ class Tv {
     __fourth = fourth
     __stake = stake
     __mode = mode
-    __drawn = frame
+    __drawn = beat
     if (changed) {
       var screen = canvas
       if (menu) {
         menu_(screen, data)
       } else if (party) {
-        party_(screen, label_(result, fourth), slide, big, result == "strike" && Score.again(data[0][player]))
+        var note = data[8] ? "SEQUÊNCIA QUEBRADA" : null
+        if (result == "strike" && Score.again(data[0][player])) note = "JOGA DE NOVO"
+        party_(screen, result == "strike" ? Stakes.title(streak) : label_(result, fourth), slide, big, note)
       } else if (result == null) {
-        turn_(screen, player, data[0], data[1], stake)
+        turn_(screen, player, data[0], data[1], stake, data[6])
       } else {
         board_(screen, result, player, data[0], data[1], data[2], fourth)
       }
@@ -132,11 +141,11 @@ class Tv {
       grid_(__low, frame)
       names_(__low, data[1], data[2])
     } else if (result != null) {
-      ticker_(__low, "%(Teams.tag(player, data[1]))  ·  %(label_(result, fourth))  ·  ", frame)
+      ticker_(__low, "%(Teams.tag(player, data[1]))  ·  %(result == "strike" ? Stakes.title(streak) : label_(result, fourth))  ·  ", frame)
     } else if (stake == "") {
-      grid_(__strip, frame)
+      grid_(__low, frame)
     } else {
-      led_(__strip, stake, frame)
+      led_(__low, beat)
     }
   }
 
@@ -184,28 +193,34 @@ class Tv {
     screen.rect(0, 0, w, 2, neon)
   }
 
-  static led_(screen, text, frame) {
+  static beat_(frame) {
+    var local = (frame - __start) % 36
+    var part = (((frame - __start) / 36).floor % __parts.count)
+    var shift = 0
+    if (local < 6) shift = (local - 6) / 6
+    if (local >= 30) shift = (local - 29) / 6
+    return part * 4096 + (shift * 512).floor
+  }
+
+  static led_(screen, beat) {
+    var part = ((beat + 2048) / 4096).floor
+    var shift = beat - part * 4096
+    var text = __parts[part]
     var off = Vec4.new(0.035, 0.008, 0.05, 1)
-    var mask = Vec4.new(0.035, 0.008, 0.05, 0.7)
+    var mask = Vec4.new(0.035, 0.008, 0.05, 0.65)
     screen.clear(off)
-    var line = "%(text)   ·   "
-    var span = __huge.width(line).ceil.max(1)
-    var x = frame * 9 % span - span
-    while (x < screen.width) {
-      screen.text(__huge, line, x, -8, Vec4.new(1, 0.5, 0.95, 1))
-      x = x + span
-    }
+    screen.text(__led, text, (256 - __led.width(text) / 2 + shift).floor, middle_(__led, 0, 64), Vec4.new(1, 0.5, 0.95, 1))
     var column = 0
-    while (column < screen.width) {
-      screen.rect(column, 0, 1, screen.height, mask)
+    while (column < width) {
+      screen.rect(column, 0, 1, 64, mask)
       column = column + 4
     }
     var row = 0
-    while (row < screen.height) {
-      screen.rect(0, row, screen.width, 1, mask)
+    while (row < 64) {
+      screen.rect(0, row, width, 1, mask)
       row = row + 4
     }
-    screen.rect(0, 0, screen.width, 2, neon)
+    screen.rect(0, 0, width, 2, neon)
   }
 
   static ticker_(screen, text, frame) {
@@ -296,7 +311,7 @@ class Tv {
 
   static score_(rolls) { Score.pending(rolls) ? "–" : "%(Score.total(rolls))" }
 
-  static turn_(screen, player, rolls, teams, stake) {
+  static turn_(screen, player, rolls, teams, stake, last) {
     var team = Teams.of(player, teams)
     var tint = Palette.of(team)
     var list = rolls[player]
@@ -310,21 +325,27 @@ class Tv {
     left_(screen, __big, Teams.tag(player, teams), 36, -16, tint)
     right_(screen, __big, score_(list), 488, -16, soft)
     screen.rect(36, 98, 452, 3, neon)
-    center_(screen, __huge, "FRAME %(Score.currentFrame(list) + 1)  BOLA %(Score.currentBall(list))", 264, middle_(__huge, 101, 59), soft)
+    if (last) {
+      chrome_(screen, "ÚLTIMA BOLA!", 264, 104, 56)
+    } else {
+      center_(screen, __huge, "FRAME %(Score.currentFrame(list) + 1)  BOLA %(Score.currentBall(list))", 264, middle_(__huge, 101, 59), soft)
+    }
   }
 
-  static party_(screen, text, slide, big, again) {
+  static party_(screen, text, slide, big, note) {
     screen.clear(back)
     var x = 256 - (slides_ - slide) * 170
     if (!big) {
       center_(screen, __big, text, x, middle_(__big, 0, height), soft)
+      if (note != null) center_(screen, __title, note, 256, 200, neon)
       return
     }
     faixa_(screen, 130)
     chrome_(screen, text, x, 0, 160)
-    if (again) {
-      screen.rect(146, 152, 220, 34, back)
-      center_(screen, __title, "JOGA DE NOVO", 256, middle_(__title, 152, 34), soft)
+    if (note != null) {
+      var span = __title.width(note).ceil + 28
+      screen.rect(256 - (span / 2).floor, 152, span, 34, back)
+      center_(screen, __title, note, 256, middle_(__title, 152, 34), soft)
     }
   }
 

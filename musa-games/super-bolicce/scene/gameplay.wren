@@ -11,6 +11,7 @@ import "scene/hud" for Hud
 import "scene/ui" for Ui
 import "logic/score" for Score
 import "logic/teams" for Teams
+import "logic/stakes" for Stakes
 import "models/glow" for Glow
 
 class GameplayScene is Scene {
@@ -32,7 +33,7 @@ class GameplayScene is Scene {
     _shown = null
     _tick = 0
     _clock = 0
-    _board = [_match.allRolls, _match.teams, -1, false, 0, ""]
+    _board = [_match.allRolls, _match.teams, -1, false, 0, "", false, 0, false]
     _streak = 0
     _streakKey = null
     _aimShot = [Vec3.new(0, 1.75, -5.8), Vec3.new(0, -0.35, 10.5)]
@@ -231,13 +232,18 @@ class GameplayScene is Scene {
     _board[2] = _match.finished ? _focus : -1
     _board[3] = _match.gutter != 0
     _board[4] = (_clock / Tuning.screenTicks).floor
-    Models.screen(shown, _tick, _match.player, _board)
     var key = Score.signature(_match.allRolls) * 8 + _match.player
     if (key != _streakKey) {
       _streakKey = key
-      _streak = Score.streak(_match.rolls(_match.player))
+      var list = _match.rolls(_match.player)
+      _streak = Score.streak(list)
+      _board[5] = Stakes.line(_match.allRolls, _match.teams, _match.player)
+      _board[6] = Stakes.last(list)
+      _board[7] = _streak
+      _board[8] = Stakes.broken(list)
     }
     Glow.streak = _streak
+    Models.screen(shown, _tick, _match.player, _board)
     Models.glow(Game.time, shown == "strike" || shown == "spare")
     if (!_paused && _match.state != Turn.scoring && _match.state != Turn.settling && _match.state != Turn.over) {
       Hud.draw(_match, Multiplayer.online && Multiplayer.playerId != _match.player % _ports, _ports)
