@@ -36,6 +36,8 @@ class Score {
     return closed(list[last], last) && list.count < 10 ? list.count : last
   }
 
+  static shownFrame(rolls, played) { played ? frames(rolls).count : currentFrame(rolls) + 1 }
+
   static currentBall(rolls) {
     var list = frames(rolls)
     var index = currentFrame(rolls)

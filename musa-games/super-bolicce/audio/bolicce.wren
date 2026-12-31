@@ -46,7 +46,7 @@ class BolicceAudio {
 
   static duck_(level) {
     var out = []
-    for (channel in 0..6) out.add("Control_c, %(channel), 11, %(level)")
+    for (channel in [0, 1, 2, 3, 4, 5, 6, 7, 8, 10]) out.add("Control_c, %(channel), 11, %(level)")
     Audio.midi(out.join("\n"))
   }
 

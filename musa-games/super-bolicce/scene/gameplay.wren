@@ -72,14 +72,15 @@ class GameplayScene is Scene {
       over_()
       return
     }
-    if (any_(Button.start)) {
+    var pausing = any_(Button.start)
+    for (event in _match.update(!pausing && turn_(Button.a), !pausing && turn_(Button.b), dt)) play_(event)
+    if (pausing) {
       _paused = true
       _focus = 0
       BolicceAudio.confirm()
       BolicceAudio.quiet()
       return
     }
-    for (event in _match.update(turn_(Button.a), turn_(Button.b), dt)) play_(event)
     var ball = _table.ball
     var p = ball.position
     var rolling = _match.state == Turn.rolling && _match.gutter == 0 && p.y < 0.13 && p.z < Tuning.laneEnd

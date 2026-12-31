@@ -74,6 +74,9 @@ class ScoreTests {
     check_(failures, "streak none", [Score.streak([]), Score.streak([10, 3]), Score.streak([0, 10])], [0, 0, 0])
     check_(failures, "streak 3", Score.streak([4, 5, 10, 10, 10]), 3)
     check_(failures, "streak 10th", Score.streak(List.filled(12, 10)), 12)
+    check_(failures, "shown frame after spare", Score.shownFrame([5, 5], true), 1)
+    check_(failures, "shown frame after open", Score.shownFrame([3, 4], true), 1)
+    check_(failures, "shown frame aiming", Score.shownFrame([3, 4], false), 2)
     check_(failures, "perfect", Score.total(List.filled(12, 10)), 300)
     for (step in 0...4) {
       check_(failures, "bar %(step) start point", (Bars.unit(step, Bars.value(step, 0)) * 1000).round, step == 2 ? 250 : 500)
@@ -92,5 +95,5 @@ class ScoreTests {
     if (got.toString != expected.toString) failures.add("%(name): %(got), expected %(expected)")
   }
 
-  static count { cases_.count + 40 }
+  static count { cases_.count + 43 }
 }

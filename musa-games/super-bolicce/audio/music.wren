@@ -136,7 +136,7 @@ class Music {
       __base = "normal"
       __pending = "combo2"
       gesture_("spare")
-    } else {
+    } else if (match.state == Turn.prepare || match.aiming) {
       __guttered = false
     }
   }

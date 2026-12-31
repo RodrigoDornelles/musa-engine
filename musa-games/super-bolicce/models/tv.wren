@@ -149,7 +149,7 @@ class Tv {
       var again = result == "strike" && Score.again(rolls[player])
       center_(screen, __title, again ? "STRIKE! DE NOVO" : label_(result), 256, 2, neon)
     }
-    if (result != "strike" || !Score.again(rolls[player])) right_(screen, __title, "FRAME %(Score.currentFrame(rolls[player]) + 1)", 504, 2, dim)
+    if (result != "strike" || !Score.again(rolls[player])) right_(screen, __title, "FRAME %(Score.shownFrame(rolls[player], result != null))", 504, 2, dim)
   }
 
   static board_(screen, result, player, rolls, teams, focus) {
