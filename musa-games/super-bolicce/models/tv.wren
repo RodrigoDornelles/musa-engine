@@ -179,7 +179,8 @@ class Tv {
       grid_(__low, frame)
       bulbs_(__low, frame)
     } else if (result == "strike") {
-      ticker_(__low, "%(Teams.tag(player, view["teams"]))  ·  STRIKE  ·  PLAY AGAIN!          ", frame)
+      var more = Score.done(view["rolls"][player]) ? "" : "  ·  PLAY AGAIN!"
+      ticker_(__low, "%(Teams.tag(player, view["teams"]))  ·  STRIKE%(more)          ", frame)
     } else if (result != null) {
       ticker_(__low, "%(Teams.tag(player, view["teams"]))  ·  %(split != null ? "SPLIT CONVERTIDO" : label_(result, fourth))  ·  ", frame)
     } else if (stake == "") {
