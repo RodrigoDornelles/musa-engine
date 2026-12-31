@@ -492,7 +492,7 @@ class Music {
     var base = __riffs[__style][bar]
     if (__style != "normal" || __variation == 0) return base
     var answer = bar % 2 == 1
-    if (__variation == 1 && answer) {
+    if (__variation == 1 && answer && base[0][0] < 8) {
       var out = base.where {|note| note[0] < 8 }.toList
       var last = out[-1]
       out[-1] = [last[0], last[1], last[2].min(8 - last[0])]
