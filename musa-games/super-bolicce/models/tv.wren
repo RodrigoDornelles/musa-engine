@@ -4,6 +4,7 @@ import "logic/score" for Score
 import "logic/teams" for Teams
 import "logic/stakes" for Stakes
 import "config/palette" for Palette
+import "config/tuning" for Tuning
 
 class Tv {
   static width { 512 }
@@ -440,7 +441,7 @@ class Tv {
       }
       return
     }
-    if (rolls.count > 2) left_(screen, __title, Teams.tag(player, 0), 14, 2, Palette.of(player))
+    left_(screen, __title, Teams.tag(player, 0), 14, 2, Palette.of(player))
     center_(screen, __title, again ? "STRIKE! DE NOVO" : label_(result, gutter), 256, 2, neon)
     if (!again) right_(screen, __title, "FRAME %(Score.shownFrame(rolls[player], true))", 504, 2, dim)
   }
@@ -454,11 +455,9 @@ class Tv {
     var order = over ? Teams.ranking(rolls, teams) : Teams.order(rolls.count, teams)
     var gap = 6
     var area = (over ? 216 : 254) - top - (teams > 0 ? (teams - 1) * gap : 0)
-    var few = rolls.count <= 2
-    var h = (area / rolls.count).floor.min(few ? 100 : 72)
-    var tall = h >= 50
-    var rowFont = h < 30 ? __sum : (few ? __title : __row)
-    var y = top
+    var h = (area / Tuning.players).floor
+    var rowFont = h < 30 ? __sum : __row
+    var y = top + ((area - rolls.count * h) / 2).floor
     var previous = -1
     for (i in order) {
       var team = Teams.of(i, teams)
@@ -472,8 +471,7 @@ class Tv {
       if (current) screen.rect(0, y, 512, h - 2, Palette.scale(team, 0.25))
       screen.rect(0, y, 4, h - 2, tint)
       var marks = Score.marks(rolls[i])
-      var totals = Score.cumulative(rolls[i])
-      var markY = tall ? y + (few ? 16 : 4) : middle_(rowFont, y, h - 2)
+      var markY = middle_(rowFont, y, h - 2)
       left_(screen, rowFont, Teams.tag(i, teams), 7, middle_(rowFont, y, h - 2), tint)
       var x = 70
       for (f in 0...10) {
@@ -485,7 +483,6 @@ class Tv {
           if (font.width(text) > w - 7) font = __sum
           if (font.width(text) > w - 7) font = __small
           center_(screen, font, text, x + w / 2 + 1, font == rowFont ? markY : markY + 3, soft)
-          if (tall) center_(screen, few ? __sum : __small, totals[f] == null ? "–" : "%(totals[f])", x + w / 2 + 1, y + h - (few ? 34 : 26), dim)
         }
         x = x + w
       }
