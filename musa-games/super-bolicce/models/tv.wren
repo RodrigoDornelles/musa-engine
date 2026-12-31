@@ -429,7 +429,7 @@ class Tv {
       }
       return
     }
-    left_(screen, __title, "J%(player + 1)", 14, 2, Palette.of(player))
+    if (rolls.count > 2) left_(screen, __title, "J%(player + 1)", 14, 2, Palette.of(player))
     center_(screen, __title, again ? "STRIKE! DE NOVO" : label_(result, gutter), 256, 2, neon)
     if (!again) right_(screen, __title, "FRAME %(Score.shownFrame(rolls[player], true))", 504, 2, dim)
   }
@@ -443,9 +443,10 @@ class Tv {
     var order = over ? Teams.ranking(rolls, teams) : Teams.order(rolls.count, teams)
     var gap = 6
     var area = (over ? 216 : 254) - top - (teams > 0 ? (teams - 1) * gap : 0)
-    var h = (area / rolls.count).floor.min(72)
+    var few = rolls.count <= 2
+    var h = (area / rolls.count).floor.min(few ? 100 : 72)
     var tall = h >= 50
-    var rowFont = h < 30 ? __sum : __row
+    var rowFont = h < 30 ? __sum : (few ? __title : __row)
     var y = top
     var previous = -1
     for (i in order) {
@@ -461,7 +462,7 @@ class Tv {
       screen.rect(0, y, 4, h - 2, tint)
       var marks = Score.marks(rolls[i])
       var totals = Score.cumulative(rolls[i])
-      var markY = tall ? y + 4 : middle_(rowFont, y, h - 2)
+      var markY = tall ? y + (few ? 16 : 4) : middle_(rowFont, y, h - 2)
       left_(screen, rowFont, Teams.tag(i, teams), 7, middle_(rowFont, y, h - 2), tint)
       var x = 70
       for (f in 0...10) {
@@ -473,7 +474,7 @@ class Tv {
           if (font.width(text) > w - 7) font = __sum
           if (font.width(text) > w - 7) font = __small
           center_(screen, font, text, x + w / 2 + 1, font == rowFont ? markY : markY + 3, soft)
-          if (tall) center_(screen, __small, totals[f] == null ? "–" : "%(totals[f])", x + w / 2 + 1, y + h - 26, dim)
+          if (tall) center_(screen, few ? __sum : __small, totals[f] == null ? "–" : "%(totals[f])", x + w / 2 + 1, y + h - (few ? 34 : 26), dim)
         }
         x = x + w
       }

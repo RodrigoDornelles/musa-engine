@@ -256,6 +256,7 @@ class GameplayScene is Scene {
     }
     if (!_paused && _match.ready) Hud.next(_match)
     if (_paused) Hud.pause(_focus)
+    Ui.veil(_clock)
   }
 
   save() { [_paused, _match.save(), _dropped, _pitted, _focus, _ports, _clock] }

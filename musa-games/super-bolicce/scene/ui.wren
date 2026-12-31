@@ -29,6 +29,10 @@ class Ui {
     Draw.text(font, label, x_(x) - (font.width(label) / 2).floor, top, focused ? white : dim)
   }
 
+  static veil(clock) {
+    if (clock < 24) rect(0, 0, 1, 1, Vec4.new(0, 0, 0, 1 - clock / 24))
+  }
+
   static hint(text) { center(text, 0.5, 0.892, 0.037, light) }
 
   static move(focus, count, step) {

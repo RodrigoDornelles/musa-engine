@@ -86,6 +86,7 @@ class TitleScene is Scene {
     Models.glow(Game.time, false)
     Ui.rect(0.2, 0.888, 0.6, 0.062, Ui.panel)
     Ui.hint("Direcional escolhe     A confirma     B volta")
+    Ui.veil(_clock)
   }
 
   save() { [_players, _teams, _focus, Settings.high, _clock] }
