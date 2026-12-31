@@ -4,7 +4,7 @@ class Tuning {
   static fov { 45 }
   static aimFov { 27 }
 
-  static haze { 2 }
+  static haze { 0 }
   static hazeRanges { [null, [8, 70], [4, 36], [3, 28]] }
   static hazePins { 0.15 }
   static hazeLane { 0.4 }
