@@ -5,6 +5,8 @@ import "logic/teams" for Teams
 import "logic/stakes" for Stakes
 import "logic/split" for Split
 import "logic/prompt" for Prompt
+import "logic/match" for Match, Turn
+import "config/tuning" for Tuning
 import "logic/table" for Table
 
 class ScoreTests {
@@ -105,6 +107,7 @@ class ScoreTests {
     stakes_(failures)
     splits_(failures)
     prompt_(failures)
+    party_(failures)
     return failures
   }
 
@@ -154,6 +157,40 @@ class ScoreTests {
       seen.add(step[1])
     }
     check_(failures, "mashing A never leaves", seen.contains("leave") || seen.contains("ask"), false)
+  }
+
+  static scoring_(match, table, result, rolls, split) {
+    var state = match.save()
+    state[0] = Turn.scoring
+    state[1] = 0
+    state[6] = [rolls]
+    state[11] = result
+    state[16] = split
+    match.load(state)
+  }
+
+  static wait_(match, ticks) {
+    for (i in 0...ticks) match.update(false, false, 1 / 60)
+  }
+
+  static party_(failures) {
+    var table = Table.new()
+    var match = Match.new(table, 1, 0)
+    for (case in [["strike", [10], null, Tuning.strikeLock, Tuning.strikeParty], ["strike", [10, 10, 10], null, Tuning.strikeLock, Tuning.turkeyParty],
+        ["spare", [5, 5], null, Tuning.spareLock, Tuning.spareParty], ["spare", [8, 2], "7-10", Tuning.strikeLock, Tuning.strikeParty],
+        ["3", [3], null, Tuning.okTicks, Tuning.okTicks]]) {
+      scoring_(match, table, case[0], case[1], case[2])
+      wait_(match, case[3] - 1)
+      check_(failures, "%(case[0]) locked", match.ready, false)
+      match.update(true, false, 1 / 60)
+      check_(failures, "%(case[0]) advances at the lock", match.state != Turn.scoring, true)
+      scoring_(match, table, case[0], case[1], case[2])
+      wait_(match, case[4] - 1)
+      check_(failures, "%(case[0]) buttons wait for the party", match.prompting, false)
+      wait_(match, 1)
+      check_(failures, "%(case[0]) buttons after the party", match.prompting, true)
+    }
+    table.world.destroy()
   }
 
   static splits_(failures) {

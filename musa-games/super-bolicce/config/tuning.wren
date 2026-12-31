@@ -40,6 +40,13 @@ class Tuning {
   static prepareTicks { 30 }
   static turnTicks { 70 }
   static okTicks { 45 }
+  static plainParty { 80 }
+  static strikeParty { 210 }
+  static doubleParty { 225 }
+  static turkeyParty { 240 }
+  static strikeLock { 150 }
+  static spareParty { 180 }
+  static spareLock { 120 }
   static overTicks { 120 }
   static skipTicks { 30 }
   static ceremonyTicks { 180 }

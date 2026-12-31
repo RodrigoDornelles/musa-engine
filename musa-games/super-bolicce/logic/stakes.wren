@@ -11,8 +11,6 @@ class Stakes {
     return "STRIKE!"
   }
 
-  static partyTicks(streak) { streak < 2 ? 80 : (streak == 2 ? 110 : 150) }
-
   static broken(rolls) { rolls.count > 0 && Score.streak(rolls) == 0 && Score.streak(rolls[0...-1]) >= 2 }
 
   static last(rolls) { Score.currentFrame(rolls) == 9 && Score.currentBall(rolls) == 3 }

@@ -89,7 +89,7 @@ class GameplayScene is Scene {
     var pausing = any_(Button.start)
     var accept = !pausing && turn_(Button.a)
     var back = !pausing && turn_(Button.b)
-    if (!_match.ready) {
+    if (!_match.prompting) {
       _choice = Prompt.go
     } else if (!pausing) {
       accept = prompt_(accept, back)
@@ -282,8 +282,9 @@ class GameplayScene is Scene {
     _board["frame"] = (_clock / Tuning.screenTicks).floor
     _board["celebrating"] = _match.celebrating
     _board["split"] = _match.split
+    _board["party"] = _match.partyTicks
     _board["fresh"] = _match.fresh
-    var asking = _match.ready && !_paused
+    var asking = _match.prompting && !_paused
     var following = asking ? _match.upcoming : null
     _board["choice"] = asking ? _choice : null
     _board["next"] = following == null || following == _match.player ? null : Teams.tag(following, _match.teams)

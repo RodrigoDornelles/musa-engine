@@ -98,7 +98,7 @@ class Tv {
     var converted = result == "spare" && split != null
     var big = result == "strike" || result == "spare"
     var streak = menu || result != "strike" ? 0 : view["streak"]
-    var party = !waiting && result != null && result != "over" && tick < (converted ? 150 : Stakes.partyTicks(streak))
+    var party = !waiting && result != null && result != "over" && tick < view["party"]
     var ceremony = !waiting && result == "over" && view["celebrating"]
     var slide = party || ceremony ? (tick / slideTicks_).floor.min(slides_) : slides_
     var first = menu ? view["focus"] : Score.signature(view["rolls"])
@@ -152,7 +152,6 @@ class Tv {
         ceremony_(screen, view["rolls"], view["teams"], slide)
       } else if (party) {
         var note = view["broken"] ? "SEQUÊNCIA QUEBRADA" : null
-        if (result == "strike" && Score.again(view["rolls"][player])) note = "JOGA DE NOVO"
         var text = result == "strike" ? Stakes.title(streak) : label_(result, fourth)
         if (converted) {
           text = "SPLIT!"
@@ -497,7 +496,6 @@ class Tv {
       }
       return
     }
-    var again = result == "strike" && Score.again(rolls[player])
     if (teams > 0) {
       var w = 512 / teams
       for (team in 0...teams) {
@@ -507,8 +505,8 @@ class Tv {
       return
     }
     left_(screen, __title, Teams.tag(player, 0), 14, 2, Palette.of(player))
-    center_(screen, __title, again ? "STRIKE! DE NOVO" : label_(result, gutter), 256, 2, neon)
-    if (!again) right_(screen, __title, "FRAME %(Score.shownFrame(rolls[player], true))", 504, 2, dim)
+    center_(screen, __title, label_(result, gutter), 256, 2, neon)
+    right_(screen, __title, "FRAME %(Score.shownFrame(rolls[player], true))", 504, 2, dim)
   }
 
   static board_(screen, result, player, rolls, teams, focus, gutter) {

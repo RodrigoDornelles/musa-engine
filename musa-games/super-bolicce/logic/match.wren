@@ -58,7 +58,23 @@ class Match {
   changed { _changed }
   partyTick { _t - _partyAt }
   waiting { (_state == Turn.scoring || _state == Turn.over) && partyTick < 0 }
-  ready { _state == Turn.scoring && partyTick >= Tuning.okTicks }
+  ready { _state == Turn.scoring && partyTick >= lockTicks }
+  prompting { _state == Turn.scoring && partyTick >= (big_ ? partyTicks : lockTicks) }
+  big_ { _result == "strike" || _result == "spare" }
+  converted_ { _result == "spare" && _split != null }
+
+  partyTicks {
+    if (converted_) return Tuning.strikeParty
+    if (_result == "spare") return Tuning.spareParty
+    if (_result != "strike") return Tuning.plainParty
+    var streak = Score.streak(_rolls[_player])
+    return streak < 2 ? Tuning.strikeParty : (streak == 2 ? Tuning.doubleParty : Tuning.turkeyParty)
+  }
+
+  lockTicks {
+    if (_result == "strike" || converted_) return Tuning.strikeLock
+    return _result == "spare" ? Tuning.spareLock : Tuning.okTicks
+  }
   finished { _state == Turn.over && partyTick >= Tuning.overTicks }
   celebrating { _state == Turn.over && !_skipped && partyTick < Tuning.ceremonyTicks }
   upcoming { Score.next(_rolls, _player) }
