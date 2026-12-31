@@ -117,6 +117,12 @@ class ScoreTests {
     only[1] = true
     table.pins[1].setVelocity([1, 0, 0])
     check_(failures, "standing pin moving waits", table.quiet(only), false)
+    check_(failures, "one pin wobbling is suspense", table.wobbling(only) != null, true)
+    table.pins[1].setVelocity([0, 0, 0])
+    check_(failures, "one pin still is not", table.wobbling(only), null)
+    table.pins[1].setVelocity([1, 0, 0])
+    only[2] = true
+    check_(failures, "two pins standing are not", table.wobbling(only), null)
     table.world.destroy()
   }
 
@@ -158,5 +164,5 @@ class ScoreTests {
     if (got.toString != expected.toString) failures.add("%(name): %(got), expected %(expected)")
   }
 
-  static count { cases_.count + 92 }
+  static count { cases_.count + 95 }
 }

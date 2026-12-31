@@ -34,6 +34,7 @@ class Match {
   result { _result }
   gutter { _gutter }
   split { _split }
+  lastPin { _state == Turn.settling ? _table.wobbling(_standing) : null }
   changed { _changed }
   partyTick { _t - _partyAt }
   waiting { (_state == Turn.scoring || _state == Turn.over) && partyTick < 0 }

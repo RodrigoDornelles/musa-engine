@@ -34,6 +34,7 @@ class GameplayScene is Scene {
     _shown = null
     _tick = 0
     _clock = 0
+    _suspense = null
     _board = {"stake": "", "last": false, "streak": 0, "broken": false}
     _streak = 0
     _streakKey = null
@@ -196,11 +197,17 @@ class GameplayScene is Scene {
       var k = Math.clamp((p.z - 12) / 4, 0, 1)
       return [Vec3.new(p.x * 0.5, 1.0 + 0.15 * k, Math.min(p.z - 2.5, 14.8)), Vec3.new(p.x * 0.5, 0.15 + 0.6 * k, Math.min(p.z + 5, 18.8))]
     }
+    if (state == Turn.settling && _suspense != null) return [Vec3.new(_suspense.x * 0.5, 1.35, _suspense.z - 1.7), _suspense]
     if (state == Turn.settling || state == Turn.scoring || state == Turn.over) return _deckShot
     return _aimShot
   }
 
   follow_() {
+    if (_match.state != Turn.settling) {
+      _suspense = null
+    } else if (_suspense == null) {
+      _suspense = _match.lastPin
+    }
     var shot = view_()
     var aiming = _match.aiming || _match.state == Turn.prepare
     var fov = aiming ? Tuning.aimFov : Tuning.fov
@@ -210,7 +217,7 @@ class GameplayScene is Scene {
       Camera.lookAt(shot[1])
       return
     }
-    var rate = aiming ? 0.2 : 0.1
+    var rate = aiming ? 0.2 : (_suspense == null ? 0.1 : 0.04)
     Camera.fov = Camera.fov + (fov - Camera.fov) * rate
     var now = Camera.state
     Camera.position = Vec3.new(now[0], now[1], now[2]).lerp(shot[0], rate)

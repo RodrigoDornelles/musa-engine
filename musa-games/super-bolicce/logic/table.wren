@@ -131,6 +131,17 @@ class Table {
     return true
   }
 
+  wobbling(standing) {
+    var last = null
+    for (i in 0..._pins.count) {
+      if (!standing[i] || fallen(i)) continue
+      if (last != null) return null
+      last = _pins[i]
+    }
+    if (last == null || (last.velocity.length < 0.05 && last.angularVelocity.length < 0.3)) return null
+    return last.position
+  }
+
   quiet(standing) {
     if (cleared_(standing)) return true
     for (i in 0..._pins.count) {
