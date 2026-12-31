@@ -24,9 +24,7 @@ class Lane {
     var edge = ((x.abs - 0.36) / (halfWidth - 0.36)).clamp(0, 1)
     var along = 0
     for (s in [[2.1, 0.8], [4.6, 1], [9.6, 0.8], [12.5, 0.5], [15, 0.35]]) along = along.max(s[1] * (1 - (z - s[0]).abs / 2.6).max(0))
-    var screen = 0
-    if (x.abs < 0.3) screen = (z - 6.4).abs < 0.1 || (z - 9.6).abs < 0.1 ? 0.5 : ((z - 8).abs < 0.1 ? 0.2 : 0)
-    return (edge * along).max(screen)
+    return edge * along
   }
 
   static tinted_(base, p, red, green, blue) { Vec4.new(base.x * (1 + red * p), base.y * (1 - green * p), base.z * (1 + blue * p), base.w) }
