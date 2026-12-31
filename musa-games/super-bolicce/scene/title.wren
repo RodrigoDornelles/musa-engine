@@ -17,6 +17,7 @@ class TitleScene is Scene {
     _players = params.containsKey("players") ? params["players"] : 1
     _teams = params.containsKey("teams") ? params["teams"] : 0
     _focus = 0
+    _clock = 0
     Settings.apply()
     _look = World.new()
     Venue.light(_look)
@@ -50,6 +51,7 @@ class TitleScene is Scene {
   }
 
   update(dt) {
+    _clock = _clock + 1
     BolicceAudio.update(0)
     Music.menu()
     Music.tick()
@@ -73,11 +75,12 @@ class TitleScene is Scene {
   draw() {
     if (!Models.ready || Models.high != Settings.high) Models.load(Settings.high)
     Models.scenery()
-    if (_menu == null) _menu = [0, 0, 0, ""]
+    if (_menu == null) _menu = [0, 0, 0, "", 0]
     _menu[0] = _focus
     _menu[1] = _teams
     _menu[2] = _players
     _menu[3] = Settings.label
+    _menu[4] = (_clock / Tuning.screenTicks).floor
     Models.screen(null, 0, null, _menu)
     Glow.streak = 0
     Models.glow(Game.time, false)
@@ -85,12 +88,13 @@ class TitleScene is Scene {
     Ui.hint("Direcional escolhe     A confirma     B volta")
   }
 
-  save() { [_players, _teams, _focus, Settings.high] }
+  save() { [_players, _teams, _focus, Settings.high, _clock] }
 
   load(state) {
     _players = state[0]
     _teams = state[1]
     _focus = state[2]
     Settings.restore(state[3])
+    _clock = state[4]
   }
 }

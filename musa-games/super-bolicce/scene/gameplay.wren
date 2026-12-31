@@ -31,7 +31,8 @@ class GameplayScene is Scene {
     _pitted = false
     _shown = null
     _tick = 0
-    _board = [_match.allRolls, _match.teams, -1, false]
+    _clock = 0
+    _board = [_match.allRolls, _match.teams, -1, false, 0, ""]
     _streak = 0
     _streakKey = null
     _aimShot = [Vec3.new(0, 1.75, -5.8), Vec3.new(0, -0.35, 10.5)]
@@ -73,6 +74,7 @@ class GameplayScene is Scene {
       pause_()
       return
     }
+    _clock = _clock + 1
     if (_match.state == Turn.over) {
       over_(dt)
       return
@@ -222,12 +224,13 @@ class GameplayScene is Scene {
     var ball = _table.ball
     if (ball.mask != 0) Models.ball(ball.position, ball.rotation, side)
     var shown = _match.state == Turn.scoring ? _match.result : (_match.state == Turn.over ? "over" : null)
-    _tick = shown == _shown ? _tick + 1 : 0
+    _tick = _match.state == Turn.scoring ? _match.since : 0
     _shown = shown
     _board[0] = _match.allRolls
     _board[1] = _match.teams
     _board[2] = _match.finished ? _focus : -1
     _board[3] = _match.gutter != 0
+    _board[4] = (_clock / Tuning.screenTicks).floor
     Models.screen(shown, _tick, _match.player, _board)
     var key = Score.signature(_match.allRolls) * 8 + _match.player
     if (key != _streakKey) {
@@ -243,7 +246,7 @@ class GameplayScene is Scene {
     if (_paused) Hud.pause(_focus)
   }
 
-  save() { [_paused, _match.save(), _dropped, _pitted, _focus, _ports] }
+  save() { [_paused, _match.save(), _dropped, _pitted, _focus, _ports, _clock] }
 
   load(state) {
     _paused = state[0]
@@ -252,5 +255,6 @@ class GameplayScene is Scene {
     _pitted = state[3]
     _focus = state[4]
     _ports = state[5]
+    _clock = state[6]
   }
 }

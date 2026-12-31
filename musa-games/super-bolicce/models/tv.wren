@@ -21,18 +21,48 @@ class Tv {
       __sum = Fonts.get(21)
       __small = Fonts.get(18)
       __huge = Fonts.get(58)
+      __low = Canvas.new(width, 64)
+      __strip = Canvas.new(256, 64)
     }
     return __canvas
   }
 
   static build() {
-    var up = Vec3.new(0, 1, 0)
-    var positions = [Vec3.new(halfWidth, bottom, z), Vec3.new(-halfWidth, bottom, z), Vec3.new(-halfWidth, top, z), Vec3.new(halfWidth, top, z)]
-    var uvs = [Vec2.new(0, 1), Vec2.new(1, 1), Vec2.new(1, 0), Vec2.new(0, 0)]
-    var model = Model.mesh(positions, [0, 1, 2, 0, 2, 3], Vec4.white, [up, up, up, up], uvs)
-    model.texture = canvas.texture
+    var screen = canvas
+    __models = [
+      quad_(screen, 0, 256, 1),
+      quad_(screen, 0, 192, 0.75),
+      quad_(screen, 0, 160, 0.625),
+      quad_(__low, 192, 256, 1),
+      quad_(__strip, 160, 256, 1)
+    ]
     __painted = false
+    __drawn = null
+    __mode = "full"
+    return __models
+  }
+
+  static quad_(screen, from, to, v) {
+    var up = Vec3.new(0, 1, 0)
+    var high = top - (top - bottom) * from / height
+    var low = top - (top - bottom) * to / height
+    var positions = [Vec3.new(halfWidth, low, z), Vec3.new(-halfWidth, low, z), Vec3.new(-halfWidth, high, z), Vec3.new(halfWidth, high, z)]
+    var uvs = [Vec2.new(0, v), Vec2.new(1, v), Vec2.new(1, 0), Vec2.new(0, 0)]
+    var model = Model.mesh(positions, [0, 1, 2, 0, 2, 3], Vec4.white, [up, up, up, up], uvs)
+    model.texture = screen.texture
     return model
+  }
+
+  static draw(at) {
+    if (__mode == "low") {
+      Draw.model(__models[1], at)
+      Draw.model(__models[3], at)
+    } else if (__mode == "led") {
+      Draw.model(__models[2], at)
+      Draw.model(__models[4], at)
+    } else {
+      Draw.model(__models[0], at)
+    }
   }
 
   static neon { Vec4.new(0.87, 0.02, 1.0, 1) }
@@ -50,36 +80,170 @@ class Tv {
     return result == "1" ? "1 PINO" : "%(result) PINOS"
   }
 
+  static slideTicks_ { 8 }
+  static slides_ { 3 }
+
   static paint(result, tick, player, data) {
+    var menu = player == null
     var big = result == "strike" || result == "spare"
     var party = result != null && result != "over" && tick < 80
-    var step = party && big ? (tick / 8).floor : 0
-    var menu = player == null
+    var slide = party ? (tick / slideTicks_).floor.min(slides_) : slides_
     var first = menu ? data[0] : Score.signature(data[0])
     var second = data[1]
     var third = data[2]
     var fourth = data[3]
-    if (__painted && __result == result && __party == party && __step == step && __player == player &&
-        __first == first && __second == second && __third == third && __fourth == fourth) return
+    var frame = data[4]
+    var stake = menu || result != null ? "" : data[5]
+    var mode = "full"
+    if (menu || (party && big)) {
+      mode = "low"
+    } else if (result == null) {
+      mode = "led"
+    }
+    var changed = !__painted || __result != result || __party != party || __slide != slide || __player != player ||
+        __first != first || __second != second || __third != third || __fourth != fourth || __stake != stake || __mode != mode
+    var moved = mode != "full" && (changed || __drawn != frame)
     __painted = true
     __result = result
     __party = party
-    __step = step
+    __slide = slide
     __player = player
     __first = first
     __second = second
     __third = third
     __fourth = fourth
-    var screen = canvas
-    if (menu) {
-      menu_(screen, data)
-    } else if (party) {
-      party_(screen, label_(result, fourth), result, step, big, result == "strike" && Score.again(data[0][player]))
-    } else if (result == null) {
-      turn_(screen, player, data[0], data[1])
-    } else {
-      board_(screen, result, player, data[0], data[1], data[2], fourth)
+    __stake = stake
+    __mode = mode
+    __drawn = frame
+    if (changed) {
+      var screen = canvas
+      if (menu) {
+        menu_(screen, data)
+      } else if (party) {
+        party_(screen, label_(result, fourth), slide, big, result == "strike" && Score.again(data[0][player]))
+      } else if (result == null) {
+        turn_(screen, player, data[0], data[1], stake)
+      } else {
+        board_(screen, result, player, data[0], data[1], data[2], fourth)
+      }
     }
+    if (!moved) return
+    if (menu) {
+      grid_(__low, frame)
+      names_(__low, data[1], data[2])
+    } else if (result != null) {
+      ticker_(__low, "%(Teams.tag(player, data[1]))  ·  %(label_(result, fourth))  ·  ", frame)
+    } else if (stake == "") {
+      grid_(__strip, frame)
+    } else {
+      led_(__strip, stake, frame)
+    }
+  }
+
+  static sky_(screen, horizon) {
+    screen.clear(back)
+    var bands = (horizon / 8).ceil
+    for (i in 0...bands) {
+      var t = i / bands
+      screen.rect(0, i * 8, width, 8, Vec4.new(0.04 + 0.22 * t, 0.015, 0.1 + 0.18 * t, 1))
+    }
+  }
+
+  static sun_(screen, horizon, radius, alpha) {
+    var y = horizon - radius
+    while (y < horizon) {
+      var drop = horizon - y
+      var half = (radius * radius - drop * drop).max(0).sqrt.floor
+      var t = 1 - drop / radius
+      var gap = t > 0.45 && (y / 6).floor % 2 == 0
+      if (!gap) screen.rect(256 - half, y, half * 2, 3, Vec4.new(1, 0.74 - 0.62 * t, 0.2 + 0.55 * t, alpha))
+      y = y + 3
+    }
+  }
+
+  static grid_(screen, frame) {
+    var w = screen.width
+    var h = screen.height
+    var unit = (w / 256).floor
+    screen.clear(Vec4.new(0.035, 0.008, 0.07, 1))
+    var color = Vec4.new(0.62, 0.08, 0.78, 1)
+    for (k in -6..6) {
+      var near = w / 2 + k * w / 7
+      var far = w / 2 + k * w / 26
+      var y = 0
+      while (y < h) {
+        var lean = (near - far) * 4 / h
+        screen.rect(far + (near - far) * y / h + lean.min(0), y, lean.abs + unit + 1, 4, color)
+        y = y + 4
+      }
+    }
+    for (i in 0...5) {
+      var t = (i + (frame % 5) / 5) / 5
+      screen.rect(0, t * t * h, w, t > 0.5 ? 3 : 2, color)
+    }
+    screen.rect(0, 0, w, 2, neon)
+  }
+
+  static led_(screen, text, frame) {
+    var off = Vec4.new(0.035, 0.008, 0.05, 1)
+    var mask = Vec4.new(0.035, 0.008, 0.05, 0.7)
+    screen.clear(off)
+    var line = "%(text)   ·   "
+    var span = __huge.width(line).ceil.max(1)
+    var x = frame * 9 % span - span
+    while (x < screen.width) {
+      screen.text(__huge, line, x, -8, Vec4.new(1, 0.5, 0.95, 1))
+      x = x + span
+    }
+    var column = 0
+    while (column < screen.width) {
+      screen.rect(column, 0, 1, screen.height, mask)
+      column = column + 4
+    }
+    var row = 0
+    while (row < screen.height) {
+      screen.rect(0, row, screen.width, 1, mask)
+      row = row + 4
+    }
+    screen.rect(0, 0, screen.width, 2, neon)
+  }
+
+  static ticker_(screen, text, frame) {
+    screen.clear(neon)
+    var span = __title.width(text).ceil.max(1)
+    var x = frame * 14 % span - span
+    var y = middle_(__title, 0, screen.height)
+    while (x < screen.width) {
+      screen.text(__title, text, x, y, back)
+      x = x + span
+    }
+    screen.rect(0, 0, screen.width, 3, soft)
+  }
+
+  static faixa_(screen, base) {
+    var colors = [Vec4.new(1, 0.16, 0.78, 1), Vec4.new(0.63, 0.16, 1, 1), Vec4.new(0.16, 0.47, 1, 1), Vec4.new(0, 0.86, 1, 1)]
+    for (i in 0...colors.count) {
+      var x = 0
+      while (x < width) {
+        screen.rect(x, base - x * 0.14 + i * 14, 8, 10, colors[i])
+        x = x + 8
+      }
+    }
+  }
+
+  static chrome_(screen, text, x, y, h) {
+    var font = __big.width(text) > 470 ? __huge : __big
+    var left = (x - font.width(text) / 2).floor
+    var top = middle_(font, y, h)
+    var edge = Vec4.new(0.12, 0, 0.2, 1)
+    for (dx in [-5, 5]) {
+      screen.text(font, text, left + dx, top - 4, edge)
+      screen.text(font, text, left + dx, top + 7, edge)
+    }
+    screen.text(font, text, left, top + 4, Vec4.new(1, 0.3, 0.85, 1))
+    screen.text(font, text, left, top + 2, Vec4.new(0.25, 0.35, 1, 1))
+    screen.text(font, text, left, top - 2, Vec4.new(0.45, 0.85, 1, 1))
+    screen.text(font, text, left, top, Vec4.new(0.96, 0.97, 1, 1))
   }
 
   static left_(screen, font, text, x, y, color) { screen.text(font, text, x, y, color) }
@@ -98,13 +262,21 @@ class Tv {
     var teams = data[1]
     var players = data[2]
     var quality = data[3]
-    screen.clear(back)
-    for (r in Logo.rects) screen.rect(256 + (r[0] - 160) * 0.42, 24 + (r[1] - 100) * 0.42, r[2] * 0.42, r[3] * 0.42, neon)
+    sky_(screen, 192)
+    sun_(screen, 192, 186, 0.85)
+    for (r in Logo.rects) screen.rect(256 + (r[0] - 160) * 0.42 - 3, 24 + (r[1] - 100) * 0.42 - 3, r[2] * 0.42 + 6, r[3] * 0.42 + 6, back)
+    for (r in Logo.rects) screen.rect(256 + (r[0] - 160) * 0.42, 24 + (r[1] - 100) * 0.42, r[2] * 0.42, r[3] * 0.42, soft)
     var items = ["JOGAR", "MODO    %(Teams.label(teams))", "JOGADORES    %(players)", "GRÁFICOS    %(quality)"]
     for (i in 0...items.count) {
       var text = focus == i && i > 0 ? "<  %(items[i])  >" : items[i]
-      row_(screen, text, 50 + i * 42, 42, focus == i)
+      var y = 48 + i * 36
+      screen.rect(66, y, 380, 33, focus == i ? neon : line)
+      screen.rect(68, y + 2, 376, 29, focus == i ? Vec4.new(0.5, 0.02, 0.6, 1) : Vec4.new(0.035, 0.02, 0.05, 0.86))
+      center_(screen, __row, text, 256, middle_(__row, y, 33), soft)
     }
+  }
+
+  static names_(screen, teams, players) {
     var parts = []
     for (side in 0...(teams == 0 ? players : teams)) {
       var names = "J%(side + 1)"
@@ -112,42 +284,47 @@ class Tv {
       parts.add(names)
     }
     var gap = teams == 0 ? 22 : 36
-    var width = -gap
-    for (part in parts) width = width + __sum.width(part) + gap
-    var x = 256 - (width / 2).floor
+    var span = -gap
+    for (part in parts) span = span + __sum.width(part) + gap
+    var x = 256 - (span / 2).floor
+    screen.rect(x - 14, 24, span + 28, 30, back)
     for (side in 0...parts.count) {
-      left_(screen, __sum, parts[side], x, 224, Palette.of(side))
+      left_(screen, __sum, parts[side], x, middle_(__sum, 24, 30), Palette.of(side))
       x = x + __sum.width(parts[side]) + gap
     }
   }
 
   static score_(rolls) { Score.pending(rolls) ? "–" : "%(Score.total(rolls))" }
 
-  static turn_(screen, player, rolls, teams) {
+  static turn_(screen, player, rolls, teams, stake) {
     var team = Teams.of(player, teams)
     var tint = Palette.of(team)
     var list = rolls[player]
-    screen.clear(back)
+    if (stake == "") {
+      sky_(screen, 160)
+      sun_(screen, 160, 118, 0.34)
+    } else {
+      screen.clear(back)
+    }
     screen.rect(0, 0, 16, height, tint)
-    left_(screen, __big, Teams.tag(player, teams), 36, 0, tint)
-    right_(screen, __big, score_(list), 488, 0, soft)
-    screen.rect(36, 138, 452, 3, neon)
-    center_(screen, __huge, "FRAME %(Score.currentFrame(list) + 1)  BOLA %(Score.currentBall(list))", 264, 154, soft)
+    left_(screen, __big, Teams.tag(player, teams), 36, -16, tint)
+    right_(screen, __big, score_(list), 488, -16, soft)
+    screen.rect(36, 98, 452, 3, neon)
+    center_(screen, __huge, "FRAME %(Score.currentFrame(list) + 1)  BOLA %(Score.currentBall(list))", 264, middle_(__huge, 101, 59), soft)
   }
 
-  static party_(screen, text, result, step, big, again) {
-    var flash = big && step < 6 && step % 2 == 1
-    screen.clear(flash ? neon : back)
-    var color = result == "strike" && !flash && step % 4 >= 2 ? neon : soft
-    screen.text(__big, text, ((width - __big.width(text)) / 2).floor, middle_(__big, 0, height), color)
-    if (again) center_(screen, __title, "JOGA DE NOVO", 256, 190, soft)
-    if (big) {
-      var edge = flash ? soft : neon
-      for (i in 0...33) {
-        var x = i * 16 + step * 4 % 16 - 16
-        screen.rect(x, 8, 8, 8, edge)
-        screen.rect(width - x - 8, height - 16, 8, 8, edge)
-      }
+  static party_(screen, text, slide, big, again) {
+    screen.clear(back)
+    var x = 256 - (slides_ - slide) * 170
+    if (!big) {
+      center_(screen, __big, text, x, middle_(__big, 0, height), soft)
+      return
+    }
+    faixa_(screen, 130)
+    chrome_(screen, text, x, 0, 160)
+    if (again) {
+      screen.rect(146, 152, 220, 34, back)
+      center_(screen, __title, "JOGA DE NOVO", 256, middle_(__title, 152, 34), soft)
     }
   }
 

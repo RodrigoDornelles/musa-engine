@@ -64,7 +64,7 @@ class Models {
     for (model in flat) {
       if (model != null) model.shader = __emit[0]
     }
-    for (model in [__tv] + (__signs == null ? [] : __signs)) model.shader = __emit[1]
+    for (model in __tv + (__signs == null ? [] : __signs)) model.shader = __emit[1]
     if (__spark != null) __spark.shader = __emit[0]
     __lane["floor"].shader = __emit[2].set("u_haze", Tuning.hazeLane)
   }
@@ -78,7 +78,7 @@ class Models {
 
   static release() {
     if (!ready) return
-    var list = __pins + (__pinMirrors == null ? [] : __pinMirrors) + [__tv, __halo, __reflection, __runner, __lamps, __spark, __rackShadow] + __balls + __ballMirrors + __tubes + (__signs == null ? [] : __signs) + (__beams == null ? [] : __beams) + [__holes, __venue, __lane["floor"], __lane["boards"], __lane["solid"], __lane["varnish"], __marks["position"], __marks["aim"], __marks["quad"]]
+    var list = __pins + (__pinMirrors == null ? [] : __pinMirrors) + __tv + [__halo, __reflection, __runner, __lamps, __spark, __rackShadow] + __balls + __ballMirrors + __tubes + (__signs == null ? [] : __signs) + (__beams == null ? [] : __beams) + [__holes, __venue, __lane["floor"], __lane["boards"], __lane["solid"], __lane["varnish"], __marks["position"], __marks["aim"], __marks["quad"]]
     for (model in list) {
       if (model != null) model.release()
     }
@@ -128,7 +128,7 @@ class Models {
 
   static screen(result, tick, player, rolls) {
     Tv.paint(result, tick, player, rolls)
-    Draw.model(__tv, __zero)
+    Tv.draw(__zero)
   }
 
   static neon_(time, side) {
