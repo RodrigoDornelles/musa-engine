@@ -51,7 +51,7 @@ class Match {
 
   movingMask {
     var out = 0
-    if (_state != Turn.rolling && _state != Turn.settling) return out
+    if (_state != Turn.rolling && _state != Turn.settling && _state != Turn.scoring) return out
     for (i in 0...10) {
       if (_standing[i] && !_table.fallen(i) && _table.moving(i)) out = out | (1 << i)
     }
@@ -62,7 +62,7 @@ class Match {
   partyTick { _t - _partyAt }
   waiting { (_state == Turn.scoring || _state == Turn.over) && partyTick < 0 }
   ready { _state == Turn.scoring && partyTick >= lockTicks }
-  prompting { _state == Turn.scoring && partyTick >= (big_ ? partyTicks : lockTicks) }
+  prompting { _state == Turn.scoring && partyTick >= partyTicks }
   big_ { _result == "strike" || _result == "spare" }
   converted_ { _result == "spare" && _split != null }
 

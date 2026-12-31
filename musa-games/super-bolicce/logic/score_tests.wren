@@ -175,7 +175,7 @@ class ScoreTests {
     var match = Match.new(table, 1, 0)
     for (case in [["strike", [10], null, Tuning.strikeLock, Tuning.strikeParty], ["strike", [10, 10, 10], null, Tuning.strikeLock, Tuning.turkeyParty],
         ["spare", [5, 5], null, Tuning.spareLock, Tuning.spareParty], ["spare", [8, 2], "7-10", Tuning.strikeLock, Tuning.strikeParty],
-        ["3", [3], null, Tuning.okTicks, Tuning.okTicks]]) {
+        ["3", [3], null, Tuning.okTicks, Tuning.plainParty]]) {
       scoring_(match, table, case[0], case[1], case[2])
       wait_(match, case[3] - 1)
       check_(failures, "%(case[0]) locked", match.ready, false)

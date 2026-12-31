@@ -246,13 +246,14 @@ class GameplayScene is Scene {
     var state = _match.state
     if (state == Turn.over) return null
     var mask = _match.pinMask
+    var off = (_clock / Tuning.blinkTicks).floor % 2 == 1
+    var shown = off ? mask & (1023 - _match.movingMask) : mask
     if (state == Turn.scoring) {
       if (_match.result == "spare") return _match.split == null ? null : Split.mask(_match.split)
       if (_match.result == "strike") return null
-      return _match.result == "miss" ? null : mask
+      return _match.result == "miss" ? null : shown
     }
-    var off = (_clock / Tuning.blinkTicks).floor % 2 == 1
-    return off ? mask & (1023 - _match.movingMask) : mask
+    return shown
   }
 
   draw() {
