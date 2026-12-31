@@ -48,6 +48,6 @@ class Tuning {
   static slowSpeed { 0.15 }
   static quietTicks { 30 }
   static settleTicks { 240 }
-  static screenTicks { 6 }
+  static screenTicks { 4 }
   static partyDelay { 0 }
 }

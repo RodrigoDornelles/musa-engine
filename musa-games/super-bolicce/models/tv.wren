@@ -212,18 +212,18 @@ class Tv {
       }
     }
     for (i in 0...5) {
-      var t = (i + (frame % 5) / 5) / 5
+      var t = (i + (frame % 8) / 8) / 5
       screen.rect(0, t * t * h, w, t > 0.5 ? 3 : 2, color)
     }
     screen.rect(0, 0, w, 2, neon)
   }
 
   static beat_(frame) {
-    var local = (frame - __start) % 36
-    var part = (((frame - __start) / 36).floor % __parts.count)
+    var local = (frame - __start) % 54
+    var part = (((frame - __start) / 54).floor % __parts.count)
     var shift = 0
-    if (local < 6) shift = (local - 6) / 6
-    if (local >= 30) shift = (local - 29) / 6
+    if (local < 9) shift = (local - 9) / 9
+    if (local >= 45) shift = (local - 44) / 9
     return part * 4096 + (shift * 512).floor
   }
 
@@ -251,7 +251,7 @@ class Tv {
   static ticker_(screen, text, frame) {
     screen.clear(neon)
     var span = __title.width(text).ceil.max(1)
-    var x = frame * 14 % span - span
+    var x = frame * 9 % span - span
     var y = middle_(__title, 0, screen.height)
     while (x < screen.width) {
       screen.text(__title, text, x, y, back)
@@ -264,7 +264,7 @@ class Tv {
     var x = 6
     var i = 0
     while (x < screen.width) {
-      var color = (i + frame) % 3 == 0 ? soft : line
+      var color = (i + (frame / 2).floor) % 3 == 0 ? soft : line
       screen.rect(x, 4, 8, 8, color)
       screen.rect(screen.width - x - 8, screen.height - 12, 8, 8, color)
       x = x + 24
