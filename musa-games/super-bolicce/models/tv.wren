@@ -84,21 +84,21 @@ class Tv {
   static slideTicks_ { 8 }
   static slides_ { 3 }
 
-  static paint(result, tick, player, data) {
+  static paint(result, tick, player, view) {
     var menu = player == null
-    var split = menu ? null : data[10]
+    var split = menu ? null : view["split"]
     var converted = result == "spare" && split != null
     var big = result == "strike" || result == "spare"
-    var streak = menu || result != "strike" ? 0 : data[7]
+    var streak = menu || result != "strike" ? 0 : view["streak"]
     var party = result != null && result != "over" && tick < (converted ? 150 : Stakes.partyTicks(streak))
-    var ceremony = result == "over" && data[9]
+    var ceremony = result == "over" && view["celebrating"]
     var slide = party || ceremony ? (tick / slideTicks_).floor.min(slides_) : slides_
-    var first = menu ? data[0] : Score.signature(data[0])
-    var second = data[1]
-    var third = data[2]
-    var fourth = data[3]
-    var frame = data[4]
-    var stake = menu || result != null ? "" : data[5]
+    var first = menu ? view["focus"] : Score.signature(view["rolls"])
+    var second = view["teams"]
+    var third = menu ? view["players"] : view["focus"]
+    var fourth = menu ? view["quality"] : view["gutter"]
+    var frame = view["frame"]
+    var stake = menu || result != null ? "" : view["stake"]
     var mode = "full"
     if (menu || ceremony || (party && big)) {
       mode = "low"
@@ -129,36 +129,36 @@ class Tv {
     if (changed) {
       var screen = canvas
       if (menu) {
-        menu_(screen, data)
+        menu_(screen, view)
       } else if (ceremony) {
-        ceremony_(screen, data[0], data[1], slide)
+        ceremony_(screen, view["rolls"], view["teams"], slide)
       } else if (party) {
-        var note = data[8] ? "SEQUÊNCIA QUEBRADA" : null
-        if (result == "strike" && Score.again(data[0][player])) note = "JOGA DE NOVO"
+        var note = view["broken"] ? "SEQUÊNCIA QUEBRADA" : null
+        if (result == "strike" && Score.again(view["rolls"][player])) note = "JOGA DE NOVO"
         var text = result == "strike" ? Stakes.title(streak) : label_(result, fourth)
         if (converted) {
           text = "SPLIT!"
           note = "%(split) CONVERTIDO"
-        } else if (split != null && !big && Score.currentBall(data[0][player]) == 2) {
+        } else if (split != null && !big && Score.currentBall(view["rolls"][player]) == 2) {
           note = text
           text = "SPLIT %(split)"
         }
         party_(screen, text, slide, big, note)
       } else if (result == null) {
-        turn_(screen, player, data[0], data[1], stake, data[6])
+        turn_(screen, player, view["rolls"], view["teams"], stake, view["last"])
       } else {
-        board_(screen, result, player, data[0], data[1], data[2], fourth)
+        board_(screen, result, player, view["rolls"], view["teams"], view["focus"], fourth)
       }
     }
     if (!moved) return
     if (menu) {
       grid_(__low, frame)
-      names_(__low, data[1], data[2])
+      names_(__low, view["teams"], view["players"])
     } else if (ceremony) {
       grid_(__low, frame)
       bulbs_(__low, frame)
     } else if (result != null) {
-      ticker_(__low, "%(Teams.tag(player, data[1]))  ·  %(result == "strike" ? Stakes.title(streak) : (data[10] != null ? "SPLIT CONVERTIDO" : label_(result, fourth)))  ·  ", frame)
+      ticker_(__low, "%(Teams.tag(player, view["teams"]))  ·  %(result == "strike" ? Stakes.title(streak) : (split != null ? "SPLIT CONVERTIDO" : label_(result, fourth)))  ·  ", frame)
     } else if (stake == "") {
       grid_(__low, frame)
     } else {
@@ -315,36 +315,37 @@ class Tv {
   static center_(screen, font, text, x, y, color) { screen.text(font, text, (x - font.width(text) / 2).floor, y, color) }
   static middle_(font, y, h) { y + ((h - font.lineHeight) / 2).floor }
 
-  static row_(screen, label, y, h, focused) {
-    screen.rect(56, y, 400, h - 4, focused ? neon : line)
-    screen.rect(58, y + 2, 396, h - 8, focused ? Vec4.new(0.5, 0.02, 0.6, 1) : back)
-    center_(screen, __title, label, 256, middle_(__title, y, h - 4), focused ? soft : dim)
+  static button_(screen, font, label, x, y, w, h, focused, idle, ink) {
+    screen.rect(x, y, w, h, focused ? neon : line)
+    screen.rect(x + 2, y + 2, w - 4, h - 4, focused ? Vec4.new(0.5, 0.02, 0.6, 1) : idle)
+    center_(screen, font, label, x + w / 2, middle_(font, y, h), ink)
   }
 
-  static menu_(screen, data) {
-    var focus = data[0]
-    var teams = data[1]
-    var players = data[2]
-    var quality = data[3]
+  static logo_(screen, y, scale, grow, color) {
+    for (r in Logo.rects) screen.rect(256 + (r[0] - 160) * scale - grow, y + (r[1] - 100) * scale - grow, r[2] * scale + grow * 2, r[3] * scale + grow * 2, color)
+  }
+
+  static menu_(screen, view) {
+    var focus = view["focus"]
+    var teams = view["teams"]
+    var players = view["players"]
+    var quality = view["quality"]
     sky_(screen, 192)
     sun_(screen, 192, 186, 0.85)
-    for (r in Logo.rects) screen.rect(256 + (r[0] - 160) * 0.42 - 3, 24 + (r[1] - 100) * 0.42 - 3, r[2] * 0.42 + 6, r[3] * 0.42 + 6, back)
-    for (r in Logo.rects) screen.rect(256 + (r[0] - 160) * 0.42, 24 + (r[1] - 100) * 0.42, r[2] * 0.42, r[3] * 0.42, soft)
+    logo_(screen, 24, 0.42, 3, back)
+    logo_(screen, 24, 0.42, 0, soft)
     var items = ["JOGAR", "MODO    %(Teams.label(teams))", "JOGADORES    %(players)", "GRÁFICOS    %(quality)"]
     for (i in 0...items.count) {
       var text = focus == i && i > 0 ? "<  %(items[i])  >" : items[i]
-      var y = 48 + i * 36
-      screen.rect(66, y, 380, 33, focus == i ? neon : line)
-      screen.rect(68, y + 2, 376, 29, focus == i ? Vec4.new(0.5, 0.02, 0.6, 1) : Vec4.new(0.035, 0.02, 0.05, 0.86))
-      center_(screen, __row, text, 256, middle_(__row, y, 33), soft)
+      button_(screen, __row, text, 66, 48 + i * 36, 380, 33, focus == i, Vec4.new(0.035, 0.02, 0.05, 0.86), soft)
     }
   }
 
   static names_(screen, teams, players) {
     var parts = []
     for (side in 0...(teams == 0 ? players : teams)) {
-      var names = "J%(side + 1)"
-      if (teams > 0) names = "%(Teams.name(side)): " + Teams.members(players, teams, side).map {|i| "J%(i + 1)" }.join(" ")
+      var names = Teams.tag(side, 0)
+      if (teams > 0) names = "%(Teams.name(side)): " + Teams.members(players, teams, side).map {|i| Teams.tag(i, 0) }.join(" ")
       parts.add(names)
     }
     var gap = teams == 0 ? 22 : 36
@@ -407,7 +408,7 @@ class Tv {
         if (winners.count > 1) {
           text = "EMPATE"
         } else {
-          text = teams == 0 ? "VENCEU J%(winners[0] + 1)" : "VENCEU O TIME %(Teams.name(winners[0]))"
+          text = teams == 0 ? "VENCEU %(Teams.tag(winners[0], 0))" : "VENCEU O TIME %(Teams.name(winners[0]))"
         }
       }
       var tint = rolls.count > 1 && winners.count == 1 ? Palette.of(winners[0]) : soft
@@ -429,7 +430,7 @@ class Tv {
       }
       return
     }
-    if (rolls.count > 2) left_(screen, __title, "J%(player + 1)", 14, 2, Palette.of(player))
+    if (rolls.count > 2) left_(screen, __title, Teams.tag(player, 0), 14, 2, Palette.of(player))
     center_(screen, __title, again ? "STRIKE! DE NOVO" : label_(result, gutter), 256, 2, neon)
     if (!again) right_(screen, __title, "FRAME %(Score.shownFrame(rolls[player], true))", 504, 2, dim)
   }
@@ -487,10 +488,7 @@ class Tv {
     if (over && focus >= 0) {
       var labels = ["JOGAR DE NOVO", "MENU"]
       for (i in 0...2) {
-        var x = 20 + i * 246
-        screen.rect(x, 218, 226, 36, focus == i ? neon : line)
-        screen.rect(x + 2, 220, 222, 32, focus == i ? Vec4.new(0.5, 0.02, 0.6, 1) : back)
-        center_(screen, __row, labels[i], x + 113, middle_(__row, 218, 36), focus == i ? soft : dim)
+        button_(screen, __row, labels[i], 20 + i * 246, 218, 226, 36, focus == i, back, focus == i ? soft : dim)
       }
     }
   }

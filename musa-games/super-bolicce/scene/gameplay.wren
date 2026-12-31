@@ -33,7 +33,7 @@ class GameplayScene is Scene {
     _shown = null
     _tick = 0
     _clock = 0
-    _board = [_match.allRolls, _match.teams, -1, false, 0, "", false, 0, false, false, null]
+    _board = {"stake": "", "last": false, "streak": 0, "broken": false}
     _streak = 0
     _streakKey = null
     _aimShot = [Vec3.new(0, 1.75, -5.8), Vec3.new(0, -0.35, 10.5)]
@@ -229,13 +229,13 @@ class GameplayScene is Scene {
     var shown = _match.state == Turn.scoring ? _match.result : (_match.state == Turn.over ? "over" : null)
     _tick = _match.state == Turn.scoring || _match.state == Turn.over ? _match.since : 0
     _shown = shown
-    _board[0] = _match.allRolls
-    _board[1] = _match.teams
-    _board[2] = _match.finished && !_match.celebrating ? _focus : -1
-    _board[3] = _match.gutter != 0
-    _board[4] = (_clock / Tuning.screenTicks).floor
-    _board[9] = _match.celebrating
-    _board[10] = _match.split
+    _board["rolls"] = _match.allRolls
+    _board["teams"] = _match.teams
+    _board["focus"] = _match.finished && !_match.celebrating ? _focus : -1
+    _board["gutter"] = _match.gutter != 0
+    _board["frame"] = (_clock / Tuning.screenTicks).floor
+    _board["celebrating"] = _match.celebrating
+    _board["split"] = _match.split
     var key = (Score.signature(_match.allRolls) * 8 + _match.player) * 16 + _match.state
     if (key != _streakKey) {
       _streakKey = key
@@ -243,10 +243,10 @@ class GameplayScene is Scene {
       _streak = Score.streak(list)
       var stake = Stakes.line(_match.allRolls, _match.teams, _match.player)
       if (_match.split != null && _match.state != Turn.scoring) stake = stake == "" ? "SPLIT %(_match.split)" : "SPLIT %(_match.split)  ·  " + stake
-      _board[5] = stake
-      _board[6] = Stakes.last(list)
-      _board[7] = _streak
-      _board[8] = Stakes.broken(list)
+      _board["stake"] = stake
+      _board["last"] = Stakes.last(list)
+      _board["streak"] = _streak
+      _board["broken"] = Stakes.broken(list)
     }
     Glow.streak = _streak
     Models.screen(shown, _tick, _match.player, _board)
