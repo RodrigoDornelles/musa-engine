@@ -4,6 +4,7 @@ import "logic/score" for Score
 import "logic/teams" for Teams
 import "logic/stakes" for Stakes
 import "logic/split" for Split
+import "logic/prompt" for Prompt
 import "config/palette" for Palette
 import "config/tuning" for Tuning
 
@@ -107,14 +108,16 @@ class Tv {
     var frame = view["frame"]
     var stake = menu || result != null ? "" : view["stake"]
     var lit = menu || waiting ? null : view["pins"]
+    var choice = menu || waiting || result == null || result == "over" ? null : view["choice"]
+    var following = choice == null ? null : view["next"]
     var mode = "full"
-    if (menu || ceremony || (party && big)) {
+    if (menu || ceremony || (party && big && choice == null)) {
       mode = "low"
     } else if (result == null) {
       mode = "led"
     }
     var changed = !__painted || __result != result || __party != party || __slide != slide || __player != player ||
-        __first != first || __second != second || __third != third || __fourth != fourth || __stake != stake || __mode != mode || __ceremony != ceremony || __waiting != waiting || __lit != lit
+        __first != first || __second != second || __third != third || __fourth != fourth || __stake != stake || __mode != mode || __ceremony != ceremony || __waiting != waiting || __lit != lit || __choice != choice || __following != following
     if (stake != "" && (!__painted || __stake != stake)) {
       __parts = stake.split("  ·  ")
       __start = frame
@@ -135,6 +138,8 @@ class Tv {
     __ceremony = ceremony
     __waiting = waiting
     __lit = lit
+    __choice = choice
+    __following = following
     __drawn = beat
     if (changed) {
       var screen = canvas
@@ -156,12 +161,13 @@ class Tv {
           note = null
           text = "SPLIT!"
         }
-        party_(screen, text, slide, big, note, lit)
+        party_(screen, text, slide, big, note, lit, choice != null)
       } else if (result == null) {
         turn_(screen, player, view["rolls"], view["teams"], stake, view["last"], lit)
       } else {
         board_(screen, result, player, view["rolls"], view["teams"], view["focus"], fourth)
       }
+      if (choice != null) prompt_(screen, choice, following)
     }
     if (!moved) return
     if (menu) {
@@ -427,18 +433,34 @@ class Tv {
     }
   }
 
-  static party_(screen, text, slide, big, note, lit) {
+  static prompt_(screen, choice, following) {
+    var asking = Prompt.asking(choice)
+    if (asking) {
+      screen.rect(0, 176, 512, 80, back)
+      screen.rect(0, 176, 512, 2, neon)
+      center_(screen, __title, "ABANDONAR A PARTIDA?", 256, middle_(__title, 180, 36), soft)
+    }
+    var go = following == null ? "CONTINUAR" : "CONTINUAR  ·  %(following)"
+    var labels = asking ? ["SIM, SAIR", "NÃO"] : ["MENU", go]
+    var chosen = choice == Prompt.go || choice == Prompt.stay ? 1 : 0
+    for (i in 0...2) {
+      var font = __row.width(labels[i]) > 214 ? __sum : __row
+      button_(screen, font, labels[i], 20 + i * 246, 218, 226, 36, chosen == i, back, chosen == i ? soft : dim)
+    }
+  }
+
+  static party_(screen, text, slide, big, note, lit, asking) {
     screen.clear(back)
     var x = 256 - (slides_ - slide) * 170
     if (!big && lit != null) {
       center_(screen, __big, text, x, -12, soft)
-      pins_(screen, lit, 136, 128, 40, 36, 16)
+      pins_(screen, lit, 136, 112, 40, 30, 13)
       return
     }
     if (!big) {
       var font = __big.width(text) > 490 ? __huge : __big
-      center_(screen, font, text, x, middle_(font, 0, height), soft)
-      if (note != null) center_(screen, __title, note, 256, 200, neon)
+      center_(screen, font, text, x, middle_(font, 0, asking ? 200 : height), soft)
+      if (note != null) center_(screen, __title, note, 256, asking ? 170 : 200, neon)
       return
     }
     faixa_(screen, 130)
@@ -497,7 +519,7 @@ class Tv {
     screen.rect(0, top - 4, 512, 2, neon)
     var order = over ? Teams.ranking(rolls, teams) : Teams.order(rolls.count, teams)
     var gap = 6
-    var area = (over ? 216 : 254) - top - (teams > 0 ? (teams - 1) * gap : 0)
+    var area = 216 - top - (teams > 0 ? (teams - 1) * gap : 0)
     var h = (area / Tuning.players).floor
     var rowFont = h < 30 ? __sum : __row
     var y = top + ((area - rolls.count * h) / 2).floor

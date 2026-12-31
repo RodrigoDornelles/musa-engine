@@ -7,12 +7,14 @@ import "models/models" for Models
 import "models/venue" for Venue
 import "audio/bolicce" for BolicceAudio
 import "audio/music" for Music
+import "audio/bank" for Bank
 import "scene/hud" for Hud
 import "scene/ui" for Ui
 import "logic/score" for Score
 import "logic/teams" for Teams
 import "logic/stakes" for Stakes
 import "logic/split" for Split
+import "logic/prompt" for Prompt
 import "models/glow" for Glow
 import "config/dimensions" for Dimensions
 
@@ -30,6 +32,7 @@ class GameplayScene is Scene {
     _ports = Multiplayer.online ? Math.clamp(Multiplayer.playerCount, 1, Tuning.ports) : Math.min(_match.players, Tuning.ports)
     _paused = false
     _focus = 0
+    _choice = Prompt.go
     _dropped = false
     _pitted = false
     _shown = null
@@ -84,7 +87,15 @@ class GameplayScene is Scene {
       return
     }
     var pausing = any_(Button.start)
-    for (event in _match.update(!pausing && turn_(Button.a), !pausing && turn_(Button.b), dt)) play_(event)
+    var accept = !pausing && turn_(Button.a)
+    var back = !pausing && turn_(Button.b)
+    if (!_match.ready) {
+      _choice = Prompt.go
+    } else if (!pausing) {
+      accept = prompt_(accept, back)
+      if (accept == null) return
+    }
+    for (event in _match.update(accept, back, dt)) play_(event)
     if (pausing) {
       _paused = true
       _focus = 0
@@ -120,6 +131,18 @@ class GameplayScene is Scene {
         leaveToTitle_()
       }
     }
+  }
+
+  prompt_(accept, back) {
+    var step = Prompt.step(_choice, turn_(Button.left), turn_(Button.right), accept, back)
+    if (step[0] != _choice && step[1] == null) Bank.tick.play(100, 0, 1)
+    _choice = step[0]
+    if (step[1] == "ask") BolicceAudio.confirm()
+    if (step[1] == "cancel") BolicceAudio.cancel()
+    if (step[1] != "leave") return step[1] == "advance"
+    BolicceAudio.confirm()
+    leaveToTitle_()
+    return null
   }
 
   over_(dt) {
@@ -260,6 +283,10 @@ class GameplayScene is Scene {
     _board["celebrating"] = _match.celebrating
     _board["split"] = _match.split
     _board["fresh"] = _match.fresh
+    var asking = _match.ready && !_paused
+    var following = asking ? _match.upcoming : null
+    _board["choice"] = asking ? _choice : null
+    _board["next"] = following == null || following == _match.player ? null : Teams.tag(following, _match.teams)
     var waiting = _match.waiting
     var key = (Score.signature(_match.allRolls) * 8 + _match.player) * 16 + _match.state
     if (key != _streakKey && !waiting) {
@@ -281,13 +308,12 @@ class GameplayScene is Scene {
     if (!_paused && _match.state != Turn.scoring && _match.state != Turn.settling && _match.state != Turn.over) {
       Hud.draw(_match, Multiplayer.online && Multiplayer.playerId != _match.player % _ports, _ports)
     }
-    if (!_paused && _match.ready) Hud.next(_match)
     if (!_paused && _suspense != null && lit != null) Hud.pins(lit)
     if (_paused) Hud.pause(_focus)
     Ui.veil(_clock)
   }
 
-  save() { [_paused, _match.save(), _dropped, _pitted, _focus, _ports, _clock] }
+  save() { [_paused, _match.save(), _dropped, _pitted, _focus, _ports, _clock, _choice] }
 
   load(state) {
     _paused = state[0]
@@ -297,5 +323,6 @@ class GameplayScene is Scene {
     _focus = state[4]
     _ports = state[5]
     _clock = state[6]
+    _choice = state[7]
   }
 }

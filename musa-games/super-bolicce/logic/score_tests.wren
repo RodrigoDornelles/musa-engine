@@ -4,6 +4,7 @@ import "logic/aim" for Aim
 import "logic/teams" for Teams
 import "logic/stakes" for Stakes
 import "logic/split" for Split
+import "logic/prompt" for Prompt
 import "logic/table" for Table
 
 class ScoreTests {
@@ -103,6 +104,7 @@ class ScoreTests {
     table_(failures)
     stakes_(failures)
     splits_(failures)
+    prompt_(failures)
     return failures
   }
 
@@ -130,6 +132,29 @@ class ScoreTests {
   }
 
   static rack_(pins) { (1..10).map {|n| pins.contains(n) }.toList }
+
+  static press_(choice, keys) {
+    return Prompt.step(choice, keys.contains("left"), keys.contains("right"), keys.contains("a"), keys.contains("b"))
+  }
+
+  static prompt_(failures) {
+    check_(failures, "A continues by default", press_(Prompt.go, ["a"]), [Prompt.go, "advance"])
+    check_(failures, "left picks menu", press_(Prompt.go, ["left"]), [Prompt.menu, null])
+    check_(failures, "left twice stays on menu", press_(Prompt.menu, ["left"]), [Prompt.menu, null])
+    check_(failures, "menu asks with no selected", press_(Prompt.menu, ["a"]), [Prompt.stay, "ask"])
+    check_(failures, "A on the question keeps playing", press_(Prompt.stay, ["a"]), [Prompt.go, "cancel"])
+    check_(failures, "B closes the question", press_(Prompt.quit, ["b"]), [Prompt.menu, "cancel"])
+    check_(failures, "yes needs a direction", press_(Prompt.stay, ["left"]), [Prompt.quit, null])
+    check_(failures, "yes leaves", press_(Prompt.quit, ["a"]), [Prompt.go, "leave"])
+    var choice = Prompt.go
+    var seen = []
+    for (i in 0...6) {
+      var step = press_(choice, ["a"])
+      choice = step[0]
+      seen.add(step[1])
+    }
+    check_(failures, "mashing A never leaves", seen.contains("leave") || seen.contains("ask"), false)
+  }
 
   static splits_(failures) {
     check_(failures, "diagram mask", Split.mask("7-10"), (1 << 6) | (1 << 9))

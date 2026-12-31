@@ -63,19 +63,6 @@ class Hud {
     Ui.center("AGUARDE %(Teams.tag(match.player, match.teams))", 0.5, 0.882, 0.045, color)
   }
 
-  static next(match) {
-    var player = match.upcoming
-    var text = "A  continuar"
-    var color = white
-    if (player != null && player != match.player) {
-      text = "A  vez de %(Teams.tag(player, match.teams))"
-      color = Palette.of(Teams.of(player, match.teams))
-    }
-    var width = Ui.font(0.045).width(text) / Screen.width
-    Ui.rect(0.5 - width / 2 - 0.02, 0.875, width + 0.04, 0.075, panel)
-    Ui.center(text, 0.5, 0.882, 0.045, color)
-  }
-
   static labels_ {
     if (__labels == null) __labels = ["POSIÇÃO", "ÂNGULO", "FORÇA", "EFEITO"]
     return __labels
