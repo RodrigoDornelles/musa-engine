@@ -1,4 +1,5 @@
 import "models/shape" for Shape
+import "config/palette" for Palette
 
 class Materials {
   static on { true }
@@ -61,7 +62,7 @@ class Materials {
     for (edge in [inner, inner + width - rim]) {
       var glow = style == 3 && edge == inner
       shape.bake = glow ? null : Fn.new {|p| light.call(p.z) }
-      shape.color = glow ? Vec4.new(0.87, 0.02, 1.0, 1) : lip
+      shape.color = glow ? Palette.neon : lip
       shape.sheet([Math.min(side * edge, side * (edge + rim)), Math.max(side * edge, side * (edge + rim))], zs, Fn.new {|x, z| Vec3.new(x, 0, z) }, Vec3.new(0, 1, 0))
       shape.bake = null
     }

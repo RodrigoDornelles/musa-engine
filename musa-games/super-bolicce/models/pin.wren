@@ -1,22 +1,17 @@
 import "models/shape" for Shape
 import "models/skins" for Skins
+import "config/dimensions" for Dimensions
 
 class Pin {
-  static height { 0.381 }
-  static radius { 0.0605 }
+  static height { Dimensions.pinHeight }
+  static radius { Dimensions.pinRadius }
   static mass { 1.53 }
   static size { [0.121, 0.381, 0.121] }
-  static rowDepth { 0.264 }
-  static spacing { 0.3048 }
-  static headZ { 18.288 }
+  static rowDepth { Dimensions.pinRowDepth }
+  static spacing { Dimensions.pinSpacing }
+  static headZ { Dimensions.headPin }
 
-  static spots {
-    var list = []
-    for (row in 0...4) {
-      for (i in 0..row) list.add(Vec3.new((row / 2 - i) * spacing, height / 2, headZ + row * rowDepth))
-    }
-    return list
-  }
+  static spots { Dimensions.pinSpots }
 
   static build(high) { build(high, null) }
 

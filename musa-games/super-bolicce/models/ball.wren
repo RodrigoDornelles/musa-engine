@@ -1,17 +1,14 @@
 import "models/shape" for Shape
 import "models/skins" for Skins
+import "config/dimensions" for Dimensions
+import "config/palette" for Palette
 
 class Ball {
-  static radius { 0.109 }
+  static radius { Dimensions.ballRadius }
   static mass { 6.35 }
 
-  static colors { 6 }
-  static color(index) {
-    if (__palette == null) {
-      __palette = [[0.62, 0.04, 0.72], [0.82, 0.8, 0.73], [0.78, 0.53, 0.07], [0.07, 0.24, 0.85], [0.04, 0.52, 0.22], [0.78, 0.05, 0.04]].map {|c| Vec4.new(c[0], c[1], c[2], 1) }.toList
-    }
-    return __palette[index % __palette.count]
-  }
+  static colors { Palette.sides }
+  static color(index) { Palette.ball(index) }
 
   static build(high) { build(high, 0) }
   static build(high, index) {

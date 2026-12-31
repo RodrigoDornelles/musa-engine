@@ -1,18 +1,19 @@
 import "models/shape" for Shape
 import "models/wood" for Wood
 import "models/materials" for Materials
+import "config/dimensions" for Dimensions
 
 class Lane {
-  static halfWidth { 0.527 }
-  static gutterWidth { 0.235 }
+  static halfWidth { Dimensions.laneHalf }
+  static gutterWidth { Dimensions.gutterWidth }
   static gutterDepth { 0.06 }
-  static outerX { 0.762 }
+  static outerX { Dimensions.outerX }
   static railX { 0.85 }
   static wallWidth { 0.05 }
-  static end { 19.156 }
+  static end { Dimensions.laneEnd }
   static approach { 4.57 }
-  static pitEnd { 19.85 }
-  static pitDepth { 0.75 }
+  static pitEnd { Dimensions.pitEnd }
+  static pitDepth { Dimensions.pitDepth }
   static wallStart { 17.7 }
   static underDepth { 0.5 }
   static reflectionAlpha { 0.72 }

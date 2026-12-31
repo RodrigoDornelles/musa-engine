@@ -5,7 +5,7 @@ import "config/tuning" for Tuning
 import "logic/teams" for Teams
 import "logic/match" for Turn
 import "scene/ui" for Ui
-import "scene/palette" for Palette
+import "config/palette" for Palette
 
 class Hud {
   static white {

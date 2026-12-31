@@ -3,10 +3,11 @@ import "models/logo" for Logo
 import "models/lane" for Lane
 import "models/tv" for Tv
 import "config/tuning" for Tuning
+import "config/palette" for Palette
 
 class Venue {
   static clear { Vec4.new(0.032, 0.032, 0.038, 1) }
-  static neon { Vec4.new(0.87, 0.02, 1.0, 1) }
+  static neon { Palette.neon }
   static wallX { 3.0 }
   static wallTop { 2.5 }
   static ceiling { 3.0 }

@@ -3,7 +3,7 @@ import "models/logo" for Logo
 import "logic/score" for Score
 import "logic/teams" for Teams
 import "logic/stakes" for Stakes
-import "scene/palette" for Palette
+import "config/palette" for Palette
 
 class Tv {
   static width { 512 }
@@ -68,7 +68,7 @@ class Tv {
     }
   }
 
-  static neon { Vec4.new(0.87, 0.02, 1.0, 1) }
+  static neon { Palette.neon }
   static soft { Vec4.new(0.95, 0.92, 0.97, 1) }
   static dim { Vec4.new(0.6, 0.57, 0.66, 1) }
   static back { Vec4.new(0.035, 0.02, 0.05, 1) }

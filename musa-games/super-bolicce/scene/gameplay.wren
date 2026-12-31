@@ -13,6 +13,7 @@ import "logic/score" for Score
 import "logic/teams" for Teams
 import "logic/stakes" for Stakes
 import "models/glow" for Glow
+import "config/dimensions" for Dimensions
 
 class GameplayScene is Scene {
   construct new() {
@@ -91,9 +92,9 @@ class GameplayScene is Scene {
     }
     var ball = _table.ball
     var p = ball.position
-    var rolling = _match.state == Turn.rolling && _match.gutter == 0 && p.y < 0.13 && p.z < Tuning.laneEnd
+    var rolling = _match.state == Turn.rolling && _match.gutter == 0 && p.y < 0.13 && p.z < Dimensions.laneEnd
     BolicceAudio.update(rolling ? ball.velocity.length : 0)
-    if (_match.state == Turn.rolling && !_pitted && p.z > Tuning.laneEnd && p.y < -0.05) {
+    if (_match.state == Turn.rolling && !_pitted && p.z > Dimensions.laneEnd && p.y < -0.05) {
       BolicceAudio.pit(-p.x)
       _pitted = true
     }

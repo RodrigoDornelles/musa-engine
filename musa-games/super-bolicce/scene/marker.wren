@@ -4,6 +4,7 @@ import "config/tuning" for Tuning
 import "logic/aim" for Aim
 import "models/shape" for Shape
 import "models/pin" for Pin
+import "config/dimensions" for Dimensions
 
 class Marker {
   static count { 4 }
@@ -101,8 +102,8 @@ class Marker {
     var z = from
     while (z <= end) {
       var x = Aim.x(lat, angle, force, spin, z)
-      var out = x.abs > Tuning.laneHalf
-      if (out) x = x.sign * Tuning.laneHalf
+      var out = x.abs > Dimensions.laneHalf
+      if (out) x = x.sign * Dimensions.laneHalf
       Draw.model(__dot, Vec3.new(-x, 0.012, z), Vec3.zero, Vec3.new((1 + z / 12) * (out ? 2.5 : 1), 1, 1 + z / 5))
       if (out) return
       z = z + dotSpacing

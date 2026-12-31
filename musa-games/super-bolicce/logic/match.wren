@@ -2,6 +2,7 @@ import "config/tuning" for Tuning
 import "logic/bars" for Bars
 import "logic/score" for Score
 import "logic/split" for Split
+import "config/dimensions" for Dimensions
 
 class Turn {
   static prepare { 0 }
@@ -143,7 +144,7 @@ class Match {
     var p = ball.position
     if (_gutter != 0) {
       _table.rideGutter(_gutter)
-    } else if (p.x.abs > Tuning.laneHalf && p.z < Tuning.laneEnd) {
+    } else if (p.x.abs > Dimensions.laneHalf && p.z < Dimensions.laneEnd) {
       _gutter = p.x < 0 ? -1 : 1
       _table.dropIntoGutter(_gutter)
       events.add("gutter")

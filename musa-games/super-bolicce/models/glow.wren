@@ -2,12 +2,13 @@ import "models/shape" for Shape
 import "models/lane" for Lane
 import "models/logo" for Logo
 import "models/tv" for Tv
+import "config/palette" for Palette
 
 class Glow {
   static beamsOn { __beamsOn == null ? true : __beamsOn }
   static beamsOn=(value) { __beamsOn = value }
 
-  static neon(alpha) { Vec4.new(0.87, 0.02, 1.0, alpha) }
+  static neon(alpha) { Palette.neon(alpha) }
 
   static quad_(shape, points, colors) {
     var up = Vec3.new(0, 1, 0)
