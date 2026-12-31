@@ -3,7 +3,6 @@ import "models/shape" for Shape
 import "models/ball" for Ball
 import "models/lane" for Lane
 import "models/venue" for Venue
-import "models/marks" for Marks
 import "models/wood" for Wood
 import "models/skins" for Skins
 import "models/tv" for Tv
@@ -28,7 +27,6 @@ class Models {
     var venue = Venue.build(high)
     __venue = venue[0]
     __lamps = venue[1]
-    __marks = Marks.build()
     __tv = Tv.build()
     __halo = high ? Glow.halo() : null
     __tubes = [Venue.sign(-1), Venue.sign(1)]
@@ -78,7 +76,7 @@ class Models {
 
   static release() {
     if (!ready) return
-    var list = __pins + (__pinMirrors == null ? [] : __pinMirrors) + __tv + [__halo, __reflection, __runner, __lamps, __spark, __rackShadow] + __balls + __ballMirrors + __tubes + (__signs == null ? [] : __signs) + (__beams == null ? [] : __beams) + [__holes, __venue, __lane["floor"], __lane["boards"], __lane["solid"], __lane["varnish"], __marks["position"], __marks["aim"], __marks["quad"]]
+    var list = __pins + (__pinMirrors == null ? [] : __pinMirrors) + __tv + [__halo, __reflection, __runner, __lamps, __spark, __rackShadow] + __balls + __ballMirrors + __tubes + (__signs == null ? [] : __signs) + (__beams == null ? [] : __beams) + [__holes, __venue, __lane["floor"], __lane["boards"], __lane["solid"], __lane["varnish"]]
     for (model in list) {
       if (model != null) model.release()
     }
@@ -296,24 +294,5 @@ class Models {
 
   static reflect_(model, position, rotation) {
     if (over_(position) && position.y < 0.3) Draw.reflection(model, position, rotation, __one)
-  }
-
-  static positionMark(lat) { Draw.model(__marks["position"], Vec3.new(-lat, 0.006, -0.05)) }
-
-  static aimLine(lat, degrees) { Draw.model(__marks["aim"], Vec3.new(-lat, 0.008, 0), Vec3.new(0, -Math.radians(degrees), 0), __one) }
-
-  static meter(center, width, height, value) { meter(center, width, height, value, 0.5, 0) }
-
-  static meter(center, width, height, value, sweet, sweetSize) {
-    bar_(center, width + height * 0.3, height * 1.3, 0, Vec4.new(0.03, 0.03, 0.05, 1))
-    bar_(center, width, height, 0.002, Vec4.new(0.25, 0.27, 0.36, 1))
-    if (sweetSize > 0) bar_(center + Vec3.new((0.5 - sweet) * width, 0, 0), sweetSize * width, height, 0.004, Vec4.new(0.2, 0.8, 0.3, 1))
-    bar_(center + Vec3.new((0.5 - Math.clamp(value, 0, 1)) * width, 0, 0), height * 0.35, height * 1.7, 0.006, Vec4.new(1.0, 0.9, 0.2, 1))
-  }
-
-  static bar_(center, width, height, lift, tint) {
-    var quad = __marks["quad"]
-    quad.tint = tint
-    Draw.model(quad, Vec3.new(center.x, center.y, center.z - lift), __zero, Vec3.new(width, height, 1))
   }
 }

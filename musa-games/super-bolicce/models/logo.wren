@@ -1,22 +1,6 @@
 class Logo {
   static rects { [[30, 50, 260, 10], [30, 60, 10, 30], [280, 60, 10, 30], [50, 70, 20, 20], [80, 70, 20, 20], [110, 70, 10, 20], [150, 70, 10, 20], [170, 70, 40, 10], [220, 70, 50, 10], [170, 80, 10, 10], [220, 80, 10, 10], [260, 80, 10, 10], [30, 100, 10, 50], [50, 100, 10, 30], [70, 100, 10, 20], [90, 100, 10, 30], [110, 100, 10, 30], [150, 100, 10, 30], [170, 100, 40, 10], [220, 100, 50, 10], [280, 100, 10, 50], [200, 110, 10, 20], [220, 110, 10, 20], [260, 110, 10, 20], [120, 120, 30, 10], [170, 120, 30, 10], [40, 140, 240, 10]] }
 
-  static add(shape, center, right, width, color) { add(shape, center, right, width, width * 100 / 260, color) }
-
-  static add(shape, center, right, width, height, color) {
-    var scale = width / 260
-    var rise = height / 100
-    shape.color = color
-    for (r in rects) {
-      var left = right * ((r[0] - 160) * scale)
-      var across = right * (r[2] * scale)
-      var top = Vec3.new(0, (100 - r[1]) * rise, 0)
-      var down = Vec3.new(0, -r[3] * rise, 0)
-      var a = center + left + top + down
-      shape.lit(a, a + across, a + across - down, a - down)
-    }
-  }
-
   static tube(shape, center, right, normal, width, height) {
     var sx = width / 260
     var sy = height / 100

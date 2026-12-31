@@ -132,7 +132,6 @@ class Lane {
       }
     }
 
-    solid.color = Vec4.new(0.04, 0.04, 0.05, 1)
     solid.color = Vec4.new(0.006, 0.006, 0.008, 1)
     solid.top(-outerX, outerX, end, pitEnd, -pitDepth)
     solid.front(-halfWidth, halfWidth, -pitDepth, -underDepth, end)
