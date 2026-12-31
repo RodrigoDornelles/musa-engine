@@ -85,6 +85,9 @@ class ScoreTests {
     check_(failures, "next repeats after strike", Score.next([[10], []], 0), 0)
     check_(failures, "next skips finished", Score.next([repeat_([0], 20), repeat_([0], 18), repeat_([0], 20)], 2), 1)
     check_(failures, "next ends the game", Score.next([repeat_([0], 20), repeat_([0], 20)], 1), null)
+    check_(failures, "ranking individual", Teams.ranking(six, 0), [0, 2, 4, 5, 3, 1])
+    check_(failures, "ranking teams", Teams.ranking(six, 2), [0, 2, 4, 5, 3, 1])
+    check_(failures, "pending total", [Score.pending([]), Score.pending([10]), Score.pending([3, 4])], [false, true, false])
     check_(failures, "perfect", Score.total(List.filled(12, 10)), 300)
     for (step in 0...4) {
       check_(failures, "bar %(step) start point", (Bars.unit(step, Bars.value(step, 0)) * 1000).round, step == 2 ? 250 : 500)
@@ -119,5 +122,5 @@ class ScoreTests {
     if (got.toString != expected.toString) failures.add("%(name): %(got), expected %(expected)")
   }
 
-  static count { cases_.count + 52 }
+  static count { cases_.count + 55 }
 }

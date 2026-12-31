@@ -31,7 +31,7 @@ class GameplayScene is Scene {
     _pitted = false
     _shown = null
     _tick = 0
-    _board = [_match.allRolls, _match.teams, -1]
+    _board = [_match.allRolls, _match.teams, -1, false]
     _streak = 0
     _streakKey = null
     _aimShot = [Vec3.new(0, 1.75, -5.8), Vec3.new(0, -0.35, 10.5)]
@@ -225,6 +225,7 @@ class GameplayScene is Scene {
     _board[0] = _match.allRolls
     _board[1] = _match.teams
     _board[2] = _match.finished ? _focus : -1
+    _board[3] = _match.gutter != 0
     Models.screen(shown, _tick, _match.player, _board)
     var key = Score.signature(_match.allRolls) * 8 + _match.player
     if (key != _streakKey) {

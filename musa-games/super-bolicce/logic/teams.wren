@@ -54,6 +54,24 @@ class Teams {
     return out
   }
 
+  static sorted_(list, score) {
+    var out = []
+    for (item in list) {
+      var at = 0
+      while (at < out.count && score.call(out[at]) >= score.call(item)) at = at + 1
+      out.insert(at, item)
+    }
+    return out
+  }
+
+  static ranking(rolls, teams) {
+    var own = Fn.new {|i| Score.total(rolls[i]) }
+    if (teams == 0) return sorted_((0...rolls.count).toList, own)
+    var out = []
+    for (team in sorted_((0...teams).toList, Fn.new {|t| total(rolls, teams, t) })) out.addAll(sorted_(members(rolls.count, teams, team), own))
+    return out
+  }
+
   static winners(rolls, teams) {
     var count = teams == 0 ? rolls.count : teams
     var best = -1

@@ -111,6 +111,8 @@ class Score {
     return total
   }
 
+  static pending(rolls) { rolls.count > 0 && cumulative(rolls)[0] == null }
+
   static marks(rolls) {
     var out = []
     var list = frames(rolls)
