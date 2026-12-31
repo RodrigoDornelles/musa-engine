@@ -31,6 +31,7 @@ class Match {
   rolls(player) { _rolls[player] }
   result { _result }
   gutter { _gutter }
+  changed { _changed }
   ready { _state == Turn.scoring && _t >= Tuning.okTicks }
   finished { _state == Turn.over && _t >= Tuning.overTicks }
   upcoming { Score.next(_rolls, _player) }
@@ -53,6 +54,7 @@ class Match {
     _ticks = 0
     _slow = 0
     _quiet = 0
+    _changed = _rolls.count > 1
     prepare_()
   }
 
@@ -80,7 +82,7 @@ class Match {
     var events = []
     if (_state == Turn.prepare) {
       _t = _t + 1
-      if (_t >= Tuning.prepareTicks) enter_(Turn.position)
+      if (_t >= (_changed ? Tuning.turnTicks : Tuning.prepareTicks)) enter_(Turn.position)
     } else if (aiming) {
       aim_(accept, back, events)
     } else if (_state == Turn.rolling) {
@@ -171,6 +173,7 @@ class Match {
   advance_(events) {
     var list = Score.frames(_rolls[_player])
     var last = list.count - 1
+    var before = _player
     if (Score.closed(list[last], last)) {
       _newRack = true
       var next = upcoming
@@ -181,12 +184,13 @@ class Match {
       }
       _player = next
     }
+    _changed = before != _player
     prepare_()
     events.add("rack")
   }
 
   save() {
-    return [_state, _t, _ticks, _slow, _quiet, _player, _rolls, _values, _standing, _newRack, _fresh, _result, _gutter, _teams]
+    return [_state, _t, _ticks, _slow, _quiet, _player, _rolls, _values, _standing, _newRack, _fresh, _result, _gutter, _teams, _changed]
   }
 
   load(s) {
@@ -204,5 +208,6 @@ class Match {
     _result = s[11]
     _gutter = s[12]
     _teams = s[13]
+    _changed = s[14]
   }
 }

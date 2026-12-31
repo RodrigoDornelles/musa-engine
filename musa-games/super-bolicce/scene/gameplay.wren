@@ -233,7 +233,9 @@ class GameplayScene is Scene {
     }
     Glow.streak = _streak
     Models.glow(Game.time, shown == "strike" || shown == "spare")
-    if (_match.state != Turn.scoring && _match.state != Turn.settling && _match.state != Turn.over) Hud.draw(_match)
+    if (_match.state != Turn.scoring && _match.state != Turn.settling && _match.state != Turn.over) {
+      Hud.draw(_match, Multiplayer.online && Multiplayer.playerId != _match.player % _ports, _ports)
+    }
     if (_match.ready) Hud.next(_match)
     if (_paused) Hud.pause(_focus)
   }

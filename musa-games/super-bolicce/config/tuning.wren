@@ -46,6 +46,7 @@ class Tuning {
   static spinStart { 12 }
 
   static prepareTicks { 30 }
+  static turnTicks { 70 }
   static okTicks { 45 }
   static overTicks { 120 }
   static throwTicks { 600 }

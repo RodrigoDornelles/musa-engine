@@ -1,5 +1,6 @@
 import "logic/bars" for Bars
 import "logic/teams" for Teams
+import "logic/match" for Turn
 import "scene/ui" for Ui
 import "scene/palette" for Palette
 
@@ -30,14 +31,35 @@ class Hud {
 
   static rect_(x, y, width, height, color) { Draw.rect(x_(x), y_(y), x_(width), y_(height), color) }
 
-  static draw(match) {
+  static draw(match, waiting, ports) {
     var side = Teams.of(match.player, match.teams)
     var name = Teams.tag(match.player, match.teams)
     var width = font_(0.05).width(name) / Screen.width
     rect_(0.015, 0.022, width + 0.024, 0.074, panel)
     rect_(0.015, 0.022, 0.005, 0.074, Palette.of(side))
     text_(name, 0.029, 0.025, 0.05, Palette.of(side))
-    if (match.aiming) bar_(match.step, match.current, Palette.of(side))
+    if (match.state == Turn.prepare && match.changed) {
+      turn_(match, ports, Palette.of(side))
+    } else if (match.aiming) {
+      if (waiting) {
+        wait_(match, Palette.of(side))
+      } else {
+        bar_(match.step, match.current, Palette.of(side))
+      }
+    }
+  }
+
+  static turn_(match, ports, color) {
+    var shared = match.players > ports
+    rect_(0.28, 0.4, 0.44, shared ? 0.19 : 0.13, panel)
+    rect_(0.28, 0.4, 0.44, 0.008, color)
+    center_("VEZ DE %(Teams.tag(match.player, match.teams))", 0.5, 0.42, 0.085, color)
+    if (shared) center_("controle %(match.player % ports + 1)", 0.5, 0.52, 0.045, white)
+  }
+
+  static wait_(match, color) {
+    rect_(0.33, 0.875, 0.34, 0.075, panel)
+    center_("AGUARDE %(Teams.tag(match.player, match.teams))", 0.5, 0.882, 0.045, color)
   }
 
   static next(match) {
