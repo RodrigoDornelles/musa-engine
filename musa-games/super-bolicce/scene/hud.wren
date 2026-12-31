@@ -4,9 +4,18 @@ import "scene/ui" for Ui
 import "scene/palette" for Palette
 
 class Hud {
-  static white { Vec4.white }
-  static line { Vec4.new(0.62, 0.64, 0.72, 1) }
-  static panel { Vec4.new(0.01, 0.01, 0.02, 0.85) }
+  static white {
+    if (__white == null) __white = Vec4.white
+    return __white
+  }
+  static line {
+    if (__line == null) __line = Vec4.new(0.62, 0.64, 0.72, 1)
+    return __line
+  }
+  static panel {
+    if (__panel == null) __panel = Vec4.new(0.01, 0.01, 0.02, 0.85)
+    return __panel
+  }
 
   static font_(size) { Font.default((Screen.height * size).floor.max(8)) }
   static x_(value) { (Screen.width * value).floor }
@@ -31,10 +40,15 @@ class Hud {
     if (match.aiming) bar_(match.step, match.current, Palette.of(side))
   }
 
+  static labels_ {
+    if (__labels == null) __labels = ["POSICAO", "ANGULO", "FORCA", "EFEITO"]
+    return __labels
+  }
+
   static bar_(step, value, color) {
     var unit = Math.clamp(Bars.unit(step, value), 0, 1)
     rect_(0.31, 0.89, 0.38, 0.095, panel)
-    center_(["POSICAO", "ANGULO", "FORCA", "EFEITO"][step], 0.5, 0.897, 0.03, white)
+    center_(labels_[step], 0.5, 0.897, 0.03, white)
     rect_(0.33, 0.953, 0.34, 0.008, line)
     rect_(0.499, 0.944, 0.002, 0.026, line)
     rect_(0.33 + 0.34 * unit - 0.006, 0.938, 0.012, 0.038, white)

@@ -1,7 +1,15 @@
 import "config/tuning" for Tuning
 
 class Bars {
-  static period(step) { [120, 108, 84, 96][step] }
+  static period(step) {
+    if (__periods == null) __periods = [120, 108, 84, 96]
+    return __periods[step]
+  }
+
+  static range_(step) {
+    if (__ranges == null) __ranges = [Tuning.latRange, Tuning.angleRange, 0, 1]
+    return __ranges[step]
+  }
 
   static value(step, t) {
     var u = (t % period(step)) / period(step)
@@ -10,7 +18,7 @@ class Bars {
       return Tuning.forceMin + (Tuning.forceMax - Tuning.forceMin) * (w < 0.5 ? 2 * w : 2 - 2 * w)
     }
     var tri = u < 0.25 ? 4 * u : (u < 0.75 ? 2 - 4 * u : 4 * u - 4)
-    return tri * [Tuning.latRange, Tuning.angleRange, 0, 1][step]
+    return tri * range_(step)
   }
 
   static lock(step, t) {
@@ -21,6 +29,6 @@ class Bars {
 
   static unit(step, value) {
     if (step == 2) return (value - Tuning.forceMin) / (Tuning.forceMax - Tuning.forceMin)
-    return (value / [Tuning.latRange, Tuning.angleRange, 0, 1][step] + 1) / 2
+    return (value / range_(step) + 1) / 2
   }
 }

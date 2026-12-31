@@ -31,6 +31,11 @@ class GameplayScene is Scene {
     _pitted = false
     _shown = null
     _tick = 0
+    _board = [_match.allRolls, _match.teams, -1]
+    _streak = 0
+    _streakKey = null
+    _aimShot = [Vec3.new(0, 1.75, -5.8), Vec3.new(0, 0, 10.5)]
+    _deckShot = [Vec3.new(0, 1.95, 15.5), Vec3.new(0, 0.95, 19.8)]
     light_(_table.world)
     _still = World.new()
     light_(_still)
@@ -177,8 +182,8 @@ class GameplayScene is Scene {
     if (state == Turn.rolling) {
       return [Vec3.new(p.x * 0.5, 1.0, Math.min(p.z - 2.5, 15.2)), Vec3.new(p.x * 0.5, 0.15, Math.min(p.z + 5, 18.8))]
     }
-    if (state == Turn.settling || state == Turn.scoring || state == Turn.over) return [Vec3.new(0, 1.95, 15.5), Vec3.new(0, 0.95, 19.8)]
-    return [Vec3.new(0, 1.75, -5.8), Vec3.new(0, 0, 10.5)]
+    if (state == Turn.settling || state == Turn.scoring || state == Turn.over) return _deckShot
+    return _aimShot
   }
 
   follow_() {
@@ -211,8 +216,16 @@ class GameplayScene is Scene {
     var shown = _match.state == Turn.scoring ? _match.result : (_match.state == Turn.over ? "over" : null)
     _tick = shown == _shown ? _tick + 1 : 0
     _shown = shown
-    Models.screen(shown, _tick, _match.player, [_match.allRolls, _match.teams, _match.state == Turn.over ? _focus : -1])
-    Glow.streak = Score.streak(_match.rolls(_match.player))
+    _board[0] = _match.allRolls
+    _board[1] = _match.teams
+    _board[2] = _match.state == Turn.over ? _focus : -1
+    Models.screen(shown, _tick, _match.player, _board)
+    var key = Score.signature(_match.allRolls) * 8 + _match.player
+    if (key != _streakKey) {
+      _streakKey = key
+      _streak = Score.streak(_match.rolls(_match.player))
+    }
+    Glow.streak = _streak
     Models.glow(Game.time, shown == "strike" || shown == "spare")
     if (_match.state != Turn.scoring && _match.state != Turn.settling && _match.state != Turn.over) Hud.draw(_match)
     if (_paused) Hud.pause(_focus)

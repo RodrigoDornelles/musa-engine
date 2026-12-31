@@ -1,4 +1,13 @@
 class Score {
+  static signature(all) {
+    var hash = 1
+    for (rolls in all) {
+      hash = (hash * 13 + 12) % 65521
+      for (pins in rolls) hash = (hash * 13 + pins + 1) % 65521
+    }
+    return hash
+  }
+
   static frames(rolls) {
     var out = []
     var i = 0

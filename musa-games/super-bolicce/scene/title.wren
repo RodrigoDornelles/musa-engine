@@ -70,7 +70,12 @@ class TitleScene is Scene {
   draw() {
     if (!Models.ready || Models.high != Settings.high) Models.load(Settings.high)
     Models.scenery()
-    Models.screen(null, 0, null, [_focus, _teams, _players, Settings.label])
+    if (_menu == null) _menu = [0, 0, 0, ""]
+    _menu[0] = _focus
+    _menu[1] = _teams
+    _menu[2] = _players
+    _menu[3] = Settings.label
+    Models.screen(null, 0, null, _menu)
     Glow.streak = 0
     Models.glow(Game.time, false)
     Ui.rect(0.25, 0.93, 0.5, 0.06, Ui.panel)

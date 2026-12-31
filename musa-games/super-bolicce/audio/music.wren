@@ -42,6 +42,7 @@ class Music {
     __ring = 0
     __boost = 0
     __gesture = []
+    __out = []
   }
 
   static heat { __heat }
@@ -275,13 +276,14 @@ class Music {
     __last = now
     if (match != null) follow_(match)
     __time = __time + 1
-    var out = []
+    var out = __out
+    out.clear()
     if (__time % 3 == 0) wow_(out)
     for (entry in __gesture) {
       entry[0] = entry[0] - 1
       if (entry[0] == 0) out.add(entry[1])
     }
-    __gesture = __gesture.where {|entry| entry[0] > 0 }.toList
+    if (__gesture.count > 0) __gesture = __gesture.where {|entry| entry[0] > 0 }.toList
     for (entry in __late) {
       entry[0] = entry[0] - 1
       if (entry[0] == 0) out.add(entry[1])

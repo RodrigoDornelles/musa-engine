@@ -48,6 +48,13 @@ class Models {
     __rackShadow = rackShadow_(__spots)
     __racked = false
     __far = false
+    __zero = Vec3.zero
+    __one = Vec3.one
+    __head = Vec3.new(0, 0.11, -0.07)
+    __beamParty = Vec4.new(1, 0.45, 1, 1)
+    __paces = [[1, 8, 40], [2, 11, 8], [3, 16, 0], [5, 23, 0]]
+    __turns = List.filled(10, null)
+    __spun = List.filled(10, null)
     if (Tuning.haze > 0) emit_()
   }
 
@@ -116,12 +123,12 @@ class Models {
       __racked = pin.mask != 0 && (p.x - __spots[i].x).abs < 0.002 && (p.z - __spots[i].z).abs < 0.002 && pin.up.y > 0.999
       i = i + 1
     }
-    if (__racked) Draw.blend(__rackShadow, Vec3.zero, Vec3.zero, Vec3.one)
+    if (__racked) Draw.blend(__rackShadow, __zero, __zero, __one)
   }
 
   static screen(result, tick, player, rolls) {
     Tv.paint(result, tick, player, rolls)
-    Draw.model(__tv, Vec3.zero)
+    Draw.model(__tv, __zero)
   }
 
   static neon_(time, side) {
@@ -138,17 +145,17 @@ class Models {
       return
     }
     __halo.tint = Vec4.new(1, 1, 1, party ? 0.75 + 0.25 * (time * 14).sin : 0.8 + 0.14 * (time * 2.2).sin + 0.06 * (time * 13).sin * (time * 7.9).sin)
-    Draw.blend(__halo, Vec3.zero, Vec3.zero, Vec3.one)
+    Draw.blend(__halo, __zero, __zero, __one)
     for (i in 0...2) {
       var k = neon_(time, i * 2 - 1)
       __signs[i].tint = Vec4.new(1, 1, 1, (k * 2 - 1).clamp(0, 1))
-      Draw.blend(__signs[i], Vec3.zero, Vec3.zero, Vec3.one)
+      Draw.blend(__signs[i], __zero, __zero, __one)
     }
     runners_(time, level)
     sparks_(time)
     if (__beams == null) return
     __reflection.tint = Vec4.new(1, 1, 1, 0.85 + 0.15 * (time * 1.7).sin)
-    Draw.blend(__reflection, Vec3.zero, Vec3.zero, Vec3.one)
+    Draw.blend(__reflection, __zero, __zero, __one)
     var seed = 0
     for (z in Lane.spotZ) {
       for (i in 0...2) {
@@ -156,8 +163,8 @@ class Models {
         var beam = __beams[i]
         var alpha = Glow.flicker(time * 0.8, seed + 4) * (0.86 + 0.14 * (time * (0.7 + seed * 0.23) + seed * 2).sin)
         var sway = party ? 0.09 * (time * 3 + seed * 1.6).sin : 0.035 * (time * 0.45 + seed * 2.1).sin
-        beam.tint = party ? Vec4.new(1, 0.45, 1, 1) : Vec4.new(1, 1, 1, alpha.min(1))
-        Draw.blend(beam, Vec3.new(side * Lane.spotX, 2.86, z), Vec3.new(0, 0, sway), Vec3.one)
+        beam.tint = party ? __beamParty : Vec4.new(1, 1, 1, alpha.min(1))
+        Draw.blend(beam, Vec3.new(side * Lane.spotX, 2.86, z), Vec3.new(0, 0, sway), __one)
         seed = seed + 1
       }
     }
@@ -178,32 +185,32 @@ class Models {
   }
 
   static runners_(time, level) {
-    var pace = [[1, 8, 40], [2, 11, 8], [3, 16, 0], [5, 23, 0]][level]
+    var pace = __paces[level]
     var span = Lane.end - Glow.runnerLength
     var period = span + pace[2]
     for (i in 0...pace[0]) {
       var z = (time * pace[1] + i * period / pace[0]) % period
-      if (z < span) Draw.blend(__runner, Vec3.new(0, 0, z), Vec3.zero, Vec3.one)
+      if (z < span) Draw.blend(__runner, Vec3.new(0, 0, z), __zero, __one)
     }
   }
 
   static scenery() {
-    Draw.model(__lane["solid"], Vec3.zero)
-    if (__lane["varnish"] != null) Draw.model(__lane["varnish"], Vec3.zero)
-    Draw.model(__lane["boards"], Vec3.zero)
+    Draw.model(__lane["solid"], __zero)
+    if (__lane["varnish"] != null) Draw.model(__lane["varnish"], __zero)
+    Draw.model(__lane["boards"], __zero)
     if (__high) {
-      Draw.blend(__lane["floor"], Vec3.zero, Vec3.zero, Vec3.one)
+      Draw.blend(__lane["floor"], __zero, __zero, __one)
     } else {
-      Draw.model(__lane["floor"], Vec3.zero)
+      Draw.model(__lane["floor"], __zero)
     }
-    Draw.model(__venue, Vec3.zero)
-    if (__lamps != null) Draw.model(__lamps, Vec3.zero)
+    Draw.model(__venue, __zero)
+    if (__lamps != null) Draw.model(__lamps, __zero)
     __view = null
     __heads.clear()
     for (i in 0...2) {
       var k = neon_(Game.time, i * 2 - 1)
       __tubes[i].tint = Vec4.new(k, k, k, 1)
-      Draw.model(__tubes[i], Vec3.zero)
+      Draw.model(__tubes[i], __zero)
     }
   }
 
@@ -211,16 +218,25 @@ class Models {
   static pin(position, rotation) { pin(position, rotation, 0) }
   static pin(position, rotation, index) {
     var variant = Skins.pinOn ? Skins.variantOf(index) : 0
-    if (Skins.pinOn) rotation = spun_(rotation, Skins.spinOf(index))
+    if (Skins.pinOn) rotation = turned_(rotation, index)
     if (Tuning.haze > 0) {
       var tint = unfog_(position, Tuning.hazePins)
       __pins[variant].tint = tint
       if (__high) __pinMirrors[variant].tint = tint
     }
-    if (__high && position.y > 0.17) __heads.add(position + Vec3.new(0, 0.11, -0.07))
+    if (__high && position.y > 0.17) __heads.add(position + __head)
     if (__high) reflect_(__pinMirrors[variant], position, rotation)
     if (!__racked) shadow_(position, Pin.radius * 1.6, 0.75)
-    Draw.model(__far && __high ? __pinMirrors[variant] : __pins[variant], position, rotation, Vec3.one)
+    Draw.model(__far && __high ? __pinMirrors[variant] : __pins[variant], position, rotation, __one)
+  }
+
+  static turned_(r, index) {
+    var last = __turns[index]
+    if (last == null || last.x != r.x || last.y != r.y || last.z != r.z) {
+      __turns[index] = r
+      __spun[index] = spun_(r, Skins.spinOf(index))
+    }
+    return __spun[index]
   }
 
   static spun_(r, spin) {
@@ -256,8 +272,8 @@ class Models {
     }
     if (__high) reflect_(__ballMirrors[index], position, rotation)
     shadow_(position, Ball.radius * 1.15, 0.75)
-    Draw.model(__balls[index], position, rotation, Vec3.one)
-    Draw.model(__holes, position, rotation, Vec3.one)
+    Draw.model(__balls[index], position, rotation, __one)
+    Draw.model(__holes, position, rotation, __one)
   }
 
   static unfog_(position, keep) {
@@ -279,12 +295,12 @@ class Models {
   }
 
   static reflect_(model, position, rotation) {
-    if (over_(position) && position.y < 0.3) Draw.reflection(model, position, rotation, Vec3.one)
+    if (over_(position) && position.y < 0.3) Draw.reflection(model, position, rotation, __one)
   }
 
   static positionMark(lat) { Draw.model(__marks["position"], Vec3.new(-lat, 0.006, -0.05)) }
 
-  static aimLine(lat, degrees) { Draw.model(__marks["aim"], Vec3.new(-lat, 0.008, 0), Vec3.new(0, -Math.radians(degrees), 0), Vec3.one) }
+  static aimLine(lat, degrees) { Draw.model(__marks["aim"], Vec3.new(-lat, 0.008, 0), Vec3.new(0, -Math.radians(degrees), 0), __one) }
 
   static meter(center, width, height, value) { meter(center, width, height, value, 0.5, 0) }
 
@@ -298,6 +314,6 @@ class Models {
   static bar_(center, width, height, lift, tint) {
     var quad = __marks["quad"]
     quad.tint = tint
-    Draw.model(quad, Vec3.new(center.x, center.y, center.z - lift), Vec3.zero, Vec3.new(width, height, 1))
+    Draw.model(quad, Vec3.new(center.x, center.y, center.z - lift), __zero, Vec3.new(width, height, 1))
   }
 }

@@ -7,9 +7,10 @@ class Ball {
 
   static colors { 6 }
   static color(index) {
-    var list = [[0.62, 0.04, 0.72], [0.82, 0.8, 0.73], [0.78, 0.53, 0.07], [0.07, 0.24, 0.85], [0.04, 0.52, 0.22], [0.78, 0.05, 0.04]]
-    var c = list[index % list.count]
-    return Vec4.new(c[0], c[1], c[2], 1)
+    if (__palette == null) {
+      __palette = [[0.62, 0.04, 0.72], [0.82, 0.8, 0.73], [0.78, 0.53, 0.07], [0.07, 0.24, 0.85], [0.04, 0.52, 0.22], [0.78, 0.05, 0.04]].map {|c| Vec4.new(c[0], c[1], c[2], 1) }.toList
+    }
+    return __palette[index % __palette.count]
   }
 
   static build(high) { build(high, 0) }

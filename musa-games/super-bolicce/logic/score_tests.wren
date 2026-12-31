@@ -78,6 +78,8 @@ class ScoreTests {
     check_(failures, "shown frame after spare", Score.shownFrame([5, 5], true), 1)
     check_(failures, "shown frame after open", Score.shownFrame([3, 4], true), 1)
     check_(failures, "shown frame aiming", Score.shownFrame([3, 4], false), 2)
+    check_(failures, "signature follows content", Score.signature([[1, 2]]) == Score.signature([[2, 1]]), false)
+    check_(failures, "signature follows owner", Score.signature([[1], []]) == Score.signature([[], [1]]), false)
     check_(failures, "perfect", Score.total(List.filled(12, 10)), 300)
     for (step in 0...4) {
       check_(failures, "bar %(step) start point", (Bars.unit(step, Bars.value(step, 0)) * 1000).round, step == 2 ? 250 : 500)
@@ -112,5 +114,5 @@ class ScoreTests {
     if (got.toString != expected.toString) failures.add("%(name): %(got), expected %(expected)")
   }
 
-  static count { cases_.count + 45 }
+  static count { cases_.count + 47 }
 }

@@ -29,6 +29,7 @@ class Tv {
     var uvs = [Vec2.new(0, 1), Vec2.new(1, 1), Vec2.new(1, 0), Vec2.new(0, 0)]
     var model = Model.mesh(positions, [0, 1, 2, 0, 2, 3], Vec4.white, [up, up, up, up], uvs)
     model.texture = canvas.texture
+    __painted = false
     return model
   }
 
@@ -50,11 +51,24 @@ class Tv {
     var big = result == "strike" || result == "spare"
     var party = result != null && result != "over" && tick < 80
     var step = party && big ? (tick / 8).floor : 0
-    var key = "%(result) %(party) %(step) %(player) %(data)"
-    if (key == __key) return
+    var menu = player == null
+    var first = menu ? data[0] : Score.signature(data[0])
+    var second = data[1]
+    var third = data[2]
+    var fourth = menu ? data[3] : null
+    if (__painted && __result == result && __party == party && __step == step && __player == player &&
+        __first == first && __second == second && __third == third && __fourth == fourth) return
+    __painted = true
+    __result = result
+    __party = party
+    __step = step
+    __player = player
+    __first = first
+    __second = second
+    __third = third
+    __fourth = fourth
     var screen = canvas
-    __key = key
-    if (player == null) {
+    if (menu) {
       menu_(screen, data)
     } else if (party) {
       party_(screen, result, step, big, result == "strike" && Score.again(data[0][player]))

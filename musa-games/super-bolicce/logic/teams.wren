@@ -1,9 +1,15 @@
 import "logic/score" for Score
 
 class Teams {
-  static modes { [0, 2, 3] }
+  static modes {
+    if (__modes == null) __modes = [0, 2, 3]
+    return __modes
+  }
   static label(teams) { teams == 0 ? "INDIVIDUAL" : "%(teams) TIMES" }
-  static name(team) { ["A", "B", "C"][team] }
+  static name(team) {
+    if (__names == null) __names = ["A", "B", "C"]
+    return __names[team]
+  }
 
   static allowed(teams) {
     if (teams == 2) return [2, 4, 6]
