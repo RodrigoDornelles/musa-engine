@@ -9,6 +9,7 @@ class Music {
     __count = 0
     __intro = 3
     __drop = false
+    __degree = 0
     __style = "menu"
     __menuSong = menuSong_()
     __game = null
@@ -77,6 +78,12 @@ class Music {
       [39, 95, 50, 81, 81, 90],
       [38, 50, 89, 90, 81, 81]
     ]
+  }
+
+  static chord {
+    var notes = [0, 2, 4].map {|step| pitch_(__song, __degree + step) }.toList
+    var root = fold_(notes[0], 53)
+    return notes.map {|note| root + (note - notes[0]) % 12 }.toList
   }
 
   static menu() {
@@ -520,6 +527,7 @@ class Music {
     if (__boost > 0) __boost = __boost - 1
     var song = __song
     var degree = song["progression"][__count % 4]
+    __degree = degree
     var voiced = [0, 2, 4].map {|step| fold_(pitch_(song, degree + step), 50) }.toList
     var chord = [0, 2, 4].map {|step| fold_(pitch_(song, degree + step), 48) }.toList
     chord.add(chord[0] + 12)

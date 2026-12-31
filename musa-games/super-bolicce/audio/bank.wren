@@ -1,3 +1,18 @@
+import "audio/music" for Music
+
+class Chime {
+  construct new(sound) {
+    _sound = sound
+  }
+
+  play() { play(100, 0, 1) }
+
+  play(volume, pan, pitch) {
+    var step = pitch == 1 ? 0 : ((pitch - 0.9) * 10).floor.clamp(0, 2)
+    _sound.play(volume, pan, 2.pow((Music.chord[step] - 60) / 12))
+  }
+}
+
 class Bank {
   static roll { __roll }
   static room { __room }
@@ -44,9 +59,13 @@ class Bank {
     ], "fx")
     __score = Audio.new([note_(660, 0.06, 0.03), note_(880, 0.08, 0.2)], "fx")
     __miss = Audio.new([note_(262, 0.12, 0.05), note_(196, 0.16, 0.3)], "fx")
-    __tick = Audio.new({"wave": "sine", "from": 700, "attack": 0.002, "hold": 0.006, "release": 0.03, "volume": 14}, "ui")
-    __confirm = Audio.new([note_(520, 0.025, 0.02), note_(780, 0.03, 0.09)], "ui")
-    __cancel = Audio.new([note_(440, 0.025, 0.02), note_(330, 0.03, 0.09)], "ui")
+    __tick = Chime.new(Audio.new(pluck_(60, 1800, 0.02, 0.07, 90), "ui"))
+    __confirm = Chime.new(Audio.new([pluck_(60, 1800, 0.028, 0.03, 60), pluck_(67, 1800, 0.035, 0.17, 60)], "ui"))
+    __cancel = Chime.new(Audio.new([pluck_(67, 1100, 0.028, 0.03, 60), pluck_(60, 1100, 0.035, 0.17, 60)], "ui"))
+  }
+
+  static pluck_(note, lowpass, hold, release, volume) {
+    return {"wave": "saw", "from": 440 * 2.pow((note - 69) / 12), "lowpass": lowpass, "attack": 0.004, "hold": hold, "release": release, "volume": volume}
   }
 
   static loop_(part, channel) {
