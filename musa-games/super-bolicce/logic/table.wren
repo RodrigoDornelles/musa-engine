@@ -131,15 +131,17 @@ class Table {
     return true
   }
 
+  moving(i) { _pins[i].velocity.length >= 0.05 || _pins[i].angularVelocity.length >= 0.3 }
+
   wobbling(standing) {
     var last = null
     for (i in 0..._pins.count) {
       if (!standing[i] || fallen(i)) continue
       if (last != null) return null
-      last = _pins[i]
+      last = i
     }
-    if (last == null || (last.velocity.length < 0.05 && last.angularVelocity.length < 0.3)) return null
-    return last.position
+    if (last == null || !moving(last)) return null
+    return _pins[last].position
   }
 
   quiet(standing) {

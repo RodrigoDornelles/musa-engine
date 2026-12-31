@@ -3,6 +3,7 @@ import "models/logo" for Logo
 import "logic/score" for Score
 import "logic/teams" for Teams
 import "logic/stakes" for Stakes
+import "logic/split" for Split
 import "config/palette" for Palette
 import "config/tuning" for Tuning
 
@@ -105,6 +106,7 @@ class Tv {
     var fourth = menu ? view["quality"] : view["gutter"]
     var frame = view["frame"]
     var stake = menu || result != null ? "" : view["stake"]
+    var lit = menu || waiting ? null : view["pins"]
     var mode = "full"
     if (menu || ceremony || (party && big)) {
       mode = "low"
@@ -112,7 +114,7 @@ class Tv {
       mode = "led"
     }
     var changed = !__painted || __result != result || __party != party || __slide != slide || __player != player ||
-        __first != first || __second != second || __third != third || __fourth != fourth || __stake != stake || __mode != mode || __ceremony != ceremony || __waiting != waiting
+        __first != first || __second != second || __third != third || __fourth != fourth || __stake != stake || __mode != mode || __ceremony != ceremony || __waiting != waiting || __lit != lit
     if (stake != "" && (!__painted || __stake != stake)) {
       __parts = stake.split("  ·  ")
       __start = frame
@@ -132,6 +134,7 @@ class Tv {
     __mode = mode
     __ceremony = ceremony
     __waiting = waiting
+    __lit = lit
     __drawn = beat
     if (changed) {
       var screen = canvas
@@ -148,14 +151,14 @@ class Tv {
         var text = result == "strike" ? Stakes.title(streak) : label_(result, fourth)
         if (converted) {
           text = "SPLIT!"
-          note = "%(split) CONVERTIDO"
+          note = null
         } else if (split != null && !big && Score.currentBall(view["rolls"][player]) == 2) {
-          note = text
-          text = "SPLIT %(split)"
+          note = null
+          text = "SPLIT!"
         }
-        party_(screen, text, slide, big, note)
+        party_(screen, text, slide, big, note, lit)
       } else if (result == null) {
-        turn_(screen, player, view["rolls"], view["teams"], stake, view["last"])
+        turn_(screen, player, view["rolls"], view["teams"], stake, view["last"], lit)
       } else {
         board_(screen, result, player, view["rolls"], view["teams"], view["focus"], fourth)
       }
@@ -294,6 +297,22 @@ class Tv {
     center_(screen, __title, foot, 256, middle_(__title, 150, 36), tie || solo ? soft : Palette.of(winners[0]))
   }
 
+  static pins_(screen, lit, x, y, step, rise, radius) {
+    var down = Vec4.new(0.2, 0.12, 0.26, 1)
+    for (i in 0...10) {
+      var cx = x + Split.columns[i] * step
+      var cy = y + (3 - Split.rows[i]) * rise
+      var color = lit & (1 << i) != 0 ? soft : down
+      var dy = -radius
+      while (dy < radius) {
+        var mid = dy + 1.5
+        var half = (radius * radius - mid * mid).max(0).sqrt.round
+        screen.rect(cx - half, cy + dy, half * 2, 3, color)
+        dy = dy + 3
+      }
+    }
+  }
+
   static faixa_(screen, base) {
     var colors = [Vec4.new(1, 0.16, 0.78, 1), Vec4.new(0.63, 0.16, 1, 1), Vec4.new(0.16, 0.47, 1, 1), Vec4.new(0, 0.86, 1, 1)]
     for (i in 0...colors.count) {
@@ -372,10 +391,25 @@ class Tv {
 
   static score_(rolls) { Score.pending(rolls) ? "–" : "%(Score.total(rolls))" }
 
-  static turn_(screen, player, rolls, teams, stake, last) {
+  static turn_(screen, player, rolls, teams, stake, last, lit) {
     var team = Teams.of(player, teams)
     var tint = Palette.of(team)
     var list = rolls[player]
+    if (lit != null) {
+      screen.clear(back)
+      screen.rect(0, 0, 16, height, tint)
+      var tag = Teams.tag(player, teams)
+      var font = __big.width(tag) <= 130 ? __big : __huge
+      var score = score_(list)
+      var small = font.width(tag) + __huge.width(score) > 196 ? __title : __huge
+      left_(screen, font, tag, 32, middle_(font, 0, 92), tint)
+      right_(screen, small, score, 244, middle_(small, 0, 92), soft)
+      screen.rect(32, 92, 212, 3, neon)
+      var ball = last ? "ÚLTIMA!" : "BOLA %(Score.currentBall(list))"
+      left_(screen, __huge, ball, 32, middle_(__huge, 98, 60), soft)
+      pins_(screen, lit, 278, 22, 34, 39, 18)
+      return
+    }
     if (stake == "") {
       sky_(screen, 160)
       sun_(screen, 160, 118, 0.34)
@@ -393,9 +427,14 @@ class Tv {
     }
   }
 
-  static party_(screen, text, slide, big, note) {
+  static party_(screen, text, slide, big, note, lit) {
     screen.clear(back)
     var x = 256 - (slides_ - slide) * 170
+    if (!big && lit != null) {
+      center_(screen, __big, text, x, -12, soft)
+      pins_(screen, lit, 136, 128, 40, 36, 16)
+      return
+    }
     if (!big) {
       var font = __big.width(text) > 490 ? __huge : __big
       center_(screen, font, text, x, middle_(font, 0, height), soft)
@@ -403,7 +442,11 @@ class Tv {
       return
     }
     faixa_(screen, 130)
-    chrome_(screen, text, x, 0, 160)
+    chrome_(screen, text, x, 0, lit == null ? 160 : 112)
+    if (lit != null) {
+      screen.rect(170, 112, 172, 78, back)
+      pins_(screen, lit, 184, 122, 24, 18, 9)
+    }
     if (note != null) {
       var span = __title.width(note).ceil + 28
       screen.rect(256 - (span / 2).floor, 152, span, 34, back)

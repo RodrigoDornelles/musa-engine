@@ -12,6 +12,7 @@ import "scene/ui" for Ui
 import "logic/score" for Score
 import "logic/teams" for Teams
 import "logic/stakes" for Stakes
+import "logic/split" for Split
 import "models/glow" for Glow
 import "config/dimensions" for Dimensions
 
@@ -224,6 +225,19 @@ class GameplayScene is Scene {
     Camera.lookAt(Vec3.new(now[3], now[4], now[5]).lerp(shot[1], rate))
   }
 
+  diagram_() {
+    var state = _match.state
+    if (state == Turn.over) return null
+    var mask = _match.pinMask
+    if (state == Turn.scoring) {
+      if (_match.result == "spare") return _match.split == null ? null : Split.mask(_match.split)
+      if (_match.result == "strike") return null
+      return Split.count(mask) == 1 || (_match.split != null && _match.fresh) ? mask : null
+    }
+    if (_match.fresh && !(state == Turn.settling && Split.count(mask) == 1)) return null
+    return mask
+  }
+
   draw() {
     Models.scenery()
     var side = Teams.of(_match.player, _match.teams)
@@ -251,13 +265,15 @@ class GameplayScene is Scene {
       var list = _match.rolls(_match.player)
       _streak = Score.streak(list)
       var stake = Stakes.line(_match.allRolls, _match.teams, _match.player)
-      if (_match.split != null && _match.state != Turn.scoring) stake = stake == "" ? "SPLIT %(_match.split)" : "SPLIT %(_match.split)  ·  " + stake
+      if (_match.split != null && _match.state != Turn.scoring) stake = stake == "" ? "SPLIT" : "SPLIT  ·  " + stake
       _board["stake"] = stake
       _board["last"] = Stakes.last(list)
       _board["streak"] = _streak
       _board["broken"] = Stakes.broken(list)
     }
     Glow.streak = _streak
+    var lit = diagram_()
+    _board["pins"] = lit
     Models.screen(shown, _tick, _match.player, _board)
     Models.glow(Game.time, !waiting && (shown == "strike" || shown == "spare" || _match.celebrating))
     if (!_paused && _match.state != Turn.scoring && _match.state != Turn.settling && _match.state != Turn.over) {

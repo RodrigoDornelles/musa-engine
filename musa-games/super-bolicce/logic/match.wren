@@ -34,6 +34,17 @@ class Match {
   result { _result }
   gutter { _gutter }
   split { _split }
+  fresh { _fresh }
+
+  pinMask {
+    var live = _state == Turn.rolling || _state == Turn.settling
+    var out = 0
+    for (i in 0...10) {
+      if (_standing[i] && !(live && _table.fallen(i))) out = out | (1 << i)
+    }
+    return out
+  }
+
   lastPin { _state == Turn.settling ? _table.wobbling(_standing) : null }
   changed { _changed }
   partyTick { _t - _partyAt }

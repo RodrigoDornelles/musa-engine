@@ -4,6 +4,25 @@ class Split {
     return __columns
   }
 
+  static rows {
+    if (__rows == null) __rows = [0, 1, 1, 2, 2, 2, 3, 3, 3, 3]
+    return __rows
+  }
+
+  static mask(name) {
+    var out = 0
+    for (pin in name.split("-")) out = out | (1 << (Num.fromString(pin) - 1))
+    return out
+  }
+
+  static count(mask) {
+    var total = 0
+    for (i in 0...10) {
+      if (mask & (1 << i) != 0) total = total + 1
+    }
+    return total
+  }
+
   static name(standing) {
     if (standing[0]) return null
     var used = List.filled(7, false)

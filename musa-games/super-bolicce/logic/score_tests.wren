@@ -130,6 +130,8 @@ class ScoreTests {
   static rack_(pins) { (1..10).map {|n| pins.contains(n) }.toList }
 
   static splits_(failures) {
+    check_(failures, "diagram mask", Split.mask("7-10"), (1 << 6) | (1 << 9))
+    check_(failures, "diagram count", Split.count(Split.mask("4-6-7-10")), 4)
     for (pins in [[7, 10], [4, 6], [2, 7], [3, 10], [4, 5], [5, 7], [5, 6], [4, 6, 7, 10], [8, 10], [2, 3], [9, 10]]) {
       check_(failures, "split %(pins)", Split.name(rack_(pins)), pins.join("-"))
     }
