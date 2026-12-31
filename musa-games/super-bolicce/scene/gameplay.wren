@@ -235,7 +235,8 @@ class GameplayScene is Scene {
       return Split.count(mask) == 1 || (_match.split != null && _match.fresh) ? mask : null
     }
     if (_match.fresh && !(state == Turn.settling && Split.count(mask) == 1)) return null
-    return mask
+    var off = (_clock / Tuning.blinkTicks).floor % 2 == 1
+    return off ? mask & (1023 - _match.movingMask) : mask
   }
 
   draw() {
@@ -280,6 +281,7 @@ class GameplayScene is Scene {
       Hud.draw(_match, Multiplayer.online && Multiplayer.playerId != _match.player % _ports, _ports)
     }
     if (!_paused && _match.ready) Hud.next(_match)
+    if (!_paused && _suspense != null && lit != null) Hud.pins(lit)
     if (_paused) Hud.pause(_focus)
     Ui.veil(_clock)
   }
