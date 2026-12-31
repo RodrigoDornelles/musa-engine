@@ -41,7 +41,7 @@ void canvas_create(WrenVM* vm) {
     if (!side(width) || !side(height)) return fail(vm, "canvas sides must be powers of two up to 1024");
     assets::TextureData texture = assets::make_texture(static_cast<int>(width), static_cast<int>(height), assets::PixelFormat::Rgb565);
     texture.smooth = true;
-    texture.mipmap = true;
+    texture.mipmap = false;
     texture.clamp = true;
     texture.revision = 1;
     wrenSetSlotDouble(vm, 0, vm_of(vm).host().library.add(std::move(texture)));
