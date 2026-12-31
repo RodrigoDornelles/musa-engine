@@ -124,7 +124,15 @@ class Table {
     return pin.up.y < 0.707 || p.y < 0.12 || offDeck_(p)
   }
 
+  cleared_(standing) {
+    for (i in 0..._pins.count) {
+      if (standing[i] && !fallen(i)) return false
+    }
+    return true
+  }
+
   quiet(standing) {
+    if (cleared_(standing)) return true
     for (i in 0..._pins.count) {
       var pin = _pins[i]
       if (!standing[i] || offDeck_(pin.position)) continue

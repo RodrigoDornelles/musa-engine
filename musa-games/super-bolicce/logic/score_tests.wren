@@ -2,6 +2,7 @@ import "logic/score" for Score
 import "logic/bars" for Bars
 import "logic/aim" for Aim
 import "logic/teams" for Teams
+import "logic/table" for Table
 
 class ScoreTests {
   static repeat_(pattern, times) {
@@ -86,7 +87,23 @@ class ScoreTests {
     check_(failures, "aim no curve before 12m", Aim.x(0, 1, 6, 1, 12), Aim.x(0, 1, 6, 0, 12))
     check_(failures, "aim curves after 12m", Aim.x(0, 0, 6, 1, 18) > 0, true)
     check_(failures, "aim curves to the other side", Aim.x(0, 0, 6, -1, 18) < 0, true)
+    table_(failures)
     return failures
+  }
+
+  static table_(failures) {
+    var table = Table.new()
+    var only = List.filled(10, false)
+    only[0] = true
+    var pin = table.pins[0]
+    pin.setPosition([0, 0.07, 18.5])
+    pin.setRotation([0, 0, Num.pi / 2])
+    pin.setAngularVelocity([0, 0, 2])
+    check_(failures, "fallen pin rolling is quiet", table.quiet(only), true)
+    only[1] = true
+    table.pins[1].setVelocity([1, 0, 0])
+    check_(failures, "standing pin moving waits", table.quiet(only), false)
+    table.world.destroy()
   }
 
   static zeros_ { repeat_([0], 18) }
@@ -95,5 +112,5 @@ class ScoreTests {
     if (got.toString != expected.toString) failures.add("%(name): %(got), expected %(expected)")
   }
 
-  static count { cases_.count + 43 }
+  static count { cases_.count + 45 }
 }
