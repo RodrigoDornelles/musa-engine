@@ -103,7 +103,8 @@ class Models {
       }
     }
     var model = shape.model()
-    model.shader = Shader.load("shaders/emit.glsl")
+    if (__shade == null) __shade = Shader.load("shaders/emit.glsl")
+    model.shader = __shade
     return model
   }
 
