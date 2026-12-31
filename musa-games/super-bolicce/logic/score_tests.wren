@@ -162,6 +162,7 @@ class ScoreTests {
     state[6] = [rolls]
     state[11] = result
     state[16] = split
+    state[19] = Score.streak(rolls)
     match.load(state)
   }
 

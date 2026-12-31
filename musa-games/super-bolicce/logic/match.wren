@@ -68,8 +68,7 @@ class Match {
     if (converted_) return Tuning.strikeParty
     if (_result == "spare") return Tuning.spareParty
     if (_result != "strike") return Tuning.plainParty
-    var streak = Score.streak(_rolls[_player])
-    return streak < 2 ? Tuning.strikeParty : (streak == 2 ? Tuning.doubleParty : Tuning.turkeyParty)
+    return _streak < 2 ? Tuning.strikeParty : (_streak == 2 ? Tuning.doubleParty : Tuning.turkeyParty)
   }
 
   lockTicks {
@@ -103,6 +102,7 @@ class Match {
     _skipped = false
     _split = null
     _leave = null
+    _streak = 0
     _partyAt = 0
     prepare_()
   }
@@ -215,6 +215,7 @@ class Match {
       }
     }
     _rolls[_player].add(down)
+    _streak = Score.streak(_rolls[_player])
     if (down == before) {
       _result = _fresh ? "strike" : "spare"
     } else {
@@ -246,7 +247,7 @@ class Match {
   }
 
   save() {
-    return [_state, _t, _ticks, _slow, _quiet, _player, _rolls, _values, _standing, _newRack, _fresh, _result, _gutter, _teams, _changed, _skipped, _split, _partyAt, _leave]
+    return [_state, _t, _ticks, _slow, _quiet, _player, _rolls, _values, _standing, _newRack, _fresh, _result, _gutter, _teams, _changed, _skipped, _split, _partyAt, _leave, _streak]
   }
 
   load(s) {
@@ -269,5 +270,6 @@ class Match {
     _split = s[16]
     _partyAt = s[17]
     _leave = s[18]
+    _streak = s[19]
   }
 }
