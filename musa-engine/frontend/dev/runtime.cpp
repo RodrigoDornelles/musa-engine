@@ -120,6 +120,7 @@ void Runtime::draw() {
 }
 
 void Runtime::overlay(std::string_view text) {
+    if (faulted_) return;
     Instance& i = *instance_;
     assets::Fonts& fonts = i.host.fonts;
     const int size = std::max(12, i.scene.height / 36);
