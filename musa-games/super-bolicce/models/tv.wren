@@ -89,7 +89,8 @@ class Tv {
     var big = result == "strike" || result == "spare"
     var streak = menu || result != "strike" ? 0 : data[7]
     var party = result != null && result != "over" && tick < Stakes.partyTicks(streak)
-    var slide = party ? (tick / slideTicks_).floor.min(slides_) : slides_
+    var ceremony = result == "over" && data[9]
+    var slide = party || ceremony ? (tick / slideTicks_).floor.min(slides_) : slides_
     var first = menu ? data[0] : Score.signature(data[0])
     var second = data[1]
     var third = data[2]
@@ -97,13 +98,13 @@ class Tv {
     var frame = data[4]
     var stake = menu || result != null ? "" : data[5]
     var mode = "full"
-    if (menu || (party && big)) {
+    if (menu || ceremony || (party && big)) {
       mode = "low"
     } else if (result == null) {
       mode = "led"
     }
     var changed = !__painted || __result != result || __party != party || __slide != slide || __player != player ||
-        __first != first || __second != second || __third != third || __fourth != fourth || __stake != stake || __mode != mode
+        __first != first || __second != second || __third != third || __fourth != fourth || __stake != stake || __mode != mode || __ceremony != ceremony
     if (stake != "" && (!__painted || __stake != stake)) {
       __parts = stake.split("  ·  ")
       __start = frame
@@ -121,11 +122,14 @@ class Tv {
     __fourth = fourth
     __stake = stake
     __mode = mode
+    __ceremony = ceremony
     __drawn = beat
     if (changed) {
       var screen = canvas
       if (menu) {
         menu_(screen, data)
+      } else if (ceremony) {
+        ceremony_(screen, data[0], data[1], slide)
       } else if (party) {
         var note = data[8] ? "SEQUÊNCIA QUEBRADA" : null
         if (result == "strike" && Score.again(data[0][player])) note = "JOGA DE NOVO"
@@ -140,6 +144,9 @@ class Tv {
     if (menu) {
       grid_(__low, frame)
       names_(__low, data[1], data[2])
+    } else if (ceremony) {
+      grid_(__low, frame)
+      bulbs_(__low, frame)
     } else if (result != null) {
       ticker_(__low, "%(Teams.tag(player, data[1]))  ·  %(result == "strike" ? Stakes.title(streak) : label_(result, fourth))  ·  ", frame)
     } else if (stake == "") {
@@ -235,6 +242,37 @@ class Tv {
     screen.rect(0, 0, screen.width, 3, soft)
   }
 
+  static bulbs_(screen, frame) {
+    var x = 6
+    var i = 0
+    while (x < screen.width) {
+      var color = (i + frame) % 3 == 0 ? soft : line
+      screen.rect(x, 4, 8, 8, color)
+      screen.rect(screen.width - x - 8, screen.height - 12, 8, 8, color)
+      x = x + 24
+      i = i + 1
+    }
+  }
+
+  static ceremony_(screen, rolls, teams, slide) {
+    var winners = Teams.winners(rolls, teams)
+    var solo = rolls.count == 1
+    var tie = winners.count > 1
+    var points = Teams.total(rolls, teams, winners[0])
+    var headline = solo ? "FIM DE JOGO" : (tie ? "EMPATE" : "VENCEU")
+    var name = solo ? "%(points)" : winners.map {|side| Stakes.name(teams, side) }.join("  ")
+    var x = 256 - (slides_ - slide) * 170
+    sky_(screen, 192)
+    sun_(screen, 192, 150, 0.6)
+    faixa_(screen, 150)
+    center_(screen, __title, headline, 256, 4, soft)
+    chrome_(screen, name, x, 34, 112)
+    var foot = solo ? "PONTOS" : "%(points) PONTOS"
+    var span = __title.width(foot).ceil + 32
+    screen.rect(256 - (span / 2).floor, 150, span, 36, back)
+    center_(screen, __title, foot, 256, middle_(__title, 150, 36), tie || solo ? soft : Palette.of(winners[0]))
+  }
+
   static faixa_(screen, base) {
     var colors = [Vec4.new(1, 0.16, 0.78, 1), Vec4.new(0.63, 0.16, 1, 1), Vec4.new(0.16, 0.47, 1, 1), Vec4.new(0, 0.86, 1, 1)]
     for (i in 0...colors.count) {
@@ -248,6 +286,7 @@ class Tv {
 
   static chrome_(screen, text, x, y, h) {
     var font = __big.width(text) > 470 ? __huge : __big
+    if (font.width(text) > 500) font = __title
     var left = (x - font.width(text) / 2).floor
     var top = middle_(font, y, h)
     var edge = Vec4.new(0.12, 0, 0.2, 1)

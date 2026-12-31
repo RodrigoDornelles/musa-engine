@@ -34,6 +34,7 @@ class Match {
   changed { _changed }
   ready { _state == Turn.scoring && _t >= Tuning.okTicks }
   finished { _state == Turn.over && _t >= Tuning.overTicks }
+  celebrating { _state == Turn.over && !_skipped && _t < Tuning.ceremonyTicks }
   upcoming { Score.next(_rolls, _player) }
   aiming { _state >= Turn.position && _state <= Turn.spin }
   step { _state - Turn.position }
@@ -56,6 +57,7 @@ class Match {
     _slow = 0
     _quiet = 0
     _changed = _rolls.count > 1
+    _skipped = false
     prepare_()
   }
 
@@ -97,7 +99,8 @@ class Match {
         advance_(events)
       }
     } else if (_state == Turn.over) {
-      _t = (_t + 1).min(Tuning.overTicks)
+      if (accept && _t >= Tuning.skipTicks) _skipped = true
+      _t = (_t + 1).min(Tuning.ceremonyTicks)
     }
     return events
   }
@@ -191,7 +194,7 @@ class Match {
   }
 
   save() {
-    return [_state, _t, _ticks, _slow, _quiet, _player, _rolls, _values, _standing, _newRack, _fresh, _result, _gutter, _teams, _changed]
+    return [_state, _t, _ticks, _slow, _quiet, _player, _rolls, _values, _standing, _newRack, _fresh, _result, _gutter, _teams, _changed, _skipped]
   }
 
   load(s) {
@@ -210,5 +213,6 @@ class Match {
     _gutter = s[12]
     _teams = s[13]
     _changed = s[14]
+    _skipped = s[15]
   }
 }

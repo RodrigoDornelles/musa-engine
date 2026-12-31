@@ -33,7 +33,7 @@ class GameplayScene is Scene {
     _shown = null
     _tick = 0
     _clock = 0
-    _board = [_match.allRolls, _match.teams, -1, false, 0, "", false, 0, false]
+    _board = [_match.allRolls, _match.teams, -1, false, 0, "", false, 0, false, false]
     _streak = 0
     _streakKey = null
     _aimShot = [Vec3.new(0, 1.75, -5.8), Vec3.new(0, -0.35, 10.5)]
@@ -121,14 +121,16 @@ class GameplayScene is Scene {
 
   over_(dt) {
     BolicceAudio.update(0)
-    _match.update(false, false, dt)
-    if (!_match.finished) {
+    var accept = turn_(Button.a)
+    var celebrating = _match.celebrating
+    _match.update(accept, false, dt)
+    if (celebrating || !_match.finished) {
       follow_()
       return
     }
     var step = (turn_(Button.right) || turn_(Button.down) ? 1 : 0) - (turn_(Button.left) || turn_(Button.up) ? 1 : 0)
     _focus = Ui.move(_focus, 2, step)
-    if (turn_(Button.a)) {
+    if (accept) {
       BolicceAudio.confirm()
       if (_focus == 0) {
         _match.restart()
@@ -225,13 +227,14 @@ class GameplayScene is Scene {
     var ball = _table.ball
     if (ball.mask != 0) Models.ball(ball.position, ball.rotation, side)
     var shown = _match.state == Turn.scoring ? _match.result : (_match.state == Turn.over ? "over" : null)
-    _tick = _match.state == Turn.scoring ? _match.since : 0
+    _tick = _match.state == Turn.scoring || _match.state == Turn.over ? _match.since : 0
     _shown = shown
     _board[0] = _match.allRolls
     _board[1] = _match.teams
-    _board[2] = _match.finished ? _focus : -1
+    _board[2] = _match.finished && !_match.celebrating ? _focus : -1
     _board[3] = _match.gutter != 0
     _board[4] = (_clock / Tuning.screenTicks).floor
+    _board[9] = _match.celebrating
     var key = Score.signature(_match.allRolls) * 8 + _match.player
     if (key != _streakKey) {
       _streakKey = key
@@ -244,7 +247,7 @@ class GameplayScene is Scene {
     }
     Glow.streak = _streak
     Models.screen(shown, _tick, _match.player, _board)
-    Models.glow(Game.time, shown == "strike" || shown == "spare")
+    Models.glow(Game.time, shown == "strike" || shown == "spare" || _match.celebrating)
     if (!_paused && _match.state != Turn.scoring && _match.state != Turn.settling && _match.state != Turn.over) {
       Hud.draw(_match, Multiplayer.online && Multiplayer.playerId != _match.player % _ports, _ports)
     }

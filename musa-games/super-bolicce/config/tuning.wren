@@ -49,6 +49,8 @@ class Tuning {
   static turnTicks { 70 }
   static okTicks { 45 }
   static overTicks { 120 }
+  static skipTicks { 30 }
+  static ceremonyTicks { 180 }
   static throwTicks { 600 }
   static slowTicks { 30 }
   static slowSpeed { 0.15 }
