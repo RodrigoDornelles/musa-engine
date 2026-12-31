@@ -305,8 +305,8 @@ class GameplayScene is Scene {
     if (!_paused && _match.state != Turn.scoring && _match.state != Turn.settling && _match.state != Turn.over) {
       Hud.draw(_match, Multiplayer.online && Multiplayer.playerId != _match.player % _ports)
     }
-    if (_paused) Hud.pause(_focus)
     Ui.veil(_clock)
+    if (_paused) Hud.pause(_focus)
   }
 
   save() { [_paused, _match.save(), _dropped, _pitted, _focus, _ports, _clock, _choice] }
