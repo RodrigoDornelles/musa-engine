@@ -259,6 +259,7 @@ class GameplayScene is Scene {
     _board["frame"] = (_clock / Tuning.screenTicks).floor
     _board["celebrating"] = _match.celebrating
     _board["split"] = _match.split
+    _board["fresh"] = _match.fresh
     var waiting = _match.waiting
     var key = (Score.signature(_match.allRolls) * 8 + _match.player) * 16 + _match.state
     if (key != _streakKey && !waiting) {

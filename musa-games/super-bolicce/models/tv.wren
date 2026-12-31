@@ -152,7 +152,7 @@ class Tv {
         if (converted) {
           text = "SPLIT!"
           note = null
-        } else if (split != null && !big && Score.currentBall(view["rolls"][player]) == 2) {
+        } else if (split != null && !big && view["fresh"]) {
           note = null
           text = "SPLIT!"
         }
