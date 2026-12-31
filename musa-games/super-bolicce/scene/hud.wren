@@ -1,0 +1,51 @@
+import "logic/bars" for Bars
+import "logic/teams" for Teams
+import "scene/ui" for Ui
+import "scene/palette" for Palette
+
+class Hud {
+  static white { Vec4.white }
+  static line { Vec4.new(0.62, 0.64, 0.72, 1) }
+  static panel { Vec4.new(0.01, 0.01, 0.02, 0.85) }
+
+  static font_(size) { Font.default((Screen.height * size).floor.max(8)) }
+  static x_(value) { (Screen.width * value).floor }
+  static y_(value) { (Screen.height * value).floor }
+
+  static text_(text, x, y, size, color) { Draw.text(font_(size), text, x_(x), y_(y), color) }
+
+  static center_(text, x, y, size, color) {
+    var font = font_(size)
+    Draw.text(font, text, x_(x) - (font.width(text) / 2).floor, y_(y), color)
+  }
+
+  static rect_(x, y, width, height, color) { Draw.rect(x_(x), y_(y), x_(width), y_(height), color) }
+
+  static draw(match) {
+    var side = Teams.of(match.player, match.teams)
+    var name = match.teams == 0 ? "J%(match.player + 1)" : "%(Teams.name(side))-J%(match.player + 1)"
+    var width = font_(0.05).width(name) / Screen.width
+    rect_(0.015, 0.022, width + 0.024, 0.074, panel)
+    rect_(0.015, 0.022, 0.005, 0.074, Palette.of(side))
+    text_(name, 0.029, 0.025, 0.05, Palette.of(side))
+    if (match.aiming) bar_(match.step, match.current, Palette.of(side))
+  }
+
+  static bar_(step, value, color) {
+    var unit = Math.clamp(Bars.unit(step, value), 0, 1)
+    rect_(0.31, 0.89, 0.38, 0.095, panel)
+    center_(["POSICAO", "ANGULO", "FORCA", "EFEITO"][step], 0.5, 0.897, 0.03, white)
+    rect_(0.33, 0.953, 0.34, 0.008, line)
+    rect_(0.499, 0.944, 0.002, 0.026, line)
+    rect_(0.33 + 0.34 * unit - 0.006, 0.938, 0.012, 0.038, white)
+    rect_(0.33 + 0.34 * unit - 0.004, 0.941, 0.008, 0.032, color)
+  }
+
+  static pause(focus) {
+    rect_(0.32, 0.27, 0.36, 0.43, Ui.panel)
+    center_("PAUSA", 0.5, 0.29, 0.08, white)
+    Ui.button("CONTINUAR", 0.5, 0.43, 0.28, 0.095, focus == 0)
+    Ui.button("SAIR", 0.5, 0.55, 0.28, 0.095, focus == 1)
+    Ui.center("A confirma     B volta", 0.5, 0.66, 0.026, Ui.dim)
+  }
+}

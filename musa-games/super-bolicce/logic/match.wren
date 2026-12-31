@@ -1,0 +1,208 @@
+import "config/tuning" for Tuning
+import "logic/bars" for Bars
+import "logic/score" for Score
+
+class Turn {
+  static prepare { 0 }
+  static position { 1 }
+  static angle { 2 }
+  static force { 3 }
+  static spin { 4 }
+  static rolling { 5 }
+  static settling { 6 }
+  static scoring { 7 }
+  static over { 8 }
+}
+
+class Match {
+  construct new(table, players, teams) {
+    _table = table
+    _teams = teams
+    _rolls = []
+    for (i in 0...players) _rolls.add([])
+    restart()
+  }
+
+  state { _state }
+  player { _player }
+  players { _rolls.count }
+  teams { _teams }
+  allRolls { _rolls }
+  rolls(player) { _rolls[player] }
+  result { _result }
+  gutter { _gutter }
+  ready { _state == Turn.scoring && _t >= Tuning.okTicks }
+  aiming { _state >= Turn.position && _state <= Turn.spin }
+  step { _state - Turn.position }
+  current { Bars.value(step, _t) }
+  locked(step) { _values[step] }
+  lat { _state == Turn.position ? current : _values[0] }
+  angle { _state == Turn.angle ? current : _values[1] }
+
+  restart() {
+    for (list in _rolls) list.clear()
+    _player = 0
+    _values = [0, 0, Tuning.forceMin, 0]
+    _standing = List.filled(10, true)
+    _newRack = true
+    _fresh = true
+    _result = ""
+    _gutter = 0
+    _ticks = 0
+    _slow = 0
+    _quiet = 0
+    prepare_()
+  }
+
+  enter_(state) {
+    _state = state
+    _t = 0
+  }
+
+  prepare_() {
+    enter_(Turn.prepare)
+    if (_newRack) {
+      _standing = List.filled(10, true)
+      _table.rack()
+    } else {
+      _table.keep(_standing)
+    }
+    _fresh = _newRack
+    _values = [0, 0, Tuning.forceMin, 0]
+    _result = ""
+    _gutter = 0
+    _table.hold(0)
+  }
+
+  update(accept, back, dt) {
+    var events = []
+    if (_state == Turn.prepare) {
+      _t = _t + 1
+      if (_t >= Tuning.prepareTicks) enter_(Turn.position)
+    } else if (aiming) {
+      aim_(accept, back, events)
+    } else if (_state == Turn.rolling) {
+      roll_(dt, events)
+    } else if (_state == Turn.settling) {
+      settle_(events)
+    } else if (_state == Turn.scoring) {
+      _t = _t + 1
+      if (accept && ready) {
+        events.add("confirm")
+        advance_(events)
+      }
+    }
+    return events
+  }
+
+  aim_(accept, back, events) {
+    _t = _t + 1
+    if (back && _state > Turn.position) {
+      enter_(_state - 1)
+      events.add("cancel")
+    } else if (accept) {
+      _values[step] = Bars.lock(step, _t)
+      events.add("confirm")
+      if (_state < Turn.spin) {
+        enter_(_state + 1)
+      } else {
+        _ticks = 0
+        _slow = 0
+        _table.launch(_values[0], _values[1], _values[2])
+        enter_(Turn.rolling)
+        events.add("launch")
+        return
+      }
+    }
+    _table.hold(lat)
+  }
+
+  roll_(dt, events) {
+    _ticks = _ticks + 1
+    var ball = _table.ball
+    var p = ball.position
+    if (_gutter != 0) {
+      _table.rideGutter(_gutter)
+    } else if (p.x.abs > Tuning.laneHalf && p.z < Tuning.laneEnd) {
+      _gutter = p.x < 0 ? -1 : 1
+      _table.dropIntoGutter(_gutter)
+      events.add("gutter")
+    } else {
+      _table.curve(_values[3], dt)
+    }
+    _table.curtain()
+    _slow = ball.velocity.length < Tuning.slowSpeed ? _slow + 1 : 0
+    if (p.y < Tuning.pitHidden || _slow >= Tuning.slowTicks || _ticks >= Tuning.throwTicks) {
+      _table.park()
+      _quiet = 0
+      enter_(Turn.settling)
+    }
+  }
+
+  settle_(events) {
+    _t = _t + 1
+    _quiet = _table.quiet(_standing) ? _quiet + 1 : 0
+    if (_quiet < Tuning.quietTicks && _t < Tuning.settleTicks) return
+    var before = 0
+    var down = 0
+    for (i in 0...10) {
+      if (!_standing[i]) continue
+      before = before + 1
+      if (_table.fallen(i)) {
+        _standing[i] = false
+        down = down + 1
+      }
+    }
+    _rolls[_player].add(down)
+    if (down == before) {
+      _result = _fresh ? "strike" : "spare"
+    } else {
+      _result = down == 0 ? "miss" : "%(down)"
+    }
+    _newRack = down == before
+    events.add(_result)
+    enter_(Turn.scoring)
+  }
+
+  advance_(events) {
+    var list = Score.frames(_rolls[_player])
+    var last = list.count - 1
+    if (Score.closed(list[last], last)) {
+      _newRack = true
+      if (_rolls.all {|rolls| Score.done(rolls) }) {
+        enter_(Turn.over)
+        events.add("over")
+        return
+      }
+      if (!Score.again(_rolls[_player])) next_()
+    }
+    prepare_()
+    events.add("rack")
+  }
+
+  next_() {
+    _player = (_player + 1) % _rolls.count
+    while (Score.done(_rolls[_player])) _player = (_player + 1) % _rolls.count
+  }
+
+  save() {
+    return [_state, _t, _ticks, _slow, _quiet, _player, _rolls, _values, _standing, _newRack, _fresh, _result, _gutter, _teams]
+  }
+
+  load(s) {
+    _state = s[0]
+    _t = s[1]
+    _ticks = s[2]
+    _slow = s[3]
+    _quiet = s[4]
+    _player = s[5]
+    _rolls = s[6]
+    _values = s[7]
+    _standing = s[8]
+    _newRack = s[9]
+    _fresh = s[10]
+    _result = s[11]
+    _gutter = s[12]
+    _teams = s[13]
+  }
+}

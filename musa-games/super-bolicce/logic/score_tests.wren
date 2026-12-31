@@ -1,0 +1,96 @@
+import "logic/score" for Score
+import "logic/bars" for Bars
+import "logic/aim" for Aim
+import "logic/teams" for Teams
+
+class ScoreTests {
+  static repeat_(pattern, times) {
+    var out = []
+    for (i in 0...times) out.addAll(pattern)
+    return out
+  }
+
+  static join_(a, b) {
+    var out = []
+    out.addAll(a)
+    out.addAll(b)
+    return out
+  }
+
+  static cases_ {
+    var zeros = repeat_([0], 18)
+    return [
+      ["20x0", repeat_([0], 20), 0, true],
+      ["20x1", repeat_([1], 20), 20, true],
+      ["10x(9,0)", repeat_([9, 0], 10), 90, true],
+      ["21x5", repeat_([5], 21), 150, true],
+      ["12x10", repeat_([10], 12), 300, true],
+      ["spare then 3", join_([5, 5, 3], repeat_([0], 17)), 16, true],
+      ["strike then 3,4", join_([10, 3, 4], repeat_([0], 16)), 24, true],
+      ["(10,7,3)x5+10", join_(repeat_([10, 7, 3], 5), [10]), 200, true],
+      ["mixed", [1, 4, 4, 5, 6, 4, 5, 5, 10, 0, 1, 7, 3, 6, 4, 10, 2, 8, 6], 133, true],
+      ["10th XXX", join_(zeros, [10, 10, 10]), 30, true],
+      ["10th 7/X", join_(zeros, [7, 3, 10]), 20, true],
+      ["10th X7/", join_(zeros, [10, 7, 3]), 20, true],
+      ["10th 0/5", join_(zeros, [0, 10, 5]), 15, true],
+      ["10th open", join_(zeros, [3, 4]), 7, true],
+      ["partial strike", [10], 0, false],
+      ["partial spare", [5, 5], 0, false]
+    ]
+  }
+
+  static run() {
+    var failures = []
+    for (test in cases_) {
+      var total = Score.total(test[1])
+      if (total != test[2]) failures.add("%(test[0]): total %(total), expected %(test[2])")
+      if (Score.done(test[1]) != test[3]) failures.add("%(test[0]): done %(Score.done(test[1])), expected %(test[3])")
+    }
+    check_(failures, "mixed cumulative", Score.cumulative(cases_[8][1]), [5, 14, 29, 49, 60, 61, 77, 97, 117, 133])
+    check_(failures, "partial strike frame", Score.cumulative([10])[0], null)
+    check_(failures, "partial spare frame", Score.cumulative([5, 5])[0], null)
+    check_(failures, "marks 10th 0/5", Score.marks(join_(zeros_, [0, 10, 5]))[9], ["-", "/", "5"])
+    check_(failures, "marks 10th X7/", Score.marks(join_(zeros_, [10, 7, 3]))[9], ["X", "7", "/"])
+    check_(failures, "marks 10th XXX", Score.marks(join_(zeros_, [10, 10, 10]))[9], ["X", "X", "X"])
+    check_(failures, "marks spare and strike", Score.marks([5, 5, 10]), [["5", "/"], ["X"]])
+    var six = [[10, 3, 4], [1, 1], [9, 0], [2, 2], [5, 4], [3, 3]]
+    check_(failures, "teams order 2", Teams.order(6, 2), [0, 2, 4, 1, 3, 5])
+    check_(failures, "teams order 3", Teams.order(6, 3), [0, 3, 1, 4, 2, 5])
+    check_(failures, "team A of 2", Teams.total(six, 2, 0), 42)
+    check_(failures, "team B of 2", Teams.total(six, 2, 1), 12)
+    check_(failures, "team C of 3", Teams.total(six, 3, 2), 15)
+    check_(failures, "winner 2 teams", Teams.winners(six, 2), [0])
+    check_(failures, "winner individual", Teams.winners(six, 0), [0])
+    check_(failures, "tie", Teams.winners([[1, 1], [2, 0]], 0), [0, 1])
+    check_(failures, "allowed 3 teams", Teams.fit(3, 1), 6)
+    check_(failures, "fit 2 teams", [Teams.fit(2, 1), Teams.fit(2, 3), Teams.fit(2, 5)], [2, 4, 6])
+    check_(failures, "step wraps", [Teams.step(2, 6, 1), Teams.step(0, 1, -1)], [2, 6])
+    check_(failures, "again after strike", Score.again([10]), true)
+    check_(failures, "no again open", Score.again([3, 4]), false)
+    check_(failures, "no again partial", Score.again([10, 3]), false)
+    check_(failures, "no again spare 0-10", Score.again([0, 10]), false)
+    check_(failures, "again 9th", Score.again(List.filled(9, 10)), true)
+    check_(failures, "no again 10th", Score.again(List.filled(10, 10)), false)
+    check_(failures, "streak none", [Score.streak([]), Score.streak([10, 3]), Score.streak([0, 10])], [0, 0, 0])
+    check_(failures, "streak 3", Score.streak([4, 5, 10, 10, 10]), 3)
+    check_(failures, "streak 10th", Score.streak(List.filled(12, 10)), 12)
+    check_(failures, "perfect", Score.total(List.filled(12, 10)), 300)
+    for (step in 0...4) {
+      check_(failures, "bar %(step) start point", (Bars.unit(step, Bars.value(step, 0)) * 1000).round, step == 2 ? 250 : 500)
+      check_(failures, "bar %(step) starts rising", Bars.value(step, 1) > Bars.value(step, 0), true)
+    }
+    check_(failures, "aim straight", (Aim.x(0.1, 0, 6, 0, 18) * 1000).round, 100)
+    check_(failures, "aim no curve before 12m", Aim.x(0, 1, 6, 1, 12), Aim.x(0, 1, 6, 0, 12))
+    check_(failures, "aim curves after 12m", Aim.x(0, 0, 6, 1, 18) > 0, true)
+    check_(failures, "aim curves to the other side", Aim.x(0, 0, 6, -1, 18) < 0, true)
+    return failures
+  }
+
+  static zeros_ { repeat_([0], 18) }
+
+  static check_(failures, name, got, expected) {
+    if (got.toString != expected.toString) failures.add("%(name): %(got), expected %(expected)")
+  }
+
+  static count { cases_.count + 40 }
+}

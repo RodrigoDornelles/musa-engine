@@ -1,0 +1,87 @@
+import "config/settings" for Settings
+import "config/tuning" for Tuning
+import "audio/bolicce" for BolicceAudio
+import "audio/music" for Music
+import "logic/teams" for Teams
+import "models/venue" for Venue
+import "models/models" for Models
+import "scene/ui" for Ui
+import "models/glow" for Glow
+
+class TitleScene is Scene {
+  construct new() {
+    super()
+  }
+
+  setup() {
+    _players = 1
+    _teams = 0
+    _focus = 0
+    Settings.apply()
+    _look = World.new()
+    Venue.light(_look)
+    Camera.clearTarget()
+    Camera.fov = Tuning.fov
+    Camera.position = Vec3.new(0, 1.7, 16.2)
+    Camera.lookAt(Vec3.new(0, 1.6, 19.8))
+    if (Multiplayer.online) _players = Math.clamp(Multiplayer.playerCount, 1, Tuning.players)
+  }
+
+  world() { _look }
+
+  any_(button) { Input.pressed(0, button) }
+
+  change_(move) {
+    if (_focus == 1) {
+      var at = Teams.modes.indexOf(_teams)
+      _teams = Teams.modes[(at + move + Teams.modes.count) % Teams.modes.count]
+      _players = Teams.fit(_teams, _players)
+    } else if (_focus == 2) {
+      _players = Teams.step(_teams, _players, move)
+    } else if (_focus == 3) {
+      Settings.toggle()
+    } else {
+      return false
+    }
+    return true
+  }
+
+  update(dt) {
+    BolicceAudio.update(0)
+    Music.menu()
+    Music.tick()
+    _focus = Ui.move(_focus, 4, (any_(Button.down) ? 1 : 0) - (any_(Button.up) ? 1 : 0))
+    var side = (any_(Button.right) ? 1 : 0) - (any_(Button.left) ? 1 : 0)
+    if (side != 0 && change_(side)) BolicceAudio.confirm()
+    if (any_(Button.b) && _focus != 0) {
+      _focus = 0
+      BolicceAudio.cancel()
+    }
+    if (any_(Button.a)) {
+      if (_focus == 0) {
+        BolicceAudio.confirm()
+        Scene.goTo("scene/gameplay.wren:GameplayScene", {"players": _players, "teams": _teams})
+      } else if (change_(1)) {
+        BolicceAudio.confirm()
+      }
+    }
+  }
+
+  draw() {
+    if (!Models.ready || Models.high != Settings.high) Models.load(Settings.high)
+    Models.scenery()
+    Models.screen(null, 0, null, [_focus, _teams, _players, Settings.label])
+    Glow.streak = 0
+    Models.glow(Game.time, false)
+    Ui.rect(0.25, 0.93, 0.5, 0.06, Ui.panel)
+    Ui.hint("Direcional escolhe     A confirma     B volta")
+  }
+
+  save() { [_players, _teams, _focus] }
+
+  load(state) {
+    _players = state[0]
+    _teams = state[1]
+    _focus = state[2]
+  }
+}

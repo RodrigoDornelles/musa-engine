@@ -1,0 +1,59 @@
+import "logic/score" for Score
+
+class Teams {
+  static modes { [0, 2, 3] }
+  static label(teams) { teams == 0 ? "INDIVIDUAL" : "%(teams) TIMES" }
+  static name(team) { ["A", "B", "C"][team] }
+
+  static allowed(teams) {
+    if (teams == 2) return [2, 4, 6]
+    if (teams == 3) return [6]
+    return [1, 2, 3, 4, 5, 6]
+  }
+
+  static step(teams, players, move) {
+    var list = allowed(teams)
+    var at = list.indexOf(players)
+    return list[(at + move + list.count) % list.count]
+  }
+
+  static fit(teams, players) {
+    for (count in allowed(teams)) {
+      if (count >= players) return count
+    }
+    return allowed(teams)[-1]
+  }
+
+  static of(player, teams) { teams == 0 ? player : player % teams }
+
+  static members(players, teams, team) { (0...players).where {|i| of(i, teams) == team }.toList }
+
+  static total(rolls, teams, team) {
+    var sum = 0
+    for (i in members(rolls.count, teams, team)) sum = sum + Score.total(rolls[i])
+    return sum
+  }
+
+  static order(players, teams) {
+    if (teams == 0) return (0...players).toList
+    var out = []
+    for (team in 0...teams) out.addAll(members(players, teams, team))
+    return out
+  }
+
+  static winners(rolls, teams) {
+    var count = teams == 0 ? rolls.count : teams
+    var best = -1
+    var out = []
+    for (side in 0...count) {
+      var points = total(rolls, teams, side)
+      if (points > best) {
+        best = points
+        out = [side]
+      } else if (points == best) {
+        out.add(side)
+      }
+    }
+    return out
+  }
+}

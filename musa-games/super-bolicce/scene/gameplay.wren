@@ -1,0 +1,229 @@
+import "config/settings" for Settings
+import "config/tuning" for Tuning
+import "logic/table" for Table
+import "logic/match" for Match, Turn
+import "logic/bars" for Bars
+import "models/models" for Models
+import "models/venue" for Venue
+import "audio/bolicce" for BolicceAudio
+import "audio/music" for Music
+import "scene/hud" for Hud
+import "scene/ui" for Ui
+import "logic/score" for Score
+import "logic/teams" for Teams
+import "models/glow" for Glow
+
+class GameplayScene is Scene {
+  construct new() {
+    super()
+  }
+
+  setup() {
+    Settings.apply()
+    Music.start()
+    if (!Models.ready || Models.high != Settings.high) Models.load(Settings.high)
+    _table = Table.new()
+    _match = Match.new(_table, params.containsKey("players") ? params["players"] : 1, params.containsKey("teams") ? params["teams"] : 0)
+    _ports = Multiplayer.online ? Math.clamp(Multiplayer.playerCount, 1, Tuning.ports) : Math.min(_match.players, Tuning.ports)
+    _paused = false
+    _focus = 0
+    _dropped = false
+    _pitted = false
+    _shown = null
+    _tick = 0
+    light_(_table.world)
+    _still = World.new()
+    light_(_still)
+    _table.world.on("collision") {|a, b, contact| hit_(a, b, contact) }
+    Camera.clearTarget()
+    Camera.fov = Tuning.aimFov
+    var shot = view_()
+    Camera.position = shot[0]
+    Camera.lookAt(shot[1])
+  }
+
+  light_(world) { Venue.light(world) }
+
+  world() { _paused ? _still : _table.world }
+
+  leave() { BolicceAudio.quiet() }
+
+  any_(button) {
+    for (i in 0..._ports) {
+      if (Input.pressed(i, button)) return true
+    }
+    return false
+  }
+
+  turn_(button) {
+    var port = _match.player % _ports
+    if (Multiplayer.online) return Input.pressed(port, button)
+    return Input.pressed(0, button) || Input.pressed(port, button)
+  }
+
+  update(dt) {
+    Music.paused(_paused)
+    Music.tick(_match)
+    if (_paused) {
+      pause_()
+      return
+    }
+    if (_match.state == Turn.over) {
+      over_()
+      return
+    }
+    if (any_(Button.start)) {
+      _paused = true
+      _focus = 0
+      BolicceAudio.confirm()
+      BolicceAudio.quiet()
+      return
+    }
+    for (event in _match.update(turn_(Button.a), turn_(Button.b), dt)) play_(event)
+    var ball = _table.ball
+    var p = ball.position
+    var rolling = _match.state == Turn.rolling && _match.gutter == 0 && p.y < 0.13 && p.z < Tuning.laneEnd
+    BolicceAudio.update(rolling ? ball.velocity.length : 0)
+    if (_match.state == Turn.rolling && !_pitted && p.z > Tuning.laneEnd && p.y < -0.05) {
+      BolicceAudio.pit(-p.x)
+      _pitted = true
+    }
+    if (_match.aiming) BolicceAudio.bar(Bars.unit(_match.step, _match.current))
+    follow_()
+  }
+
+  pause_() {
+    BolicceAudio.quiet()
+    _focus = Ui.move(_focus, 2, (any_(Button.down) ? 1 : 0) - (any_(Button.up) ? 1 : 0))
+    if (any_(Button.b) || any_(Button.start)) {
+      BolicceAudio.cancel()
+      _paused = false
+    } else if (any_(Button.a)) {
+      BolicceAudio.confirm()
+      if (_focus == 0) {
+        _paused = false
+      } else {
+        Scene.goTo("scene/title.wren:TitleScene")
+      }
+    }
+  }
+
+  over_() {
+    BolicceAudio.update(0)
+    var step = (turn_(Button.right) || turn_(Button.down) ? 1 : 0) - (turn_(Button.left) || turn_(Button.up) ? 1 : 0)
+    _focus = Ui.move(_focus, 2, step)
+    if (turn_(Button.a)) {
+      BolicceAudio.confirm()
+      if (_focus == 0) {
+        _match.restart()
+        BolicceAudio.machine()
+      } else {
+        Scene.goTo("scene/title.wren:TitleScene")
+      }
+    }
+    follow_()
+  }
+
+  play_(event) {
+    if (event == "confirm") {
+      BolicceAudio.confirm()
+    } else if (event == "cancel") {
+      BolicceAudio.cancel()
+    } else if (event == "launch") {
+      _dropped = false
+      _pitted = false
+      BolicceAudio.ballDrop(2)
+    } else if (event == "gutter") {
+      BolicceAudio.gutter(-_table.ball.position.x)
+    } else if (event == "miss") {
+      BolicceAudio.strike()
+    } else if (event == "over") {
+      _focus = 0
+    } else if (event == "rack") {
+      BolicceAudio.machine()
+    }
+  }
+
+  hit_(a, b, contact) {
+    var first = _table.kind(a)
+    var second = _table.kind(b)
+    var one = a
+    var two = b
+    if (first != "pin" && (first != "ball" || second == "pin")) {
+      var swap = first
+      first = second
+      second = swap
+      one = b
+      two = a
+    }
+    var pan = -contact.position.x
+    if (first == "pin" && (second == "pin" || second == "ball")) {
+      BolicceAudio.pinHit(contact.speed, pan, one.id, second == "pin" ? two.id : null)
+    } else if (first == "ball" && second == "pit") {
+      if (!_pitted) BolicceAudio.pit(pan)
+      _pitted = true
+    } else if (first == "ball" && second == "floor") {
+      if (!_dropped) BolicceAudio.ballDrop(contact.speed)
+      _dropped = true
+    } else if (first == "pin") {
+      BolicceAudio.woodHit(contact.speed, pan, one.id)
+    }
+  }
+
+  view_() {
+    var p = _table.ball.position
+    var state = _match.state
+    if (state == Turn.rolling) {
+      return [Vec3.new(p.x * 0.5, 1.0, Math.min(p.z - 2.5, 15.2)), Vec3.new(p.x * 0.5, 0.15, Math.min(p.z + 5, 18.8))]
+    }
+    if (state == Turn.settling || state == Turn.scoring || state == Turn.over) return [Vec3.new(0, 1.95, 15.5), Vec3.new(0, 0.95, 19.8)]
+    return [Vec3.new(0, 1.75, -5.8), Vec3.new(0, 0, 10.5)]
+  }
+
+  follow_() {
+    var shot = view_()
+    var aiming = _match.aiming || _match.state == Turn.prepare
+    var fov = aiming ? Tuning.aimFov : Tuning.fov
+    if (_match.aiming) {
+      Camera.fov = fov
+      Camera.position = shot[0]
+      Camera.lookAt(shot[1])
+      return
+    }
+    var rate = aiming ? 0.2 : 0.1
+    Camera.fov = Camera.fov + (fov - Camera.fov) * rate
+    var now = Camera.state
+    Camera.position = Vec3.new(now[0], now[1], now[2]).lerp(shot[0], rate)
+    Camera.lookAt(Vec3.new(now[3], now[4], now[5]).lerp(shot[1], rate))
+  }
+
+  draw() {
+    Models.scenery()
+    var side = Teams.of(_match.player, _match.teams)
+    for (i in 0..._table.pins.count) {
+      var pin = _table.pins[i]
+      if (pin.mask != 0) Models.pin(pin.position, pin.rotation, i)
+    }
+    var ball = _table.ball
+    if (ball.mask != 0) Models.ball(ball.position, ball.rotation, side)
+    var shown = _match.state == Turn.scoring ? _match.result : (_match.state == Turn.over ? "over" : null)
+    _tick = shown == _shown ? _tick + 1 : 0
+    _shown = shown
+    Models.screen(shown, _tick, _match.player, [_match.allRolls, _match.teams, _match.state == Turn.over ? _focus : -1])
+    Glow.streak = Score.streak(_match.rolls(_match.player))
+    Models.glow(Game.time, shown == "strike" || shown == "spare")
+    if (_match.state != Turn.scoring && _match.state != Turn.settling && _match.state != Turn.over) Hud.draw(_match)
+    if (_paused) Hud.pause(_focus)
+  }
+
+  save() { [_paused, _match.save(), _dropped, _pitted, _focus, _ports] }
+
+  load(state) {
+    _paused = state[0]
+    _match.load(state[1])
+    _dropped = state[2]
+    _pitted = state[3]
+    _focus = state[4]
+    _ports = state[5]
+  }
+}
