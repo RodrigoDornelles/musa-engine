@@ -43,6 +43,7 @@ class ScoreTests {
   }
 
   static run() {
+    __checks = 0
     var failures = []
     for (test in cases_) {
       var total = Score.total(test[1])
@@ -137,17 +138,46 @@ class ScoreTests {
     }
   }
 
+  static says_(failures, name, rolls, teams, player, options) {
+    __checks = __checks + 1
+    var parts = Stakes.lines(rolls, teams, player)
+    if (!options.any {|text| parts.contains(text) }) failures.add("%(name): %(parts), expected one of %(options)")
+  }
+
+  static mute_(failures, name, rolls, teams, player, word) {
+    __checks = __checks + 1
+    var line = Stakes.line(rolls, teams, player)
+    if (line.contains(word)) failures.add("%(name): %(line) should not say %(word)")
+  }
+
   static stakes_(failures) {
-    check_(failures, "strike passes the leader", Stakes.line([[3, 4], [9, 0]], 0, 0), "STRIKE VIRA O JOGO  ·  2 ATRÁS DE J2")
-    check_(failures, "strike alone does not pass", Stakes.line([[3, 4], [10, 9, 0]], 0, 0), "21 ATRÁS DE J2")
-    check_(failures, "strike short of the leader with a pending one", Stakes.line([[10], [9, 0, 9, 0, 9, 0, 9, 0]], 0, 0).contains("VIRA"), false)
-    check_(failures, "double pending passes", Stakes.line([[10, 10], [9, 0, 9, 0]], 0, 0), "STRIKE VIRA O JOGO  ·  VALE O TURKEY  ·  18 ATRÁS DE J2")
-    check_(failures, "no flip on a second ball", Stakes.line([[3], [9, 0]], 0, 0), "9 ATRÁS DE J2")
-    check_(failures, "leader with rival close", Stakes.line([[9, 0], [3, 4]], 0, 0), "J2 NA COLA  +2")
-    check_(failures, "tied", Stakes.line([[9, 0], [9, 0]], 0, 0), "EMPATADO COM J2")
-    check_(failures, "team lead", Stakes.line([[9, 0, 9, 0, 9, 0], [], [9, 0], []], 2, 0), "TIME A LIDERA POR 36")
-    check_(failures, "solo double", Stakes.line([[10]], 0, 0), "VALE O DOUBLE")
+    var strike = ["STRIKE VIRA O JOGO", "SÓ O STRIKE VIRA", "STRIKE PASSA NA FRENTE"]
+    var spare = ["SPARE TE COLOCA NA FRENTE", "O SPARE VIRA O JOGO", "FECHA O SPARE E PASSA"]
+    var one = ["1 PINO VIRA O JOGO", "UM PINO E VOCÊ PASSA", "SÓ 1 PINO PRA VIRAR"]
+    var missing = ["FALTA 1 PINO PRO SPARE", "UM PINO PRO SPARE", "SPARE A 1 PINO"]
+    says_(failures, "only the strike passes", [[0, 0], [9, 0]], 0, 0, strike)
+    says_(failures, "pins on a full rack", [[3, 4], [9, 0]], 0, 0, ["3 PINOS VIRAM O JOGO", "3 PINOS PRA VIRAR", "DERRUBE 3 E PASSE"])
+    says_(failures, "one pin left passes", [[10, 9], [9, 0, 9, 0, 9, 0, 2, 0]], 0, 0, one)
+    says_(failures, "one pin left to spare", [[9], [9, 0]], 0, 0, missing)
+    says_(failures, "part of the pins left passes", [[3], [8, 0]], 0, 0, ["6 PINOS VIRAM O JOGO", "6 PINOS PRA VIRAR", "DERRUBE 6 E PASSE"])
+    says_(failures, "only the spare passes", [[3], [9, 0]], 0, 0, spare)
+    mute_(failures, "spare too short", [[3], [10, 9, 0]], 0, 0, "VIRA")
+    mute_(failures, "rival pending strike counts", [[3, 4], [10]], 0, 0, "3 PINOS")
+    mute_(failures, "own pending bonus already leads", [[10, 10], [9, 0, 9, 0]], 0, 0, "VIRA")
+    says_(failures, "own pending bonus leads", [[10, 10], [9, 0, 9, 0]], 0, 0, ["J2 NA COLA  +12", "J2 NA SUA COLA  +12"])
+    says_(failures, "double on the line", [[10], [9, 0]], 0, 0, ["VALE O DOUBLE", "OUTRO E É DOUBLE"])
+    says_(failures, "tied", [[9, 0], [9, 0]], 0, 0, ["EMPATADO COM J2", "TUDO IGUAL COM J2"])
+    says_(failures, "tie broken by a pin", [[9, 0], [9, 0]], 0, 0, ["1 PINO DESEMPATA", "UM PINO DECIDE"])
+    says_(failures, "team flip", [[3, 4], [9, 0], [2, 2], [1, 2]], 2, 0, ["2 PINOS VIRAM O JOGO", "2 PINOS PRA VIRAR", "DERRUBE 2 E PASSE"])
+    says_(failures, "team lead", [[9, 0, 9, 0, 9, 0], [], [9, 0], []], 2, 0, ["TIME B NA FRENTE POR 36", "TIME A LIDERA POR 36", "TIME A SOBRANDO  +36"])
+    says_(failures, "cannot lose", [repeat_([10], 9), repeat_([0], 18)], 0, 0, ["JÁ ESTÁ GANHO", "PODE COMEMORAR"])
+    says_(failures, "cannot win", [repeat_([0], 18), repeat_([10], 9)], 0, 0, ["AGORA É PELA HONRA", "SÓ PELA DIVERSÃO"])
+    says_(failures, "blank balls", [[0, 0]], 0, 0, ["2 BOLAS EM BRANCO", "OS PINOS AGRADECEM", "HORA DE ACORDAR"])
     check_(failures, "solo quiet", Stakes.line([[3, 4]], 0, 0), "")
+    check_(failures, "same words never twice in a row", Stakes.lines([[9], [9, 0]], 0, 0)[0] != Stakes.lines([[9], [9, 0, 0]], 0, 0)[0], true)
+    check_(failures, "ceiling of a fresh game", Stakes.ceiling([]), 300)
+    check_(failures, "ceiling after an open ball", Stakes.ceiling([7]), 290)
+    check_(failures, "floor keeps the pending strike", Stakes.floor([10, 10]), 30)
     check_(failures, "sequence names", [1, 2, 3, 4].map {|n| Stakes.title(n) }.toList, ["STRIKE!", "DOUBLE!", "TURKEY!", "4 SEGUIDOS!"])
     check_(failures, "sequence broken", Stakes.broken([10, 10, 4]), true)
     check_(failures, "single strike is not broken", Stakes.broken([10, 4]), false)
@@ -161,8 +191,9 @@ class ScoreTests {
   static zeros_ { repeat_([0], 18) }
 
   static check_(failures, name, got, expected) {
+    __checks = __checks + 1
     if (got.toString != expected.toString) failures.add("%(name): %(got), expected %(expected)")
   }
 
-  static count { cases_.count + 95 }
+  static count { cases_.count + __checks }
 }

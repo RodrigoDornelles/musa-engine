@@ -23,6 +23,7 @@ class Tv {
       __small = Fonts.get(18)
       __huge = Fonts.get(58)
       __led = Fonts.get(46)
+      __tight = Fonts.get(36)
       __low = Canvas.new(width, 64)
     }
     return __canvas
@@ -234,7 +235,8 @@ class Tv {
     var off = Vec4.new(0.035, 0.008, 0.05, 1)
     var mask = Vec4.new(0.035, 0.008, 0.05, 0.65)
     screen.clear(off)
-    screen.text(__led, text, (256 - __led.width(text) / 2 + shift).floor, middle_(__led, 0, 64), Vec4.new(1, 0.5, 0.95, 1))
+    var font = __led.width(text) > 500 ? __tight : __led
+    screen.text(font, text, (256 - font.width(text) / 2 + shift).floor, middle_(font, 0, 64), Vec4.new(1, 0.5, 0.95, 1))
     var column = 0
     while (column < width) {
       screen.rect(column, 0, 1, 64, mask)
