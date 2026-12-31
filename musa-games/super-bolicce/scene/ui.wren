@@ -4,6 +4,7 @@ import "audio/bank" for Bank
 class Ui {
   static white { Vec4.new(0.95, 0.93, 0.97, 1) }
   static dim { Vec4.new(0.62, 0.62, 0.68, 1) }
+  static light { Vec4.new(0.82, 0.8, 0.86, 1) }
   static accent { Vec4.new(0.9, 0.35, 1.0, 1) }
   static panel { Vec4.new(0.02, 0.02, 0.035, 0.82) }
 
@@ -28,7 +29,7 @@ class Ui {
     Draw.text(font, label, x_(x) - (font.width(label) / 2).floor, top, focused ? white : dim)
   }
 
-  static hint(text) { center(text, 0.5, 0.945, 0.028, dim) }
+  static hint(text) { center(text, 0.5, 0.892, 0.037, light) }
 
   static move(focus, count, step) {
     if (step == 0) return focus

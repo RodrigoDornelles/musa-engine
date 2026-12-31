@@ -78,7 +78,7 @@ class TitleScene is Scene {
     Models.screen(null, 0, null, _menu)
     Glow.streak = 0
     Models.glow(Game.time, false)
-    Ui.rect(0.25, 0.93, 0.5, 0.06, Ui.panel)
+    Ui.rect(0.2, 0.888, 0.6, 0.062, Ui.panel)
     Ui.hint("Direcional escolhe     A confirma     B volta")
   }
 

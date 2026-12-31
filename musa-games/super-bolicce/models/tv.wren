@@ -96,7 +96,7 @@ class Tv {
     var quality = data[3]
     screen.clear(back)
     for (r in Logo.rects) screen.rect(256 + (r[0] - 160) * 0.42, 24 + (r[1] - 100) * 0.42, r[2] * 0.42, r[3] * 0.42, neon)
-    var items = ["JOGAR", "MODO    %(Teams.label(teams))", "JOGADORES    %(players)", "GRAFICOS    %(quality)"]
+    var items = ["JOGAR", "MODO    %(Teams.label(teams))", "JOGADORES    %(players)", "GRÁFICOS    %(quality)"]
     for (i in 0...items.count) {
       var text = focus == i && i > 0 ? "<  %(items[i])  >" : items[i]
       row_(screen, text, 50 + i * 42, 42, focus == i)

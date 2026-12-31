@@ -78,3 +78,8 @@ Modificados: recortados, passados para mono 16 bits 44,1 kHz, filtrados, normali
 | [bowling ball hits pins, once](https://freesound.org/s/870830/) | CHallSmith | `strike1`, `strike1_slow`, `roll` |
 | [bowling ball hits pins, several, distant](https://freesound.org/s/870831/) | CHallSmith | `strike2`, `strike2_slow`, `few1`, `few2`, `few3`, `knock1` a `knock7` |
 | [B_2 bowling ball striking pins](https://freesound.org/s/441856/) | yarmonics | `strike3`, `strike3_slow`, `knock8` |
+
+## Noto Sans
+
+`musa-games/super-bolicce/fonts/noto-sans-latin1.ttf` é um subconjunto Latin-1 da Noto Sans Regular,
+Copyright The Noto Project Authors, sob a SIL Open Font License 1.1 (https://openfontlicense.org).

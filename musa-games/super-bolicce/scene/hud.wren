@@ -52,9 +52,9 @@ class Hud {
     var side = Teams.of(match.player, match.teams)
     var name = Teams.tag(match.player, match.teams)
     var width = font_(0.05).width(name) / Screen.width
-    rect_(0.015, 0.022, width + 0.024, 0.074, panel)
-    rect_(0.015, 0.022, 0.005, 0.074, Palette.of(side))
-    text_(name, 0.029, 0.025, 0.05, Palette.of(side))
+    rect_(0.05, 0.05, width + 0.024, 0.074, panel)
+    rect_(0.05, 0.05, 0.005, 0.074, Palette.of(side))
+    text_(name, 0.064, 0.053, 0.05, Palette.of(side))
     if (match.state == Turn.prepare && match.changed) {
       turn_(match, ports, Palette.of(side))
     } else if (match.aiming) {
@@ -140,10 +140,10 @@ class Hud {
   }
 
   static pause(focus) {
-    rect_(0.32, 0.27, 0.36, 0.43, Ui.panel)
+    rect_(0.31, 0.27, 0.38, 0.46, Ui.panel)
     center_("PAUSA", 0.5, 0.29, 0.08, white)
     Ui.button("CONTINUAR", 0.5, 0.43, 0.28, 0.095, focus == 0)
     Ui.button("SAIR", 0.5, 0.55, 0.28, 0.095, focus == 1)
-    Ui.center("A confirma     B volta", 0.5, 0.66, 0.026, Ui.dim)
+    Ui.center("A confirma     B volta", 0.5, 0.657, 0.037, Ui.light)
   }
 }
