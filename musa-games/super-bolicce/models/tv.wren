@@ -86,9 +86,11 @@ class Tv {
 
   static paint(result, tick, player, data) {
     var menu = player == null
+    var split = menu ? null : data[10]
+    var converted = result == "spare" && split != null
     var big = result == "strike" || result == "spare"
     var streak = menu || result != "strike" ? 0 : data[7]
-    var party = result != null && result != "over" && tick < Stakes.partyTicks(streak)
+    var party = result != null && result != "over" && tick < (converted ? 150 : Stakes.partyTicks(streak))
     var ceremony = result == "over" && data[9]
     var slide = party || ceremony ? (tick / slideTicks_).floor.min(slides_) : slides_
     var first = menu ? data[0] : Score.signature(data[0])
@@ -133,7 +135,15 @@ class Tv {
       } else if (party) {
         var note = data[8] ? "SEQUÊNCIA QUEBRADA" : null
         if (result == "strike" && Score.again(data[0][player])) note = "JOGA DE NOVO"
-        party_(screen, result == "strike" ? Stakes.title(streak) : label_(result, fourth), slide, big, note)
+        var text = result == "strike" ? Stakes.title(streak) : label_(result, fourth)
+        if (converted) {
+          text = "SPLIT!"
+          note = "%(split) CONVERTIDO"
+        } else if (split != null && !big && Score.currentBall(data[0][player]) == 2) {
+          note = text
+          text = "SPLIT %(split)"
+        }
+        party_(screen, text, slide, big, note)
       } else if (result == null) {
         turn_(screen, player, data[0], data[1], stake, data[6])
       } else {
@@ -148,7 +158,7 @@ class Tv {
       grid_(__low, frame)
       bulbs_(__low, frame)
     } else if (result != null) {
-      ticker_(__low, "%(Teams.tag(player, data[1]))  ·  %(result == "strike" ? Stakes.title(streak) : label_(result, fourth))  ·  ", frame)
+      ticker_(__low, "%(Teams.tag(player, data[1]))  ·  %(result == "strike" ? Stakes.title(streak) : (data[10] != null ? "SPLIT CONVERTIDO" : label_(result, fourth)))  ·  ", frame)
     } else if (stake == "") {
       grid_(__low, frame)
     } else {
@@ -375,7 +385,8 @@ class Tv {
     screen.clear(back)
     var x = 256 - (slides_ - slide) * 170
     if (!big) {
-      center_(screen, __big, text, x, middle_(__big, 0, height), soft)
+      var font = __big.width(text) > 490 ? __huge : __big
+      center_(screen, font, text, x, middle_(font, 0, height), soft)
       if (note != null) center_(screen, __title, note, 256, 200, neon)
       return
     }

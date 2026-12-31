@@ -3,6 +3,7 @@ import "logic/bars" for Bars
 import "logic/aim" for Aim
 import "logic/teams" for Teams
 import "logic/stakes" for Stakes
+import "logic/split" for Split
 import "logic/table" for Table
 
 class ScoreTests {
@@ -100,6 +101,7 @@ class ScoreTests {
     check_(failures, "aim curves to the other side", Aim.x(0, 0, 6, -1, 18) < 0, true)
     table_(failures)
     stakes_(failures)
+    splits_(failures)
     return failures
   }
 
@@ -116,6 +118,17 @@ class ScoreTests {
     table.pins[1].setVelocity([1, 0, 0])
     check_(failures, "standing pin moving waits", table.quiet(only), false)
     table.world.destroy()
+  }
+
+  static rack_(pins) { (1..10).map {|n| pins.contains(n) }.toList }
+
+  static splits_(failures) {
+    for (pins in [[7, 10], [4, 6], [2, 7], [3, 10], [4, 5], [5, 7], [5, 6], [4, 6, 7, 10], [8, 10], [2, 3], [9, 10]]) {
+      check_(failures, "split %(pins)", Split.name(rack_(pins)), pins.join("-"))
+    }
+    for (pins in [[1, 3], [1, 10], [2, 4], [4, 7], [3, 6, 10], [2, 4, 5, 8], [7], [3, 5, 6]]) {
+      check_(failures, "not a split %(pins)", Split.name(rack_(pins)), null)
+    }
   }
 
   static stakes_(failures) {
@@ -145,5 +158,5 @@ class ScoreTests {
     if (got.toString != expected.toString) failures.add("%(name): %(got), expected %(expected)")
   }
 
-  static count { cases_.count + 73 }
+  static count { cases_.count + 92 }
 }

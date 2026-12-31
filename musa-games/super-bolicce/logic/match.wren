@@ -1,6 +1,7 @@
 import "config/tuning" for Tuning
 import "logic/bars" for Bars
 import "logic/score" for Score
+import "logic/split" for Split
 
 class Turn {
   static prepare { 0 }
@@ -31,6 +32,7 @@ class Match {
   rolls(player) { _rolls[player] }
   result { _result }
   gutter { _gutter }
+  split { _split }
   changed { _changed }
   ready { _state == Turn.scoring && _t >= Tuning.okTicks }
   finished { _state == Turn.over && _t >= Tuning.overTicks }
@@ -58,6 +60,7 @@ class Match {
     _quiet = 0
     _changed = _rolls.count > 1
     _skipped = false
+    _split = null
     prepare_()
   }
 
@@ -71,6 +74,7 @@ class Match {
     if (_newRack) {
       _standing = List.filled(10, true)
       _table.rack()
+      _split = null
     } else {
       _table.keep(_standing)
     }
@@ -170,6 +174,7 @@ class Match {
       _result = down == 0 ? "miss" : "%(down)"
     }
     _newRack = down == before
+    if (_fresh) _split = Split.name(_standing)
     events.add(_result)
     enter_(Turn.scoring)
   }
@@ -194,7 +199,7 @@ class Match {
   }
 
   save() {
-    return [_state, _t, _ticks, _slow, _quiet, _player, _rolls, _values, _standing, _newRack, _fresh, _result, _gutter, _teams, _changed, _skipped]
+    return [_state, _t, _ticks, _slow, _quiet, _player, _rolls, _values, _standing, _newRack, _fresh, _result, _gutter, _teams, _changed, _skipped, _split]
   }
 
   load(s) {
@@ -214,5 +219,6 @@ class Match {
     _teams = s[13]
     _changed = s[14]
     _skipped = s[15]
+    _split = s[16]
   }
 }

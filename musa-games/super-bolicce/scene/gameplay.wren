@@ -33,7 +33,7 @@ class GameplayScene is Scene {
     _shown = null
     _tick = 0
     _clock = 0
-    _board = [_match.allRolls, _match.teams, -1, false, 0, "", false, 0, false, false]
+    _board = [_match.allRolls, _match.teams, -1, false, 0, "", false, 0, false, false, null]
     _streak = 0
     _streakKey = null
     _aimShot = [Vec3.new(0, 1.75, -5.8), Vec3.new(0, -0.35, 10.5)]
@@ -235,12 +235,15 @@ class GameplayScene is Scene {
     _board[3] = _match.gutter != 0
     _board[4] = (_clock / Tuning.screenTicks).floor
     _board[9] = _match.celebrating
-    var key = Score.signature(_match.allRolls) * 8 + _match.player
+    _board[10] = _match.split
+    var key = (Score.signature(_match.allRolls) * 8 + _match.player) * 16 + _match.state
     if (key != _streakKey) {
       _streakKey = key
       var list = _match.rolls(_match.player)
       _streak = Score.streak(list)
-      _board[5] = Stakes.line(_match.allRolls, _match.teams, _match.player)
+      var stake = Stakes.line(_match.allRolls, _match.teams, _match.player)
+      if (_match.split != null && _match.state != Turn.scoring) stake = stake == "" ? "SPLIT %(_match.split)" : "SPLIT %(_match.split)  ·  " + stake
+      _board[5] = stake
       _board[6] = Stakes.last(list)
       _board[7] = _streak
       _board[8] = Stakes.broken(list)
