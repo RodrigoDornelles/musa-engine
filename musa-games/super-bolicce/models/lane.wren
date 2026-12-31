@@ -56,6 +56,7 @@ class Lane {
     if (high) {
       boards.color = Vec4.new(0.42, 0.40, 0.38, 1)
       boards.top(-halfWidth, halfWidth, 0, end, -underDepth)
+      boards.lit(Vec3.new(-halfWidth, -underDepth, end), Vec3.new(-halfWidth, 0, end), Vec3.new(halfWidth, 0, end), Vec3.new(halfWidth, -underDepth, end))
       boards.color = Vec4.new(0.55, 0.52, 0.50, 1)
       boards.bake = Fn.new {|p|
         var pool = 0
@@ -83,7 +84,6 @@ class Lane {
     var solid = Shape.new()
     solid.color = Vec4.new(0.45, 0.30, 0.16, 1)
     for (side in [-1, 1]) solid.side(side * halfWidth, -underDepth, 0, 0, end, side)
-    solid.front(-halfWidth, halfWidth, -underDepth, 0, end)
 
     for (side in [-1, 1]) {
       var inner = side * halfWidth
@@ -137,7 +137,9 @@ class Lane {
     solid.color = Vec4.new(0.04, 0.04, 0.05, 1)
     solid.color = Vec4.new(0.006, 0.006, 0.008, 1)
     solid.top(-outerX, outerX, end, pitEnd, -pitDepth)
-    solid.front(-outerX, outerX, -pitDepth, 0, end)
+    solid.front(-halfWidth, halfWidth, -pitDepth, -underDepth, end)
+    solid.front(-outerX, -halfWidth, -pitDepth, 0, end)
+    solid.front(halfWidth, outerX, -pitDepth, 0, end)
     solid.paint = Fn.new {|p|
       var k = ((p.y + pitDepth) / (pitDepth + 0.55)).clamp(0, 1)
       return Vec4.new(0.004 + 0.075 * k * k, 0.004 + 0.07 * k * k, 0.006 + 0.09 * k * k, 1)

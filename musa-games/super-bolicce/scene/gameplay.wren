@@ -180,7 +180,8 @@ class GameplayScene is Scene {
     var p = _table.ball.position
     var state = _match.state
     if (state == Turn.rolling) {
-      return [Vec3.new(p.x * 0.5, 1.0, Math.min(p.z - 2.5, 15.2)), Vec3.new(p.x * 0.5, 0.15, Math.min(p.z + 5, 18.8))]
+      var k = Math.clamp((p.z - 12) / 4, 0, 1)
+      return [Vec3.new(p.x * 0.5, 1.0 + 0.15 * k, Math.min(p.z - 2.5, 14.8)), Vec3.new(p.x * 0.5, 0.15 + 0.6 * k, Math.min(p.z + 5, 18.8))]
     }
     if (state == Turn.settling || state == Turn.scoring || state == Turn.over) return _deckShot
     return _aimShot
