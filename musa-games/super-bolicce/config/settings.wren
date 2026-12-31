@@ -8,4 +8,10 @@ class Settings {
   }
 
   static apply() { Screen.quality = high ? "high" : "low" }
+
+  static restore(value) {
+    if (value == high) return
+    __high = value
+    apply()
+  }
 }

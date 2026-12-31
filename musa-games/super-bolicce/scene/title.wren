@@ -77,11 +77,12 @@ class TitleScene is Scene {
     Ui.hint("Direcional escolhe     A confirma     B volta")
   }
 
-  save() { [_players, _teams, _focus] }
+  save() { [_players, _teams, _focus, Settings.high] }
 
   load(state) {
     _players = state[0]
     _teams = state[1]
     _focus = state[2]
+    Settings.restore(state[3])
   }
 }
