@@ -56,6 +56,7 @@ Result<std::unique_ptr<Runtime::Instance>> Runtime::build() const {
     auto instance = std::make_unique<Instance>(session_, root_, log_);
     instance->scene.width = options_.width;
     instance->scene.height = options_.height;
+    instance->host.high_quality = options_.high_quality;
     instance->host.loader = std::make_unique<Loader>(options_.workers);
     std::vector<std::uint8_t> soundfont;
     if (!options_.soundfont.empty()) {

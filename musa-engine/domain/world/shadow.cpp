@@ -63,7 +63,7 @@ float ShadowBatch::length_of(float height) const { return height * cotangent_; }
 
 float ShadowBatch::ground_at(float x, float z, float lift_distance) const {
     const float base = terrain_ ? terrain_->height(x, z) : 0.0f;
-    return base + 0.22f + lift_distance * 0.003f;
+    return base + lift_base_ + lift_distance * lift_slope_;
 }
 
 Vec3 ShadowBatch::project(Vec3 point) const {
@@ -83,7 +83,7 @@ std::uint16_t ShadowBatch::vertex(float x, float z, float alpha, float distance)
     return static_cast<std::uint16_t>(mesh_.vertices.size() - 1);
 }
 
-void ShadowBatch::ellipse(Vec3 centre, float half_along, float half_across, float alpha) {
+void ShadowBatch::ellipse(Vec3 centre, float half_along, float half_across, float alpha, float shoulder) {
     const float distance = math::length(centre - eye_);
     const float ax = along_x_, az = along_z_;
     const float cx = -az, cz = ax;
@@ -95,7 +95,7 @@ void ShadowBatch::ellipse(Vec3 centre, float half_along, float half_across, floa
         for (int ring = 0; ring < 3; ++ring) {
             const float scale = ring == 0 ? kMid : (ring == 1 ? kInner : 1.0f);
             const float along = u * half_along * scale, across = v * half_across * scale;
-            const std::uint16_t index = vertex(centre.x() + ax * along + cx * across, centre.z() + az * along + cz * across, ring == 2 ? 0.0f : alpha, distance);
+            const std::uint16_t index = vertex(centre.x() + ax * along + cx * across, centre.z() + az * along + cz * across, ring == 2 ? 0.0f : ring == 1 ? alpha * shoulder : alpha, distance);
             (ring == 0 ? mid : (ring == 1 ? inner : outer))[i] = index;
         }
     }
@@ -108,6 +108,13 @@ void ShadowBatch::ellipse(Vec3 centre, float half_along, float half_across, floa
 void ShadowBatch::blob(Vec3 ground, float radius, float alpha) {
     if (full() || alpha <= 0.01f) return;
     ellipse(ground, radius * (1.0f + cotangent_ * 0.35f), radius, alpha);
+}
+
+void ShadowBatch::contact(Vec3 ground, float radius, float alpha) {
+    if (full() || alpha <= 0.01f) return;
+    tint_ = Vec4{0.0f, 0.0f, 0.0f, 1.0f};
+    blank_ = assets::make_vertex(Vec3{0, 0, 0}, Vec3{0, 1, 0}, 0.0f, 0.0f, tint_);
+    ellipse(ground, radius, radius, alpha, 0.55f);
 }
 
 void ShadowBatch::caster(Vec3 base, float height, float canopy, float trunk, float alpha) {

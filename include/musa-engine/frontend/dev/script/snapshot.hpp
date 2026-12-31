@@ -40,6 +40,7 @@ public:
     Result<double> number();
     Result<std::string_view> text();
     Result<void> floats(float* out, unsigned count);
+    Result<std::span<const std::uint8_t>> take(std::size_t size);
     bool exhausted() const { return pos_ == bytes_.size(); }
 
 private:

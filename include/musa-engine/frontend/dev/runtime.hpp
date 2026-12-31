@@ -31,6 +31,7 @@ public:
         int width = 640;
         int height = 480;
         bool audio_use_fm = false;
+        bool high_quality = true;
         std::filesystem::path soundfont{};
     };
 

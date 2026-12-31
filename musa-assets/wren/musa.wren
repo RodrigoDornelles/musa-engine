@@ -164,6 +164,8 @@ class Texture {
   static checker(size, cell, a, b, format) { Texture.new_(checker_(size, cell, a, b, format)) }
   static noise(size, seed, base, variation) { Texture.new_(noise_(size, seed, base, variation, PixelFormat.rgb565)) }
   static noise(size, seed, base, variation, format) { Texture.new_(noise_(size, seed, base, variation, format)) }
+  foreign static pixels_(width, height, colors)
+  static pixels(width, height, colors) { Texture.new_(pixels_(width, height, colors)) }
   static load(path) { Texture.new_(load_(path, PixelFormat.rgb565)) }
   static load(path, format) { Texture.new_(load_(path, format)) }
 }
@@ -175,6 +177,8 @@ class Model {
     _tint = Vec4.white
     _shader = null
     _lods = true
+    _specular = 0
+    _matcap = null
   }
   lods { _lods }
   lods=(value) { _lods = value }
@@ -185,6 +189,10 @@ class Model {
   tint=(value) { _tint = value }
   shader { _shader }
   shader=(value) { _shader = value }
+  specular { _specular }
+  specular=(value) { _specular = value }
+  matcap { _matcap }
+  matcap=(value) { _matcap = value }
   foreign static grass_(count, area, height, seed, base, tip)
   static grass(count, area, height, seed, base, tip) {
     var loaded = grass_(count, area, height, seed, base, tip)
@@ -220,6 +228,10 @@ class Model {
   }
   static sphere(rings, segments, radius, color) { Model.new_(sphere_(rings, segments, radius, color), null) }
   static mesh(positions, indices, color) { Model.new_(mesh_(positions, indices, color), null) }
+  foreign static mesh_(positions, indices, color, normals)
+  foreign static mesh_(positions, indices, color, normals, uvs)
+  static mesh(positions, indices, color, normals) { Model.new_(mesh_(positions, indices, color, normals), null) }
+  static mesh(positions, indices, color, normals, uvs) { Model.new_(mesh_(positions, indices, color, normals, uvs), null) }
   static load(path) { load(path, "", 0, PixelFormat.rgb565) }
   static load(path, node, height) { load(path, node, height, PixelFormat.rgb565) }
   static load(path, node, height, format) {
@@ -646,6 +658,13 @@ class Font {
 class Screen {
   foreign static width
   foreign static height
+  foreign static high_
+  foreign static high_=(value)
+  static quality { high_ ? "high" : "low" }
+  static quality=(value) {
+    if (value != "low" && value != "high") Fiber.abort("quality must be \"low\" or \"high\"")
+    high_ = value == "high"
+  }
 }
 
 class Draw {
@@ -653,7 +672,7 @@ class Draw {
   static text(text, x, y) { text_(Font.default_(16), text.toString, x, y, Vec4.white) }
   static text(font, text, x, y) { text_(font.id, text.toString, x, y, Vec4.white) }
   static text(font, text, x, y, color) { text_(font.id, text.toString, x, y, color) }
-  foreign static model_(mesh, texture, position, rotation, scale, tint, shader)
+  foreign static model_(mesh, texture, position, rotation, scale, tint, shader, specular, matcap)
   foreign static hud_()
   foreign static vignette_(strength)
   foreign static bar_(fraction)
@@ -667,19 +686,35 @@ class Draw {
   foreign static bounce_(color)
   foreign static shadowModel_(mesh, position, rotation, scale, strength)
   foreign static shadow_(position, radius, strength)
+  foreign static shadow_(position, radius, strength, lift)
   foreign static fog_(color, start, end)
   foreign static camera_(eye, target, fovDegrees)
   static model(model, position, rotation, scale) {
-    model_(model.mesh, model.texture == null ? 0 : model.texture.id, position, rotation, scale, model.tint, model.shader == null ? 0 : model.shader.id)
+    model_(model.mesh, model.texture == null ? 0 : model.texture.id, position, rotation, scale, model.tint, model.shader == null ? 0 : model.shader.id, model.specular, model.matcap == null ? 0 : model.matcap.id)
   }
   static model(model, position) { Draw.model(model, position, Vec3.zero, Vec3.one) }
   static actor(model, actor) { Draw.model(model, actor.position, actor.rotation, actor.scale) }
+  foreign static reflection_(mesh, texture, position, rotation, scale, tint, shader, specular, matcap, plane)
+  foreign static blend_(mesh, texture, position, rotation, scale, tint, shader, specular, matcap)
+  foreign static rect_(x, y, width, height, color)
+  static reflection(model, position, rotation, scale) { reflection(model, position, rotation, scale, 0) }
+  static reflection(model, position, rotation, scale, plane) {
+    reflection_(model.mesh, model.texture == null ? 0 : model.texture.id, position, rotation, scale, model.tint, model.shader == null ? 0 : model.shader.id, model.specular, model.matcap == null ? 0 : model.matcap.id, plane)
+  }
+  static blend(model, position, rotation, scale) {
+    blend_(model.mesh, model.texture == null ? 0 : model.texture.id, position, rotation, scale, model.tint, model.shader == null ? 0 : model.shader.id, model.specular, model.matcap == null ? 0 : model.matcap.id)
+  }
+  static rect(x, y, width, height, color) { rect_(x, y, width, height, color) }
   static clear(color) { clear_(color) }
   static wind(velocity) { wind_(velocity) }
   static light(direction, color, ambient) { light_(direction, color, ambient) }
   static bounce(color) { bounce_(color) }
   static shadowActor(model, actor, strength) { shadowModel_(model.mesh, actor.position, actor.rotation, actor.scale, strength) }
   static shadow(position, radius, strength) { shadow_(position, radius, strength) }
+  foreign static contact_(position, radius, strength, floor)
+  static contact(position, radius, strength) { contact_(position, radius, strength, null) }
+  static contact(position, radius, strength, floor) { contact_(position, radius, strength, floor) }
+  static shadow(position, radius, strength, lift) { shadow_(position, radius, strength, lift) }
   static fog(color, start, end) { fog_(color, start, end) }
 }
 
@@ -871,6 +906,7 @@ class Game is Scene {
     var world = __game.world()
     if (world != null) World.set_(world)
     __game.update(dt)
+    if (world is PhysicsWorld && world.alive) world.update(dt)
     Camera.update_(dt)
   }
   static draw_() {

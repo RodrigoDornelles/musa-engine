@@ -95,6 +95,13 @@ void draw_text(WrenVM* vm) {
     render::append_text(host.scene, quads, color);
 }
 
+void screen_high(WrenVM* vm) { wrenSetSlotBool(vm, 0, vm_of(vm).host().high_quality); }
+
+void screen_set_high(WrenVM* vm) {
+    if (wrenGetSlotType(vm, 1) != WREN_TYPE_BOOL) return fail(vm, "expected a bool");
+    vm_of(vm).host().high_quality = wrenGetSlotBool(vm, 1);
+}
+
 void screen_width(WrenVM* vm) { wrenSetSlotDouble(vm, 0, vm_of(vm).host().scene.width); }
 
 void screen_height(WrenVM* vm) { wrenSetSlotDouble(vm, 0, vm_of(vm).host().scene.height); }
@@ -110,6 +117,8 @@ void register_text(Table& table) {
         table.add(true, "Draw", "text_(_,_,_,_,_)", draw_text);
         table.add(true, "Screen", "width", screen_width);
         table.add(true, "Screen", "height", screen_height);
+        table.add(true, "Screen", "high_", screen_high);
+        table.add(true, "Screen", "high_=(_)", screen_set_high);
 }
 
 }

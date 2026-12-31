@@ -28,6 +28,8 @@ inline constexpr GLenum kTextureWrapS = 0x2802;
 inline constexpr GLenum kTextureWrapT = 0x2803;
 inline constexpr GLenum kNearest = 0x2600;
 inline constexpr GLenum kLinear = 0x2601;
+inline constexpr GLenum kLinearMipmapNearest = 0x2701;
+inline constexpr GLenum kTexture1 = 0x84C1;
 inline constexpr GLenum kRepeat = 0x2901;
 inline constexpr GLenum kClampToEdge = 0x812F;
 inline constexpr GLenum kAlpha = 0x1906;
@@ -111,6 +113,7 @@ using GetProc = void (*(*)(const char*))();
     X(void, ActiveTexture, GLenum)                                                                                                                 \
     X(void, TexImage2D, GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*)                                                \
     X(void, TexSubImage2D, GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void*)                                              \
+    X(void, GenerateMipmap, GLenum)                                                                                                                \
     X(void, TexParameteri, GLenum, GLenum, GLint)                                                                                                  \
     X(void, PixelStorei, GLenum, GLint)                                                                                                            \
     X(void, BindFramebuffer, GLenum, GLuint)                                                                                                      \

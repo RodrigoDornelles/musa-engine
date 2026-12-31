@@ -1,0 +1,4 @@
+#elif defined(__EMSCRIPTEN__)
+#define ODE_PLATFORM_EMSCRIPTEN
+#else
+#error "Need some help identifying the platform!"

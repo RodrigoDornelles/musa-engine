@@ -59,6 +59,20 @@ void log(retro_log_level level, const std::string& text) {
     if (log_printf) log_printf(level, "[musa] %s\n", text.c_str());
 }
 
+bool wants_high_quality(const std::map<std::string, std::string>& forced) {
+    std::string value = "auto";
+    retro_variable variable{"musa-quality", nullptr};
+    if (const auto found = forced.find("musa-quality"); found != forced.end()) value = found->second;
+    else if (environment && environment(RETRO_ENVIRONMENT_GET_VARIABLE, &variable) && variable.value) value = variable.value;
+    if (value == "low") return false;
+    if (value == "high") return true;
+#if defined(__arm__)
+    return false;
+#else
+    return true;
+#endif
+}
+
 void refresh_options() {
     if (!core) return;
     if (!core->hot_reload_forced) {
@@ -154,7 +168,7 @@ RETRO_API unsigned retro_api_version() { return RETRO_API_VERSION; }
 
 RETRO_API void retro_set_environment(retro_environment_t callback) {
     environment = callback;
-    static const retro_variable variables[] = {{"musa-hot-reload", "Hot reload the game script; disabled|enabled"}, {"musa-filter", "Scaling filter; bilinear|nearest"}, {"musa-metrics", "Show frame metrics; disabled|enabled"}, {nullptr, nullptr}};
+    static const retro_variable variables[] = {{"musa-hot-reload", "Hot reload the game script; disabled|enabled"}, {"musa-filter", "Scaling filter; bilinear|nearest"}, {"musa-metrics", "Show frame metrics; disabled|enabled"}, {"musa-quality", "Graphics quality (on load); auto|low|high"}, {nullptr, nullptr}};
     environment(RETRO_ENVIRONMENT_SET_VARIABLES, const_cast<retro_variable*>(variables));
     bool no_content = false;
     environment(RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME, &no_content);
@@ -231,7 +245,8 @@ RETRO_API bool retro_load_game(const retro_game_info* game) {
     fresh->hot_reload = manifest->hot_reload;
     fresh->hot_reload_forced = manifest->core_options.contains("musa-hot-reload");
     fresh->session = std::make_unique<libretro::RoomsSession>(environment, fresh->game_name);
-    auto runtime = game::Runtime::open(manifest->root, manifest->script, *fresh->session, [](std::string_view line) { log(RETRO_LOG_INFO, std::string{line}); }, {.workers = manifest->workers, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity, .width = static_cast<int>(manifest->width), .height = static_cast<int>(manifest->height), .audio_use_fm = manifest->audio_use_fm, .soundfont = manifest->soundfont});
+    const bool high_quality = wants_high_quality(manifest->core_options);
+    auto runtime = game::Runtime::open(manifest->root, manifest->script, *fresh->session, [](std::string_view line) { log(RETRO_LOG_INFO, std::string{line}); }, {.workers = manifest->workers, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity, .width = static_cast<int>(manifest->width), .height = static_cast<int>(manifest->height), .audio_use_fm = manifest->audio_use_fm, .high_quality = high_quality, .soundfont = manifest->soundfont});
     if (!runtime) {
         log(RETRO_LOG_ERROR, runtime.error());
         return false;
@@ -328,8 +343,11 @@ Metrics metrics;
 
 }
 
+static long shot_counter = 0;
+
 RETRO_API void retro_run() {
     if (!core) return;
+    ++shot_counter;
     bool options_changed = false;
     if (environment(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &options_changed) && options_changed) refresh_options();
 
@@ -382,8 +400,9 @@ RETRO_API void retro_run() {
         }
         static const char* shot_path = std::getenv("MUSA_SHOT");
         static const long shot_frame = std::getenv("MUSA_SHOT_FRAME") ? std::atol(std::getenv("MUSA_SHOT_FRAME")) : 600;
-        static long shot_counter = 0;
-        if (shot_path && ++shot_counter == shot_frame) {
+        static bool shot_taken = false;
+        if (shot_path && !shot_taken && shot_counter >= shot_frame) {
+            shot_taken = true;
             const bool saved = core->renderer->capture_ppm(shot_path, static_cast<int>(core->width), static_cast<int>(core->height));
             log(RETRO_LOG_INFO, saved ? "framebuffer captured" : "framebuffer capture failed");
         }

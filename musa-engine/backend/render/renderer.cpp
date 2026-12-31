@@ -29,6 +29,12 @@ Result<std::unique_ptr<Renderer>> Renderer::create(gl::GetProc get_proc) {
     g.TexImage2D(gl::kTexture2d, 0, gl::kRgba, 1, 1, 0, gl::kRgba, gl::kUnsignedByte, white);
     g.TexParameteri(gl::kTexture2d, gl::kTextureMinFilter, gl::kNearest);
     g.TexParameteri(gl::kTexture2d, gl::kTextureMagFilter, gl::kNearest);
+    const std::uint8_t black[4] = {0, 0, 0, 255};
+    g.GenTextures(1, &renderer->black_);
+    g.BindTexture(gl::kTexture2d, renderer->black_);
+    g.TexImage2D(gl::kTexture2d, 0, gl::kRgba, 1, 1, 0, gl::kRgba, gl::kUnsignedByte, black);
+    g.TexParameteri(gl::kTexture2d, gl::kTextureMinFilter, gl::kNearest);
+    g.TexParameteri(gl::kTexture2d, gl::kTextureMagFilter, gl::kNearest);
     g.GenBuffers(1, &renderer->stream_vertices_);
     g.GenBuffers(1, &renderer->stream_indices_);
 
@@ -42,6 +48,7 @@ Renderer::~Renderer() {
         if (program.id) gl_.DeleteProgram(program.id);
     }
     if (white_) gl_.DeleteTextures(1, &white_);
+    if (black_) gl_.DeleteTextures(1, &black_);
     gl_.DeleteBuffers(1, &stream_vertices_);
     gl_.DeleteBuffers(1, &stream_indices_);
 }
@@ -128,6 +135,12 @@ Renderer::Program& Renderer::program_for(assets::ShaderId id, const assets::Libr
     program.terrain_c = at("u_terrain_c");
     program.texture = at("u_texture");
     program.tint = at("u_tint");
+    program.flip = at("u_flip");
+    program.specular = at("u_specular");
+    program.matcap = at("u_matcap");
+    program.matcap_on = at("u_matcap_on");
+    program.right = at("u_right");
+    program.above = at("u_above");
     program.light_dir = at("u_light_dir");
     program.light_color = at("u_light_color");
     program.ambient = at("u_ambient");
@@ -161,6 +174,14 @@ void Renderer::prepare(Program& program, const Scene& scene, const assets::Shade
     gl_.Uniform3fv(program.fog_color, 1, reinterpret_cast<const float*>(&scene.fog.color));
     gl_.Uniform2fv(program.fog_range, 1, fog_range);
     gl_.Uniform1i(program.texture, 0);
+    if (program.matcap >= 0) gl_.Uniform1i(program.matcap, 1);
+    if (program.right >= 0) {
+        const math::Vec3 forward = math::normalized(scene.camera.target - scene.camera.eye);
+        const math::Vec3 side = math::normalized(math::cross(forward, scene.camera.up));
+        const math::Vec3 above = math::cross(side, forward);
+        gl_.Uniform3fv(program.right, 1, reinterpret_cast<const float*>(&side));
+        gl_.Uniform3fv(program.above, 1, reinterpret_cast<const float*>(&above));
+    }
 
     if (!shader) return;
     for (const auto& [name, value] : shader->params) {
@@ -213,7 +234,7 @@ gl::GLuint Renderer::upload_texture(assets::TextureId id, const assets::Library&
     const auto found = textures_.find(id);
     const assets::TextureData* data = library.texture(id);
     if (found != textures_.end()) {
-        if (data && data->format == assets::PixelFormat::Alpha8) refresh_texture(found->second, *data);
+        if (data && (data->format == assets::PixelFormat::Alpha8 || data->revision != found->second.revision)) refresh_texture(found->second, *data);
         return found->second.id;
     }
     if (!data) return white_;
@@ -232,17 +253,31 @@ gl::GLuint Renderer::upload_texture(assets::TextureId id, const assets::Library&
     }
     gl_.TexImage2D(gl::kTexture2d, 0, static_cast<gl::GLint>(format), data->width, data->height, 0, format, type, data->bytes.data());
     const bool tiles = power_of_two(data->width) && power_of_two(data->height);
+    const bool mipmapped = data->mipmap && tiles;
+    if (mipmapped) gl_.GenerateMipmap(gl::kTexture2d);
+    const gl::GLint wrap = tiles && !data->clamp ? gl::kRepeat : gl::kClampToEdge;
     const auto filter = static_cast<gl::GLint>(data->smooth ? gl::kLinear : gl::kNearest);
-    gl_.TexParameteri(gl::kTexture2d, gl::kTextureMinFilter, filter);
+    gl_.TexParameteri(gl::kTexture2d, gl::kTextureMinFilter, mipmapped ? static_cast<gl::GLint>(gl::kLinearMipmapNearest) : filter);
     gl_.TexParameteri(gl::kTexture2d, gl::kTextureMagFilter, filter);
-    gl_.TexParameteri(gl::kTexture2d, gl::kTextureWrapS, tiles ? gl::kRepeat : gl::kClampToEdge);
-    gl_.TexParameteri(gl::kTexture2d, gl::kTextureWrapT, tiles ? gl::kRepeat : gl::kClampToEdge);
-    textures_.emplace(id, GpuTexture{texture, data->updates.size()});
+    gl_.TexParameteri(gl::kTexture2d, gl::kTextureWrapS, wrap);
+    gl_.TexParameteri(gl::kTexture2d, gl::kTextureWrapT, wrap);
+    textures_.emplace(id, GpuTexture{texture, data->updates.size(), data->revision, data->revision ? data->bytes : std::vector<std::uint8_t>{}});
     bound_texture_ = texture;
     return texture;
 }
 
 void Renderer::refresh_texture(GpuTexture& texture, const assets::TextureData& data) {
+    if (data.revision) {
+        texture.revision = data.revision;
+        if (texture.shown == data.bytes) return;
+        texture.shown = data.bytes;
+        gl_.BindTexture(gl::kTexture2d, texture.id);
+        bound_texture_ = texture.id;
+        gl_.PixelStorei(gl::kUnpackAlignment, 1);
+        gl_.TexSubImage2D(gl::kTexture2d, 0, 0, 0, data.width, data.height, gl::kRgb, gl::kUnsignedShort565, data.bytes.data());
+        if (data.mipmap) gl_.GenerateMipmap(gl::kTexture2d);
+        return;
+    }
     if (texture.applied >= data.updates.size()) return;
     int top = data.height, bottom = 0;
     for (std::size_t i = texture.applied; i < data.updates.size(); ++i) {
@@ -285,13 +320,27 @@ void Renderer::draw_pass(const Scene& scene, const assets::Library& library, con
     assets::MeshId last_mesh = 0;
     for (const std::uint32_t index : order_) {
         const DrawCommand& command = scene.commands[index];
-        const assets::ShaderId shader = command.shader == 0 && command.texture == 0 && !command.transient ? assets::kShaderFlat : command.shader;
+        const bool gloss = command.shader == 0 && (command.specular > 0.0f || command.matcap != 0);
+        const assets::ShaderId shader = gloss ? assets::kShaderGloss : command.shader == 0 && command.texture == 0 && !command.transient ? assets::kShaderFlat : command.shader;
         Program& program = program_for(shader, library);
         if (program.failed) continue;
         prepare(program, scene, library.shader(shader), view_projection);
 
         gl_.UniformMatrix4fv(program.model, 1, 0, command.model.data());
         gl_.Uniform4fv(program.tint, 1, reinterpret_cast<const float*>(&command.tint));
+        if (program.flip >= 0) gl_.Uniform1f(program.flip, command.mirrored ? 1.0f : 0.0f);
+        if (gloss) {
+            gl_.Uniform1f(program.specular, command.specular);
+            gl_.Uniform1f(program.matcap_on, command.matcap ? 1.0f : 0.0f);
+            gl_.ActiveTexture(gl::kTexture1);
+            const gl::GLuint matcap = command.matcap ? upload_texture(command.matcap, library) : black_;
+            if (matcap != bound_matcap_ || command.matcap) {
+                gl_.BindTexture(gl::kTexture2d, matcap);
+                bound_matcap_ = matcap;
+            }
+            gl_.ActiveTexture(gl::kTexture0);
+            bound_texture_ = 0;
+        }
         const gl::GLuint texture = upload_texture(command.texture, library);
         if (texture != bound_texture_) {
             gl_.BindTexture(gl::kTexture2d, texture);
@@ -417,6 +466,7 @@ void Renderer::render(const Scene& scene, const assets::Library& library, Target
 
     bound_program_ = 0;
     bound_texture_ = 0;
+    bound_matcap_ = 0;
     draw_pass(scene, library, view_projection, false);
 
     gl_.Enable(gl::kBlend);

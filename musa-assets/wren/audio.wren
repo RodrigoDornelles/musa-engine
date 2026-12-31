@@ -41,6 +41,12 @@ class Audio {
       Audio.play_(_id, _channel, volume, pan, pitch, loop, Audio.getChannel(_channel, "limit"))
     }
   }
+  adjust(volume) { adjust(volume, 0, 1) }
+  adjust(volume, pan) { adjust(volume, pan, 1) }
+  adjust(volume, pan, pitch) {
+    if (_channel == "music") return Audio.warn_("adjust is not supported on the music channel")
+    Audio.adjust_(_id, Audio.value_(volume), Audio.value_(pan), Audio.value_(pitch))
+  }
   stop() {
     _paused = false
     Audio.stop_(_id)
@@ -79,11 +85,28 @@ class Audio {
   }
   static part_(part) {
     if (!(part is Map)) Fiber.abort("every step of a chained sound must be a Map")
+    if (part.containsKey("modes")) return modal_(part)
     var from = value_(part["from"] || 440)
     var low = value_(part["lowpass"] || 0)
     var high = value_(part["highpass"] || 0)
     return [part["wave"] || "square", from, value_(part["to"] || from), part["attack"] || 0.005, part["hold"] || 0.1, part["release"] || 0.1, part["volume"] || 50, part["duty"] || 0.5,
       low, value_(part["lowpassTo"] || low), high, value_(part["highpassTo"] || high)]
+  }
+  static modal_(part) {
+    for (key in part.keys) {
+      if (!["modes", "strike", "hardness", "volume", "loop"].contains(key)) Fiber.abort("a modal sound does not take %(key)")
+    }
+    var modes = part["modes"]
+    if (!(modes is List)) Fiber.abort("modes must be a List of [hz, decay, volume]")
+    var out = ["modal", part.containsKey("strike") ? value_(part["strike"]) : 0.0022, part.containsKey("hardness") ? value_(part["hardness"]) : 0,
+      part.containsKey("volume") ? value_(part["volume"]) : 100]
+    for (mode in modes) {
+      if (!(mode is List) || mode.count != 3) Fiber.abort("every mode is [hz, decay, volume]")
+      out.add(value_(mode[0]))
+      out.add(value_(mode[1]))
+      out.add(value_(mode[2]))
+    }
+    return out
   }
   static value_(value) { value is Rng ? value.toNum : value }
   static warn_(message) { Engine.log("warning: " + message) }
@@ -96,6 +119,7 @@ class Audio {
   foreign static load_(path, stream)
   foreign static synth_(parts)
   foreign static play_(id, group, volume, pan, pitch, loop, limit)
+  foreign static adjust_(id, volume, pan, pitch)
   foreign static music_(id, volume, loop)
   foreign static stop_(id)
   foreign static pause_(id, paused)

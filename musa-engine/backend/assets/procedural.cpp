@@ -5,6 +5,7 @@
 
 namespace musa::assets {
 
+using math::Vec2;
 using math::Vec3;
 using math::Vec4;
 
@@ -212,15 +213,23 @@ Result<MeshData> build_rock(unsigned rings, unsigned segments, float radius, flo
     return checked(flatten(*sphere));
 }
 
-Result<MeshData> build_from_triangles(std::span<const Vec3> positions, std::span<const std::uint16_t> indices, Vec4 color) {
+Result<MeshData> build_from_triangles(std::span<const Vec3> positions, std::span<const std::uint16_t> indices, std::span<const Vec4> colors, std::span<const Vec3> normals,
+                                      std::span<const Vec2> uvs) {
     if (indices.size() % 3 != 0) return failure("index count must be a multiple of 3");
     for (std::uint16_t index : indices) {
         if (index >= positions.size()) return failure("index " + std::to_string(index) + " is outside the " + std::to_string(positions.size()) + " vertices");
     }
+    if (!normals.empty() && normals.size() != positions.size()) return failure("one normal per position");
+    if (!uvs.empty() && uvs.size() != positions.size()) return failure("one uv per position");
     MeshData mesh;
-    for (const Vec3 position : positions) mesh.vertices.push_back(make_vertex(position, {}, position.x(), position.z(), color));
+    if (colors.empty() || (colors.size() != 1 && colors.size() != positions.size())) return failure("one color, or one color per position");
+    for (std::size_t i = 0; i < positions.size(); ++i) {
+        const Vec3 normal = normals.empty() ? Vec3{} : math::normalized(normals[i]);
+        const Vec2 uv = uvs.empty() ? Vec2{positions[i].x(), positions[i].z()} : uvs[i];
+        mesh.vertices.push_back(make_vertex(positions[i], normal, uv.x(), uv.y(), colors[colors.size() == 1 ? 0 : i]));
+    }
     mesh.indices.assign(indices.begin(), indices.end());
-    return checked(flatten(mesh));
+    return checked(normals.empty() ? flatten(mesh) : std::move(mesh));
 }
 
 TextureData build_checker(int size, int cell, Vec4 a, Vec4 b, PixelFormat format) {

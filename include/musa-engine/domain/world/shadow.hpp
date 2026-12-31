@@ -10,6 +10,8 @@ namespace musa::world {
 
 class ShadowBatch {
 public:
+    void contact(math::Vec3 ground, float radius, float alpha);
+    void set_lift(float base, float per_meter) { lift_base_ = base, lift_slope_ = per_meter; }
     ShadowBatch(const Terrain* terrain, const render::Light& light, math::Vec3 eye);
 
     math::Vec3 project(math::Vec3 point) const;
@@ -25,8 +27,10 @@ public:
 
 private:
     float ground_at(float x, float z, float lift_distance) const;
+    float lift_base_ = 0.22f;
+    float lift_slope_ = 0.003f;
     void push(math::Vec3 position, float alpha);
-    void ellipse(math::Vec3 centre, float half_along, float half_across, float alpha);
+    void ellipse(math::Vec3 centre, float half_along, float half_across, float alpha, float shoulder = 1.0f);
     std::uint16_t vertex(float x, float z, float alpha, float distance);
 
     const Terrain* terrain_;

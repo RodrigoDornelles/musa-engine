@@ -24,6 +24,22 @@ struct Effect {
     float highpass_to = 0.0f;
 };
 
+inline constexpr std::size_t kMaxModes = 64;
+
+struct Mode {
+    float hz = 440.0f;
+    float decay = 0.05f;
+    float volume = 20.0f;
+};
+
+struct Modal {
+    std::vector<Mode> modes;
+    float strike = 0.0022f;
+    float hardness = 0.0f;
+    float volume = 1.0f;
+};
+
 std::vector<std::int16_t> synthesize(const Effect& effect);
+std::vector<std::int16_t> synthesize(const Modal& modal);
 
 }

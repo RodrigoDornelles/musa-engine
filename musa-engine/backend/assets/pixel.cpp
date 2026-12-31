@@ -1,5 +1,6 @@
 #include "musa-engine/backend/assets/pixel.hpp"
 
+#include <algorithm>
 #include <cstring>
 
 namespace musa::assets {
@@ -26,6 +27,26 @@ void TextureData::put(int x, int y, unsigned r, unsigned g, unsigned b, unsigned
         case PixelFormat::Alpha8:
             bytes[offset] = static_cast<std::uint8_t>(a);
             break;
+    }
+}
+
+void TextureData::blend(int x, int y, int w, int h, unsigned r, unsigned g, unsigned b, unsigned a) {
+    if (format != PixelFormat::Rgb565 || a == 0 || w <= 0 || h <= 0) return;
+    const int left = std::max(x, 0), top = std::max(y, 0);
+    const int right = static_cast<int>(std::min<long long>(static_cast<long long>(x) + w, width));
+    const int bottom = static_cast<int>(std::min<long long>(static_cast<long long>(y) + h, height));
+    for (int row = top; row < bottom; ++row) {
+        for (int column = left; column < right; ++column) {
+            if (a >= 255) {
+                put(column, row, r, g, b);
+                continue;
+            }
+            std::uint16_t old = 0;
+            std::memcpy(&old, &bytes[(static_cast<std::size_t>(row) * static_cast<std::size_t>(width) + static_cast<std::size_t>(column)) * 2], 2);
+            const auto mix = [&](unsigned over, unsigned under) { return (over * a + under * (255 - a) + 127) / 255; };
+            const unsigned red = old >> 11, green = (old >> 5) & 63u, blue = old & 31u;
+            put(column, row, mix(r, (red << 3) | (red >> 2)), mix(g, (green << 2) | (green >> 4)), mix(b, (blue << 3) | (blue >> 2)));
+        }
     }
 }
 

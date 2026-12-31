@@ -15,7 +15,7 @@ namespace {
 constexpr int kSlots = 64;
 constexpr const char* kEngineModule = "musa";
 constexpr const char* kEngineImports =
-    "import \"musa\" for Math, Vec2, Vec3, Vec4, Random, Rng, Engine, Button, Axis, Input, Multiplayer, PixelFormat, Texture, Model, Voxels, Actor, Draw, Camera, Game, Scatter, Collision, Layer, Hit, Shader, Wind, Particles, Grass, Terrain, Sun, Load, Scheduler, Task, Scene, World, Font, Screen, Audio\n";
+    "import \"musa\" for Math, Vec2, Vec3, Vec4, Random, Rng, Engine, Button, Axis, Input, Multiplayer, PixelFormat, Texture, Model, Voxels, Actor, Draw, Camera, Game, Scatter, Collision, Layer, Hit, Shader, Wind, Particles, Grass, Terrain, Sun, Load, Scheduler, Task, Scene, World, Font, Screen, Audio, Physics, Canvas\n";
 constexpr int kMaxDepth = 40;
 
 Vm& self(WrenVM* vm) { return *static_cast<Vm*>(wrenGetUserData(vm)); }
@@ -240,6 +240,9 @@ Result<void> Vm::transition(const std::string& spec, bool leave) {
         wrenSetSlotHandle(vm_, 0, game_class_);
         if (auto ok = call(leave_); !ok) return failure("leave(): " + ok.error());
     }
+    host_.physics.clear();
+    host_.physics_generations.clear();
+    ++host_.physics_epoch;
     const std::string unit = "__scene_" + std::to_string(++scenes_);
     const std::string text = std::string{kEngineImports} + "import \"" + module + "\" for " + name + "\nGame.run(" + name + ".new(), \"" + module + ".wren:" + name + "\")\n";
     if (auto ok = interpret(unit.c_str(), text); !ok) return failure(scene_failure(ok.error(), module, name));
@@ -347,7 +350,57 @@ Result<Blob> Vm::save() {
     if (auto ok = call(save_); !ok) return std::unexpected{ok.error()};
     Writer writer;
     if (auto ok = encode(0, 0, writer); !ok) return std::unexpected{ok.error()};
-    return Blob{writer.bytes(), writer.signature()};
+    Blob blob{writer.bytes(), writer.signature()};
+    save_physics(blob.bytes);
+    return blob;
+}
+
+void Vm::save_physics(std::vector<std::uint8_t>& out) const {
+    if (host_.physics.empty()) return;
+    const auto put = [&](std::uint32_t value) {
+        const auto* p = reinterpret_cast<const std::uint8_t*>(&value);
+        out.insert(out.end(), p, p + sizeof value);
+    };
+    put(static_cast<std::uint32_t>(host_.physics.size()));
+    for (std::size_t i = 0; i < host_.physics.size(); ++i) {
+        const auto& world = host_.physics[i];
+        put(host_.physics_generations[i]);
+        const std::size_t at = out.size();
+        put(0);
+        if (!world) continue;
+        world->save(out);
+        const auto size = static_cast<std::uint32_t>(out.size() - at - sizeof(std::uint32_t));
+        std::memcpy(out.data() + at, &size, sizeof size);
+    }
+}
+
+Result<void> Vm::load_physics(Reader& reader) {
+    std::vector<std::unique_ptr<physics::World>> worlds;
+    std::vector<std::uint32_t> generations;
+    if (!reader.exhausted()) {
+        auto count = reader.u32();
+        if (!count) return std::unexpected{count.error()};
+        if (*count > 64) return failure("physics state is damaged");
+        for (std::uint32_t i = 0; i < *count; ++i) {
+            auto generation = reader.u32();
+            if (!generation) return std::unexpected{generation.error()};
+            generations.push_back(*generation);
+            auto size = reader.u32();
+            if (!size) return std::unexpected{size.error()};
+            if (*size == 0) {
+                worlds.emplace_back();
+                continue;
+            }
+            auto bytes = reader.take(*size);
+            if (!bytes) return std::unexpected{bytes.error()};
+            auto world = physics::World::restore(*bytes);
+            if (!world) return std::unexpected{world.error()};
+            worlds.push_back(std::move(*world));
+        }
+    }
+    host_.physics = std::move(worlds);
+    host_.physics_generations = std::move(generations);
+    return {};
 }
 
 Result<void> Vm::load(std::span<const std::uint8_t> bytes) {
@@ -374,6 +427,7 @@ Result<void> Vm::load(std::span<const std::uint8_t> bytes) {
         if (auto ok = call(prepare_); !ok) return finish(ok);
         if (auto ok = transition(wanted, false); !ok) return finish(ok);
     }
+    if (auto ok = load_physics(reader); !ok) return finish(ok);
     wrenEnsureSlots(vm_, kSlots);
     wrenSetSlotHandle(vm_, 0, game_class_);
     wrenSetSlotHandle(vm_, 1, state);
