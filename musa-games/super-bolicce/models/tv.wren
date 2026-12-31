@@ -1,3 +1,4 @@
+import "config/fonts" for Fonts
 import "models/logo" for Logo
 import "logic/score" for Score
 import "logic/teams" for Teams
@@ -14,11 +15,11 @@ class Tv {
   static canvas {
     if (__canvas == null) {
       __canvas = Canvas.new(width, height)
-      __big = Font.default(100)
-      __title = Font.default(30)
-      __row = Font.default(26)
-      __sum = Font.default(21)
-      __small = Font.default(18)
+      __big = Fonts.get(100)
+      __title = Fonts.get(30)
+      __row = Fonts.get(26)
+      __sum = Fonts.get(21)
+      __small = Fonts.get(18)
     }
     return __canvas
   }

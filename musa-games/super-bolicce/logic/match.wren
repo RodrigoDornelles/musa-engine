@@ -38,6 +38,7 @@ class Match {
   aiming { _state >= Turn.position && _state <= Turn.spin }
   step { _state - Turn.position }
   current { Bars.value(step, _t) }
+  since { _state == Turn.rolling ? _ticks : _t }
   locked(step) { _values[step] }
   lat { _state == Turn.position ? current : _values[0] }
   angle { _state == Turn.angle ? current : _values[1] }

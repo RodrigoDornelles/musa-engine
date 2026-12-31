@@ -1,3 +1,4 @@
+import "config/fonts" for Fonts
 import "audio/bank" for Bank
 
 class Ui {
@@ -11,7 +12,7 @@ class Ui {
   static rect(x, y, width, height, color) { Draw.rect(x_(x), y_(y), x_(width), y_(height), color) }
 
   static center(text, x, y, size, color) {
-    var font = Font.default((Screen.height * size).floor.max(8))
+    var font = Fonts.get((Screen.height * size).floor.max(8))
     Draw.text(font, text, x_(x) - (font.width(text) / 2).floor, y_(y), color)
   }
 
@@ -22,7 +23,7 @@ class Ui {
     rect(left, y, width, height, edge)
     rect(left + 0.003, y + 0.005, width - 0.006, height - 0.01, fill)
     var size = height * 0.52
-    var font = Font.default((Screen.height * size).floor.max(8))
+    var font = Fonts.get((Screen.height * size).floor.max(8))
     var top = y_(y) + ((y_(height) - font.lineHeight) / 2).floor
     Draw.text(font, label, x_(x) - (font.width(label) / 2).floor, top, focused ? white : dim)
   }

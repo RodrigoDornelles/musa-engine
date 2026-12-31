@@ -1,4 +1,7 @@
+import "config/fonts" for Fonts
 import "logic/bars" for Bars
+import "logic/score" for Score
+import "config/tuning" for Tuning
 import "logic/teams" for Teams
 import "logic/match" for Turn
 import "scene/ui" for Ui
@@ -18,7 +21,16 @@ class Hud {
     return __panel
   }
 
-  static font_(size) { Font.default((Screen.height * size).floor.max(8)) }
+  static hint {
+    if (__hint == null) __hint = Vec4.new(0.82, 0.8, 0.86, 1)
+    return __hint
+  }
+  static zone {
+    if (__zone == null) __zone = Vec4.new(0.2, 0.2, 0.26, 1)
+    return __zone
+  }
+
+  static font_(size) { Fonts.get((Screen.height * size).floor.max(8)) }
   static x_(value) { (Screen.width * value).floor }
   static y_(value) { (Screen.height * value).floor }
 
@@ -27,6 +39,11 @@ class Hud {
   static center_(text, x, y, size, color) {
     var font = font_(size)
     Draw.text(font, text, x_(x) - (font.width(text) / 2).floor, y_(y), color)
+  }
+
+  static right_(text, x, y, size, color) {
+    var font = font_(size)
+    Draw.text(font, text, x_(x) - font.width(text).floor, y_(y), color)
   }
 
   static rect_(x, y, width, height, color) { Draw.rect(x_(x), y_(y), x_(width), y_(height), color) }
@@ -44,8 +61,10 @@ class Hud {
       if (waiting) {
         wait_(match, Palette.of(side))
       } else {
-        bar_(match.step, match.current, Palette.of(side))
+        bar_(match, match.step, Bars.unit(match.step, match.current), Palette.of(side))
       }
+    } else if (match.state == Turn.rolling && match.since < litTicks_ && !waiting) {
+      bar_(match, 3, Bars.unit(3, match.locked(3)), Palette.of(side))
     }
   }
 
@@ -76,18 +95,48 @@ class Hud {
   }
 
   static labels_ {
-    if (__labels == null) __labels = ["POSICAO", "ANGULO", "FORCA", "EFEITO"]
+    if (__labels == null) __labels = ["POSIÇÃO", "ÂNGULO", "FORÇA", "EFEITO"]
     return __labels
   }
 
-  static bar_(step, value, color) {
-    var unit = Math.clamp(Bars.unit(step, value), 0, 1)
-    rect_(0.31, 0.89, 0.38, 0.095, panel)
-    center_(labels_[step], 0.5, 0.897, 0.03, white)
-    rect_(0.33, 0.953, 0.34, 0.008, line)
-    rect_(0.499, 0.944, 0.002, 0.026, line)
-    rect_(0.33 + 0.34 * unit - 0.006, 0.938, 0.012, 0.038, white)
-    rect_(0.33 + 0.34 * unit - 0.004, 0.941, 0.008, 0.032, color)
+  static litTicks_ { 12 }
+
+  static bar_(match, step, unit, color) {
+    var at = Math.clamp(unit, 0, 1)
+    var rolling = match.state == Turn.rolling
+    rect_(0.25, 0.852, 0.5, 0.098, panel)
+    center_(labels_[step], 0.5, 0.851, 0.045, white)
+    for (i in 0...4) {
+      var x = 0.268 + i * 0.022
+      rect_(x, 0.871, 0.012, 0.021, i <= step ? (i < step || rolling ? color : white) : line)
+    }
+    if (!rolling && Score.currentFrame(match.rolls(match.player)) == 0) {
+      right_("A trava  ·  B volta", 0.736, 0.863, 0.037, hint)
+    }
+    var spin = step == 3
+    var left = spin ? 0.35 : 0.27
+    var span = spin ? 0.3 : 0.46
+    rect_(left, 0.919, span, 0.014, line)
+    if (step == 2) {
+      rect_(left, 0.919, span * at, 0.014, color)
+    } else if (spin) {
+      var dead = span * Tuning.spinDeadZone
+      rect_(0.5 - dead / 2, 0.91, dead, 0.032, zone)
+      right_("curva", left - 0.014, 0.9, 0.037, hint)
+      text_("curva", left + span + 0.014, 0.9, 0.037, hint)
+    } else {
+      rect_(0.499, 0.913, 0.002, 0.026, line)
+    }
+    if (!rolling && step > 0 && match.since < litTicks_) {
+      var last = Math.clamp(Bars.unit(step - 1, match.locked(step - 1)), 0, 1)
+      var from = step == 3 ? 0.35 : 0.27
+      var width = step == 3 ? 0.3 : 0.46
+      rect_(from + width * last - 0.008, 0.904, 0.016, 0.044, white)
+    }
+    var x = left + span * at
+    rect_(x - 0.006, 0.904, 0.012, 0.044, white)
+    rect_(x - 0.004, 0.907, 0.008, 0.038, color)
+    if (spin) center_("reto", 0.5, 0.9, 0.037, white)
   }
 
   static pause(focus) {

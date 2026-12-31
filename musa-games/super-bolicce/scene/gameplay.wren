@@ -34,7 +34,7 @@ class GameplayScene is Scene {
     _board = [_match.allRolls, _match.teams, -1]
     _streak = 0
     _streakKey = null
-    _aimShot = [Vec3.new(0, 1.75, -5.8), Vec3.new(0, 0, 10.5)]
+    _aimShot = [Vec3.new(0, 1.75, -5.8), Vec3.new(0, -0.35, 10.5)]
     _deckShot = [Vec3.new(0, 1.95, 15.5), Vec3.new(0, 0.95, 19.8)]
     light_(_table.world)
     _still = World.new()
