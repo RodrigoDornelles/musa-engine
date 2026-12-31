@@ -7,6 +7,7 @@ import "models/venue" for Venue
 import "models/models" for Models
 import "scene/ui" for Ui
 import "models/glow" for Glow
+import "config/palette" for Palette
 
 class TitleScene is Scene {
   construct new() {
@@ -73,6 +74,7 @@ class TitleScene is Scene {
   }
 
   draw() {
+    Palette.current = 0
     if (!Models.ready || Models.high != Settings.high) Models.load(Settings.high)
     Models.scenery()
     if (_menu == null) _menu = {}

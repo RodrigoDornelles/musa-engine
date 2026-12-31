@@ -16,6 +16,7 @@ import "logic/stakes" for Stakes
 import "logic/split" for Split
 import "logic/prompt" for Prompt
 import "models/glow" for Glow
+import "config/palette" for Palette
 import "config/dimensions" for Dimensions
 
 class GameplayScene is Scene {
@@ -257,6 +258,7 @@ class GameplayScene is Scene {
   draw() {
     Models.scenery()
     var side = Teams.of(_match.player, _match.teams)
+    Palette.current = _match.state == Turn.over ? 0 : side
     Models.deck(_table.pins, _match.aiming || _match.state == Turn.prepare)
     for (i in 0..._table.pins.count) {
       var pin = _table.pins[i]

@@ -2,13 +2,12 @@ import "models/shape" for Shape
 import "models/lane" for Lane
 import "models/logo" for Logo
 import "models/tv" for Tv
-import "config/palette" for Palette
 
 class Glow {
   static beamsOn { __beamsOn == null ? true : __beamsOn }
   static beamsOn=(value) { __beamsOn = value }
 
-  static neon(alpha) { Palette.neon(alpha) }
+  static neon(alpha) { Vec4.new(1, 1, 1, alpha) }
 
   static quad_(shape, points, colors) {
     var up = Vec3.new(0, 1, 0)
@@ -106,8 +105,8 @@ class Glow {
 
   static runner() {
     var shape = Shape.new()
-    var off = Vec4.new(1.0, 0.75, 1.0, 0)
-    var on = Vec4.new(1.0, 0.75, 1.0, 0.95)
+    var off = Vec4.new(1, 1, 1, 0)
+    var on = Vec4.new(1, 1, 1, 0.95)
     for (side in [-1, 1]) {
       var x0 = side * (Lane.halfWidth - 0.008)
       var x1 = side * (Lane.halfWidth + 0.018)

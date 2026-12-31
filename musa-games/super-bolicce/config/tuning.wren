@@ -55,6 +55,7 @@ class Tuning {
   static slowSpeed { 0.15 }
   static quietTicks { 30 }
   static settleTicks { 240 }
+  static signFollowsPlayer { true }
   static screenTicks { 4 }
   static blinkTicks { 8 }
   static partyDelay { 0 }

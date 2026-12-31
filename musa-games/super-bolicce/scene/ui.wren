@@ -1,3 +1,4 @@
+import "config/palette" for Palette
 import "config/fonts" for Fonts
 import "audio/bank" for Bank
 
@@ -27,8 +28,8 @@ class Ui {
 
   static button(label, x, y, width, height, focused) {
     var left = x - width / 2
-    var edge = focused ? Vec4.new(0.98, 0.55, 1.0, 1) : Vec4.new(0.26, 0.26, 0.31, 1)
-    var fill = focused ? Vec4.new(0.56, 0.02, 0.66, 0.96) : Vec4.new(0.05, 0.05, 0.07, 0.9)
+    var edge = focused ? Palette.bright(Palette.current, 0.5) : Vec4.new(0.26, 0.26, 0.31, 1)
+    var fill = focused ? Vec4.new(Palette.neon.x * 0.62, Palette.neon.y * 0.62, Palette.neon.z * 0.62, 0.96) : Vec4.new(0.05, 0.05, 0.07, 0.9)
     rect(left, y, width, height, edge)
     rect(left + 0.003, y + 0.005, width - 0.006, height - 0.01, fill)
     var size = height * 0.52

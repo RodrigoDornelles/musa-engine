@@ -1,5 +1,5 @@
 import "models/shape" for Shape
-import "config/palette" for Palette
+import "models/neon" for Neon
 
 class Materials {
   static on { true }
@@ -41,8 +41,7 @@ class Materials {
           var angle = (i / steps * 2 - 1) * reach
           var across = side > 0 ? angle : -angle
           var k = tones[i] * light.call(z)
-          var spill = style == 3 ? [0.13, 0.05, 0.012, 0, 0, 0, 0, 0, 0][i] : 0
-          shape.color = Vec4.new((color.x * k + spill * 0.85).min(1), (color.y * k).min(1), (color.z * k + spill).min(1), 1)
+          shape.color = Vec4.new((color.x * k).min(1), (color.y * k).min(1), (color.z * k).min(1), 1)
           shape.vertex(Vec3.new(side * middle + radius * across.sin, radius - depth - radius * across.cos, z), Vec3.new(-across.sin, across.cos, 0))
         }
       }
@@ -59,12 +58,42 @@ class Materials {
       }
     }
 
+    if (style == 3 && Neon.spill != null) spill_(Neon.spill, side, middle, radius, depth, reach, steps, zs)
+
     for (edge in [inner, inner + width - rim]) {
       var glow = style == 3 && edge == inner
-      shape.bake = glow ? null : Fn.new {|p| light.call(p.z) }
-      shape.color = glow ? Palette.neon : lip
-      shape.sheet([Math.min(side * edge, side * (edge + rim)), Math.max(side * edge, side * (edge + rim))], zs, Fn.new {|x, z| Vec3.new(x, 0, z) }, Vec3.new(0, 1, 0))
-      shape.bake = null
+      var into = glow ? Neon.solid : shape
+      into.bake = glow ? null : Fn.new {|p| light.call(p.z) }
+      into.color = glow ? Vec4.white : lip
+      into.sheet([Math.min(side * edge, side * (edge + rim)), Math.max(side * edge, side * (edge + rim))], zs, Fn.new {|x, z| Vec3.new(x, 0, z) }, Vec3.new(0, 1, 0))
+      into.bake = null
+    }
+  }
+
+  static spill_(shape, side, middle, radius, depth, reach, steps, zs) {
+    var weights = [0.14, 0.055, 0.013, 0]
+    var lift = radius - 0.0015
+    for (j in 0...zs.count - 1) {
+      var first = shape.count
+      for (z in [zs[j], zs[j + 1]]) {
+        for (i in 0...weights.count) {
+          var angle = (i / steps * 2 - 1) * reach
+          var across = side > 0 ? angle : -angle
+          shape.color = Vec4.new(1, 1, 1, weights[i])
+          shape.vertex(Vec3.new(side * middle + lift * across.sin, radius - depth - lift * across.cos, z), Vec3.new(-across.sin, across.cos, 0))
+        }
+      }
+      for (i in 0...weights.count - 1) {
+        var a = first + i
+        var b = a + weights.count
+        if (side > 0) {
+          shape.face(a, b, b + 1)
+          shape.face(a, b + 1, a + 1)
+        } else {
+          shape.face(a, a + 1, b + 1)
+          shape.face(a, b + 1, b)
+        }
+      }
     }
   }
 

@@ -1,19 +1,16 @@
-import "config/palette" for Palette
-
 class Logo {
   static rects { [[30, 50, 260, 10], [30, 60, 10, 30], [280, 60, 10, 30], [50, 70, 20, 20], [80, 70, 20, 20], [110, 70, 10, 20], [150, 70, 10, 20], [170, 70, 40, 10], [220, 70, 50, 10], [170, 80, 10, 10], [220, 80, 10, 10], [260, 80, 10, 10], [30, 100, 10, 50], [50, 100, 10, 30], [70, 100, 10, 20], [90, 100, 10, 30], [110, 100, 10, 30], [150, 100, 10, 30], [170, 100, 40, 10], [220, 100, 50, 10], [280, 100, 10, 50], [200, 110, 10, 20], [220, 110, 10, 20], [260, 110, 10, 20], [120, 120, 30, 10], [170, 120, 30, 10], [40, 140, 240, 10]] }
 
-  static tube(shape, center, right, normal, width, height) {
+  static tube(shape, center, right, normal, width, height, core) {
     var sx = width / 260
     var sy = height / 100
     var lift = normal * 0.008
     var at = Fn.new {|x, y| center + right * ((x - 160) * sx) + Vec3.new(0, (100 - y) * sy, 0) }
+    shape.color = Vec4.white
     for (r in rects) {
-      shape.color = Palette.neon
-      shape.lit(at.call(r[0], r[1]), at.call(r[0] + r[2], r[1]), at.call(r[0] + r[2], r[1] + r[3]), at.call(r[0], r[1] + r[3]))
-      var inset = r[2].min(r[3]) * 0.3
-      shape.color = Vec4.new(0.95, 0.26, 1.0, 1)
-      shape.lit(at.call(r[0] + inset, r[1] + inset) + lift, at.call(r[0] + r[2] - inset, r[1] + inset) + lift, at.call(r[0] + r[2] - inset, r[1] + r[3] - inset) + lift, at.call(r[0] + inset, r[1] + r[3] - inset) + lift)
+      var inset = core ? r[2].min(r[3]) * 0.3 : 0
+      var up = core ? lift : Vec3.zero
+      shape.lit(at.call(r[0] + inset, r[1] + inset) + up, at.call(r[0] + r[2] - inset, r[1] + inset) + up, at.call(r[0] + r[2] - inset, r[1] + r[3] - inset) + up, at.call(r[0] + inset, r[1] + r[3] - inset) + up)
     }
   }
 
@@ -42,7 +39,7 @@ class Logo {
       for (d in near) {
         var tight = (1 - d / 9).max(0)
         var wide = (1 - d / 30).max(0)
-        colors.add(Vec4.new(0.9, 0.05, 1.0, 0.55 * tight * tight + 0.27 * wide * wide))
+        colors.add(Vec4.new(1, 1, 1, 0.55 * tight * tight + 0.27 * wide * wide))
       }
       __glow = Texture.pixels(w, h, colors)
     }

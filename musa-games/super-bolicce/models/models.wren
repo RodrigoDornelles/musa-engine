@@ -7,7 +7,9 @@ import "models/wood" for Wood
 import "models/skins" for Skins
 import "models/tv" for Tv
 import "models/glow" for Glow
+import "models/neon" for Neon
 import "config/tuning" for Tuning
+import "config/palette" for Palette
 
 class Models {
   static high { __high }
@@ -22,6 +24,7 @@ class Models {
     __balls = List.filled(Ball.colors, null)
     __ballMirrors = List.filled(Ball.colors, null)
     __holes = Ball.holes(high)
+    Neon.begin(high)
     __pinMirrors = high ? pinSet_(false) : null
     __lane = Lane.build(high)
     var venue = Venue.build(high)
@@ -29,7 +32,12 @@ class Models {
     __lamps = venue[1]
     __tv = Tv.build()
     __halo = high ? Glow.halo() : null
-    __tubes = [Venue.sign(-1), Venue.sign(1)]
+    var glowing = Neon.models()
+    __neon = glowing[0]
+    __spill = glowing[1]
+    __tubes = [Venue.sign(-1, false), Venue.sign(1, false)]
+    __cores = [Venue.sign(-1, true), Venue.sign(1, true)]
+    __tints = {}
     __signs = high ? [Glow.sign(-1), Glow.sign(1)] : null
     __beams = high && Glow.beamsOn ? [Glow.beam(-1), Glow.beam(1)] : null
     __reflection = high ? Glow.reflection() : null
@@ -46,7 +54,6 @@ class Models {
     __far = false
     __zero = Vec3.zero
     __one = Vec3.one
-    __beamParty = Vec4.new(1, 0.45, 1, 1)
     __paces = [[1, 8, 40], [2, 11, 8], [3, 16, 0], [5, 23, 0]]
     __turns = List.filled(10, null)
     __spun = List.filled(10, null)
@@ -55,7 +62,7 @@ class Models {
 
   static emit_() {
     if (__emit == null) __emit = [Shader.load("shaders/emit.glsl"), Shader.load("shaders/emit_tex.glsl"), Shader.load("shaders/lane.glsl")]
-    var flat = [__lamps, __halo, __reflection, __runner] + __tubes + (__beams == null ? [] : __beams)
+    var flat = [__lamps, __halo, __reflection, __runner, __neon, __spill] + __tubes + __cores + (__beams == null ? [] : __beams)
     for (model in flat) {
       if (model != null) model.shader = __emit[0]
     }
@@ -72,7 +79,7 @@ class Models {
 
   static release() {
     if (!ready) return
-    var list = __pins + (__pinMirrors == null ? [] : __pinMirrors) + __tv + [__halo, __reflection, __runner, __lamps, __rackShadow] + __balls + __ballMirrors + __tubes + (__signs == null ? [] : __signs) + (__beams == null ? [] : __beams) + [__holes, __venue, __lane["floor"], __lane["boards"], __lane["solid"], __lane["varnish"]]
+    var list = __pins + (__pinMirrors == null ? [] : __pinMirrors) + __tv + [__halo, __reflection, __runner, __lamps, __rackShadow, __neon, __spill] + __cores + __balls + __ballMirrors + __tubes + (__signs == null ? [] : __signs) + (__beams == null ? [] : __beams) + [__holes, __venue, __lane["floor"], __lane["boards"], __lane["solid"], __lane["varnish"]]
     for (model in list) {
       if (model != null) model.release()
     }
@@ -108,6 +115,13 @@ class Models {
     return model
   }
 
+  static tint_(side) {
+    if (!__tints.containsKey(side)) __tints[side] = [Palette.glow(side), Palette.bright(side, 0.6), Palette.bright(side, 0.45), Palette.bright(side, 0.2)]
+    return __tints[side]
+  }
+
+  static signSide_ { Tuning.signFollowsPlayer ? Palette.current : 0 }
+
   static deck(pins, far) {
     __far = far
     __racked = pins.count == __spots.count
@@ -135,15 +149,21 @@ class Models {
     __party = party
     var level = Glow.streak.clamp(0, 3)
     if (party && level == 0) level = 1
+    var color = tint_(Palette.current)[0]
+    var sign = tint_(signSide_)[0]
+    if (__spill != null) {
+      __spill.tint = color
+      Draw.blend(__spill, __zero, __zero, __one)
+    }
     if (__halo == null) {
       if (level > 0) runners_(time, level)
       return
     }
-    __halo.tint = Vec4.new(1, 1, 1, party ? 0.75 + 0.25 * (time * 14).sin : 0.8 + 0.14 * (time * 2.2).sin + 0.06 * (time * 13).sin * (time * 7.9).sin)
+    __halo.tint = Vec4.new(color.x, color.y, color.z, party ? 0.75 + 0.25 * (time * 14).sin : 0.8 + 0.14 * (time * 2.2).sin + 0.06 * (time * 13).sin * (time * 7.9).sin)
     Draw.blend(__halo, __zero, __zero, __one)
     for (i in 0...2) {
       var k = neon_(time, i * 2 - 1)
-      __signs[i].tint = Vec4.new(1, 1, 1, (k * 2 - 1).clamp(0, 1))
+      __signs[i].tint = Vec4.new(sign.x, sign.y, sign.z, (k * 2 - 1).clamp(0, 1))
       Draw.blend(__signs[i], __zero, __zero, __one)
     }
     runners_(time, level)
@@ -157,7 +177,7 @@ class Models {
         var beam = __beams[i]
         var alpha = Glow.flicker(time * 0.8, seed + 4) * (0.86 + 0.14 * (time * (0.7 + seed * 0.23) + seed * 2).sin)
         var sway = party ? 0.09 * (time * 3 + seed * 1.6).sin : 0.035 * (time * 0.45 + seed * 2.1).sin
-        beam.tint = party ? __beamParty : Vec4.new(1, 1, 1, alpha.min(1))
+        beam.tint = party ? tint_(Palette.current)[2] : Vec4.new(1, 1, 1, alpha.min(1))
         Draw.blend(beam, Vec3.new(side * Lane.spotX, 2.86, z), Vec3.new(0, 0, sway), __one)
         seed = seed + 1
       }
@@ -168,6 +188,7 @@ class Models {
     var pace = __paces[level]
     var span = Lane.end - Glow.runnerLength
     var period = span + pace[2]
+    __runner.tint = tint_(Palette.current)[1]
     for (i in 0...pace[0]) {
       var z = (time * pace[1] + i * period / pace[0]) % period
       if (z < span) Draw.blend(__runner, Vec3.new(0, 0, z), __zero, __one)
@@ -186,10 +207,16 @@ class Models {
     Draw.model(__venue, __zero)
     if (__lamps != null) Draw.model(__lamps, __zero)
     __view = null
+    __neon.tint = tint_(Palette.current)[0]
+    Draw.model(__neon, __zero)
+    var color = tint_(signSide_)[0]
+    var core = tint_(signSide_)[3]
     for (i in 0...2) {
       var k = neon_(Game.time, i * 2 - 1)
-      __tubes[i].tint = Vec4.new(k, k, k, 1)
+      __tubes[i].tint = Vec4.new(color.x * k, color.y * k, color.z * k, 1)
+      __cores[i].tint = Vec4.new(core.x * k, core.y * k, core.z * k, 1)
       Draw.model(__tubes[i], __zero)
+      Draw.model(__cores[i], __zero)
     }
   }
 

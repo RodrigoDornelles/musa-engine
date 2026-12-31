@@ -75,7 +75,7 @@ class Tv {
   static soft { Vec4.new(0.95, 0.92, 0.97, 1) }
   static dim { Vec4.new(0.6, 0.57, 0.66, 1) }
   static back { Vec4.new(0.035, 0.02, 0.05, 1) }
-  static line { Vec4.new(0.34, 0.05, 0.42, 1) }
+  static line { Vec4.new(neon.x * 0.39, neon.y * 0.39, neon.z * 0.42, 1) }
   static pink { Vec4.new(1, 0.16, 0.73, 1) }
   static purple { Vec4.new(0.627, 0.235, 1, 1) }
   static cyan { Vec4.new(0, 0.86, 1, 1) }
@@ -205,7 +205,7 @@ class Tv {
       if (strike && beat == 1) color = Vec4.new(0.45, 0.04, 0.34, 1)
       line_(__low, call, color)
     } else if (stake == "") {
-      grid_(__low, frame)
+      grid_(__low, frame, Vec4.new(neon.x * 0.72, neon.y * 0.72, neon.z * 0.78, 1), neon)
     } else {
       led_(__low, beat)
     }
@@ -247,12 +247,13 @@ class Tv {
     }
   }
 
-  static grid_(screen, frame) {
+  static grid_(screen, frame) { grid_(screen, frame, Vec4.new(0.62, 0.08, 0.78, 1), Vec4.new(0.87, 0.02, 1, 1)) }
+
+  static grid_(screen, frame, color, edge) {
     var w = screen.width
     var h = screen.height
     var unit = (w / 256).floor
     screen.clear(Vec4.new(0.035, 0.008, 0.07, 1))
-    var color = Vec4.new(0.62, 0.08, 0.78, 1)
     for (k in -6..6) {
       var near = w / 2 + k * w / 7
       var far = w / 2 + k * w / 26
@@ -267,7 +268,7 @@ class Tv {
       var t = (i + (frame % 8) / 8) / 5
       screen.rect(0, t * t * h, w, t > 0.5 ? 3 : 2, color)
     }
-    screen.rect(0, 0, w, 2, neon)
+    screen.rect(0, 0, w, 2, edge)
   }
 
   static beat_(frame) {
@@ -287,7 +288,7 @@ class Tv {
     var mask = Vec4.new(0.035, 0.008, 0.05, 0.65)
     screen.clear(off)
     var font = __tight.width(text) > 500 ? __title : __tight
-    screen.text(font, text, (256 - font.width(text) / 2 + shift).floor, middle_(font, 0, 40), Vec4.new(1, 0.5, 0.95, 1))
+    screen.text(font, text, (256 - font.width(text) / 2 + shift).floor, middle_(font, 0, 40), Palette.bright(Palette.current, 0.5))
     var column = 0
     while (column < width) {
       screen.rect(column, 0, 1, 40, mask)

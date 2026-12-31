@@ -1,5 +1,6 @@
 import "models/shape" for Shape
 import "models/wood" for Wood
+import "models/neon" for Neon
 import "models/materials" for Materials
 import "config/dimensions" for Dimensions
 
@@ -28,8 +29,6 @@ class Lane {
     return edge * along
   }
 
-  static tinted_(base, p, red, green, blue) { Vec4.new(base.x * (1 + red * p), base.y * (1 - green * p), base.z * (1 + blue * p), base.w) }
-
   static build(high) {
     var floor = Shape.new()
     floor.span = halfWidth * 2
@@ -42,8 +41,13 @@ class Lane {
     var xs = [-halfWidth, -0.45, -0.36, -0.18, 0, 0.18, 0.36, 0.45, halfWidth]
     var zs = [0, 1.4, 3, 4.6, 6.4, 8, 9.6, 11, 12.5, 13.8, 15, 16.2, 17.4, 17.9, 18.4, 18.8, end]
     floor.bake = Fn.new {|p| light.call(p.x, p.z) }
-    if (high) floor.paint = Fn.new {|p| tinted_(Vec4.white, shine_(p.x, p.z), 0.35, 0.45, 0.8) }
     floor.sheet(xs, zs, Fn.new {|x, z| Vec3.new(x, 0, z) }, Vec3.new(0, 1, 0))
+    if (high) {
+      var spill = Neon.spill
+      spill.paint = Fn.new {|p| Vec4.new(1, 1, 1, 0.45 * shine_(p.x, p.z)) }
+      for (edge in [[-halfWidth, -0.45, -0.36], [0.36, 0.45, halfWidth]]) spill.sheet(edge, zs, Fn.new {|x, z| Vec3.new(x, 0.0015, z) }, Vec3.new(0, 1, 0))
+      spill.paint = null
+    }
 
     var boards = Shape.new()
     boards.span = halfWidth * 2
@@ -69,14 +73,17 @@ class Lane {
       }
       var zs = [-8, -2, 0, 2, 2.6, 3.1, 3.5, 3.9, 4.4, 5, 6, 7.5, 8.1, 8.6, 9, 9.4, 9.9, 10.5, 13, 17, end]
       var wood = Vec4.new(0.55, 0.52, 0.50, 1)
-      boards.paint = Fn.new {|p|
+      boards.color = wood
+      for (x in [-2.0, 2.0]) boards.sheet([x - halfWidth, x - 0.3, x - 0.1, x, x + 0.1, x + 0.3, x + halfWidth], zs, Fn.new {|a, b| Vec3.new(a, -0.04, b) }, Vec3.new(0, 1, 0))
+      boards.bake = dim
+      var spill = Neon.spill
+      spill.paint = Fn.new {|p|
         var across = ((2.0 - p.x.abs) / 0.3).clamp(0, 1)
         var along = p.z < -5 || p.z > 2.5 ? 0 : (p.z.abs < 0.1 ? 1 : 0.5)
-        return tinted_(wood, across * along, 1.0, 0.25, 1.8)
+        return Vec4.new(1, 1, 1, 0.6 * across * along)
       }
-      for (x in [-2.0, 2.0]) boards.sheet([x - halfWidth, x - 0.3, x - 0.1, x, x + 0.1, x + 0.3, x + halfWidth], zs, Fn.new {|a, b| Vec3.new(a, -0.04, b) }, Vec3.new(0, 1, 0))
-      boards.paint = null
-      boards.bake = dim
+      for (x in [-2.0, 2.0]) spill.sheet([x - 0.3, x - 0.1, x, x + 0.1, x + 0.3], [-8, -2, 0, 2, 2.6, 3.1], Fn.new {|a, b| Vec3.new(a, -0.038, b) }, Vec3.new(0, 1, 0))
+      spill.paint = null
     }
 
     var varnish = Shape.new()

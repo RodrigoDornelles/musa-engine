@@ -3,11 +3,10 @@ import "models/logo" for Logo
 import "models/lane" for Lane
 import "models/tv" for Tv
 import "config/tuning" for Tuning
-import "config/palette" for Palette
+import "models/neon" for Neon
 
 class Venue {
   static clear { Vec4.new(0.032, 0.032, 0.038, 1) }
-  static neon { Palette.neon }
   static wallX { 3.0 }
   static wallTop { 2.5 }
   static ceiling { 3.0 }
@@ -45,12 +44,12 @@ class Venue {
     return [shape.model(), Tuning.haze > 0 ? lamps.model() : null]
   }
 
-  static wallTone_(y, z, spill) {
+  static wallTone_(y, z) {
     var base = y < 0.93 ? Vec3.new(0.125, 0.105, 0.092) : Vec3.new(0.165, 0.163, 0.172)
     var k = y > 2.45 ? 0.35 : (y > 2.0 ? 0.6 : 1.0)
     k = k * (0.3 + 0.7 * ((y + 0.06) / 0.6).clamp(0, 1))
     k = k * (0.75 + 0.25 * (z / back).clamp(0, 1))
-    return Vec4.new(base.x * k + spill * 0.45, base.y * k, base.z * k + spill * 0.55, 1)
+    return Vec4.new(base.x * k, base.y * k, base.z * k, 1)
   }
 
   static posts_ { [0.6, 8.2, 11.4, 14.6, 17.8] }
@@ -79,13 +78,11 @@ class Venue {
     var ys = [-0.06, 0.55, 0.75, 0.92, 0.94, 1.18, 2.02, 2.45, wallTop]
     var zs = high ? [front, -2, 0.25, 0.6, 1.0, 1.35, 2, 2.85, 4.5, 6.15, 7, 7.85, 8.2, 8.6, 8.95, 11.4, 14.6, 18.67, back] : [front, 2, 2.85, 4.5, 6.15, 7, 10.5, 15, 18.67, back]
     for (side in [-1, 1]) {
-      shape.paint = Fn.new {|p|
-        var away = (((p.z - 4.5).abs - 1.65).max(0) / 0.85).max(((p.y - 1.6).abs - 0.42).max(0) / 0.43)
-        return dim_(wallTone_(p.y, p.z, 0.26 * (1 - away).max(0)), corner_(p.z))
-      }
+      shape.paint = Fn.new {|p| dim_(wallTone_(p.y, p.z), corner_(p.z)) }
+      if (high) spillWall_(side)
       shape.sheet(side > 0 ? zs[-1..0] : zs, ys, Fn.new {|z, y| Vec3.new(side * wallX, y, z) }, Vec3.new(-side, 0, 0))
     }
-    shape.paint = Fn.new {|p| dim_(wallTone_(p.y, back * 0.8, (p.y > 1.0 && p.x.abs < 1.3) ? 0.05 : 0), shade_(p.x, p.y)) }
+    shape.paint = Fn.new {|p| dim_(wallTone_(p.y, back * 0.8), shade_(p.x, p.y)) }
     var at = Fn.new {|x, y| Vec3.new(x, y, back) }
     shape.sheet([-wallX, -2.6, -1.9, -1.57, -1.3, -0.85, 0, 0.85, 1.3, 1.57, 1.9, 2.6, wallX], [0.55, 0.82, 0.94, 1.4, 2.0, 2.48, wallTop], at, Vec3.new(0, 0, -1))
     for (side in [-1, 1]) shape.sheet(side < 0 ? [-wallX, -0.85] : [0.85, wallX], [-Lane.pitDepth, 0.2, 0.55], at, Vec3.new(0, 0, -1))
@@ -95,6 +92,17 @@ class Venue {
     }
     shape.sheet([-0.76, 0, 0.76], [-Lane.pitDepth, -0.4, -0.15, 0.1, 0.3, 0.55], Fn.new {|x, y| Vec3.new(x, y, 19.845) }, Vec3.new(0, 0, -1))
     shape.paint = null
+  }
+
+  static spillWall_(side) {
+    var spill = Neon.spill
+    spill.paint = Fn.new {|p|
+      var away = (((p.z - 4.5).abs - 1.65).max(0) / 0.85).max(((p.y - 1.6).abs - 0.42).max(0) / 0.43)
+      return Vec4.new(1, 1, 1, 0.14 * (1 - away).max(0))
+    }
+    var zs = [2, 2.85, 4.5, 6.15, 7]
+    spill.sheet(side > 0 ? zs[-1..0] : zs, [0.75, 1.18, 2.02, 2.45], Fn.new {|z, y| Vec3.new(side * (wallX - 0.004), y, z) }, Vec3.new(-side, 0, 0))
+    spill.paint = null
   }
 
   static floor_(shape, high) {
@@ -119,13 +127,13 @@ class Venue {
     shape.color = Vec4.new(0.22, 0.22, 0.24, 1)
     shape.front(-w, w, low - 0.015, low, Tv.z + 0.01)
     shape.front(-w, w, high, high + 0.015, Tv.z + 0.01)
-    shape.color = Vec4.new(0.028, 0.02, 0.036, 1)
+    shape.color = Vec4.new(0.028, 0.026, 0.032, 1)
     for (side in [-1, 1]) shape.side(side * (wallX - 0.01), 1.06, 2.14, 2.65, 6.35, -side)
   }
 
-  static sign(side) {
+  static sign(side, core) {
     var shape = Shape.new()
-    Logo.tube(shape, Vec3.new(side * (wallX - 0.04), 1.6, 4.5), Vec3.new(0, 0, side), Vec3.new(-side, 0, 0), 3.3, 0.85)
+    Logo.tube(shape, Vec3.new(side * (wallX - 0.04), 1.6, 4.5), Vec3.new(0, 0, side), Vec3.new(-side, 0, 0), 3.3, 0.85, core)
     return shape.model()
   }
 
@@ -235,19 +243,20 @@ class Venue {
       shape.side(edge[0], -0.06, 0.34, 0.15, 0.75, edge[1])
       shape.side(edge[0], 0.34, 0.48, 0.3, 0.75, edge[1])
     }
-    shape.color = neon
-    shape.front(x0, x1, 0.3, 0.32, 0.145)
+    Neon.solid.color = Vec4.white
+    Neon.solid.front(x0, x1, 0.3, 0.32, 0.145)
     shape.color = Vec4.new(0.11, 0.11, 0.12, 1)
     shape.front(x0, x1, 0.1, 0.17, -0.95)
     shape.top(x0, x1, -0.95, 0.15, 0.17)
     for (edge in [[x0, -1], [x1, 1]]) shape.side(edge[0], 0.1, 0.17, -0.95, 0.15, edge[1])
-    var colors = [Vec4.new(0.3, 0.29, 0.32, 1), Vec4.new(0.17, 0.17, 0.19, 1), Vec4.new(0.27, 0.15, 0.3, 1)]
+    var colors = [Vec4.new(0.3, 0.29, 0.32, 1), Vec4.new(0.17, 0.17, 0.19, 1), Vec4.new(0.3, 0.3, 0.3, 1)]
     var profile = [[-0.1, 0], [-0.081, 0.059], [-0.031, 0.095], [0.031, 0.095], [0.081, 0.059], [0.1, 0]]
     for (i in 0...6) {
       var color = colors[(i + (side > 0 ? 1 : 0)) % 3]
-      shape.shift = Vec3.new(x + (i % 2 == 0 ? -0.1 : 0.1), 0.27, -0.78 + (i / 2).floor * 0.3)
-      shape.revolve(profile, 10, Fn.new {|band| color })
+      var into = (i + (side > 0 ? 1 : 0)) % 3 == 2 ? Neon.solid : shape
+      into.shift = Vec3.new(x + (i % 2 == 0 ? -0.1 : 0.1), 0.27, -0.78 + (i / 2).floor * 0.3)
+      into.revolve(profile, 10, Fn.new {|band| color })
+      into.shift = null
     }
-    shape.shift = null
   }
 }
