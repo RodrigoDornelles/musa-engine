@@ -1,4 +1,5 @@
 import "models/pin" for Pin
+import "models/shape" for Shape
 import "models/ball" for Ball
 import "models/lane" for Lane
 import "models/venue" for Venue
@@ -38,8 +39,15 @@ class Models {
     __spark = high ? Glow.spark() : null
     __heads = []
     if (high) {
-      for (i in 0...__pins.count) __pins[i].specular = Skins.pinOn ? Skins.gloss(i) : 0.9
+      for (i in 0...__pins.count) {
+        __pins[i].specular = Skins.pinOn ? Skins.gloss(i) : 0.9
+        __pinMirrors[i].specular = __pins[i].specular
+      }
     }
+    __spots = Pin.spots
+    __rackShadow = rackShadow_(__spots)
+    __racked = false
+    __far = false
     if (Tuning.haze > 0) emit_()
   }
 
@@ -63,11 +71,52 @@ class Models {
 
   static release() {
     if (!ready) return
-    var list = __pins + (__pinMirrors == null ? [] : __pinMirrors) + [__tv, __halo, __reflection, __runner, __lamps, __spark] + __balls + __ballMirrors + __tubes + (__signs == null ? [] : __signs) + (__beams == null ? [] : __beams) + [__holes, __venue, __lane["floor"], __lane["boards"], __lane["solid"], __lane["varnish"], __marks["position"], __marks["aim"], __marks["quad"]]
+    var list = __pins + (__pinMirrors == null ? [] : __pinMirrors) + [__tv, __halo, __reflection, __runner, __lamps, __spark, __rackShadow] + __balls + __ballMirrors + __tubes + (__signs == null ? [] : __signs) + (__beams == null ? [] : __beams) + [__holes, __venue, __lane["floor"], __lane["boards"], __lane["solid"], __lane["varnish"], __marks["position"], __marks["aim"], __marks["quad"]]
     for (model in list) {
       if (model != null) model.release()
     }
     __pins = null
+  }
+
+  static rackShadow_(spots) {
+    var shape = Shape.new()
+    var up = Vec3.new(0, 1, 0)
+    var rings = [[0.4, 1], [0.7, 0.55], [1, 0]]
+    var radius = Pin.radius * 1.6
+    var solid = Vec4.new(0, 0, 0, 0.75)
+    for (spot in spots) {
+      shape.color = solid
+      var middle = shape.vertex(Vec3.new(spot.x, 0.014, spot.z), up)
+      var first = shape.count
+      for (i in 0...12) {
+        var a = i / 12 * Math.tau
+        for (ring in rings) {
+          shape.color = Vec4.new(0, 0, 0, solid.w * ring[1])
+          shape.vertex(Vec3.new(spot.x + Math.cos(a) * radius * ring[0], 0.014, spot.z + Math.sin(a) * radius * ring[0]), up)
+        }
+      }
+      for (i in 0...12) {
+        var p = first + i * 3
+        var q = first + ((i + 1) % 12) * 3
+        for (tri in [[middle, p, q], [p, p + 1, q + 1], [p, q + 1, q], [p + 1, p + 2, q + 2], [p + 1, q + 2, q + 1]]) shape.face(tri[0], tri[2], tri[1])
+      }
+    }
+    var model = shape.model()
+    model.shader = Shader.load("shaders/emit.glsl")
+    return model
+  }
+
+  static deck(pins, far) {
+    __far = far
+    __racked = pins.count == __spots.count
+    var i = 0
+    while (__racked && i < pins.count) {
+      var pin = pins[i]
+      var p = pin.position
+      __racked = pin.mask != 0 && (p.x - __spots[i].x).abs < 0.002 && (p.z - __spots[i].z).abs < 0.002 && pin.up.y > 0.999
+      i = i + 1
+    }
+    if (__racked) Draw.blend(__rackShadow, Vec3.zero, Vec3.zero, Vec3.one)
   }
 
   static screen(result, tick, player, rolls) {
@@ -170,8 +219,8 @@ class Models {
     }
     if (__high && position.y > 0.17) __heads.add(position + Vec3.new(0, 0.11, -0.07))
     if (__high) reflect_(__pinMirrors[variant], position, rotation)
-    shadow_(position, Pin.radius * 1.6, 0.75)
-    Draw.model(__pins[variant], position, rotation, Vec3.one)
+    if (!__racked) shadow_(position, Pin.radius * 1.6, 0.75)
+    Draw.model(__far && __high ? __pinMirrors[variant] : __pins[variant], position, rotation, Vec3.one)
   }
 
   static spun_(r, spin) {

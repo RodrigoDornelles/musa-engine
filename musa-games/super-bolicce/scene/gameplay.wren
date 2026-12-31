@@ -201,6 +201,7 @@ class GameplayScene is Scene {
   draw() {
     Models.scenery()
     var side = Teams.of(_match.player, _match.teams)
+    Models.deck(_table.pins, _match.aiming || _match.state == Turn.prepare)
     for (i in 0..._table.pins.count) {
       var pin = _table.pins[i]
       if (pin.mask != 0) Models.pin(pin.position, pin.rotation, i)
