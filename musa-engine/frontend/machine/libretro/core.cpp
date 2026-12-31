@@ -160,12 +160,13 @@ bool output_enabled(int bit) {
 constexpr int kVideoOutput = 1, kAudioOutput = 2;
 constexpr std::size_t kAudioFrames = audio::kSampleRate / 60;
 
-std::size_t audio_frames_for(double wall) {
+std::size_t audio_frames_for(double wall, double blocked) {
     constexpr double kChunk = static_cast<double>(kAudioFrames);
     constexpr double kThreshold = kChunk * 0.6;
     constexpr double kStall = 0.25;
+    constexpr double kFull = 0.004;
     static double owed = 0.0;
-    if (wall > kStall) owed = 0.0;
+    if (wall > kStall || blocked > kFull) owed = 0.0;
     else owed = std::clamp(owed + wall * audio::kSampleRate - kChunk, -kChunk, kChunk * 3.0);
     if (owed < kThreshold) return kAudioFrames;
     const double extra = std::min(owed, kChunk);
@@ -390,11 +391,14 @@ RETRO_API void retro_run() {
 
     if (audible && audio_batch) {
         static std::int16_t samples[kAudioFrames * 4];
-        const std::size_t frames = audio_frames_for(wall);
+        static double blocked = 0.0;
+        const std::size_t frames = audio_frames_for(wall, blocked);
         const auto before = Clock::now();
         core->runtime->render_audio(std::span<std::int16_t>{samples, frames * 2});
         metrics.audio = Perf::ms(before, Clock::now());
+        const auto sent = Clock::now();
         audio_batch(samples, frames);
+        blocked = Perf::ms(sent, Clock::now()) / 1000.0;
     }
 
     if (!output_enabled(kVideoOutput)) return;
