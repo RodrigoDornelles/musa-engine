@@ -180,7 +180,7 @@ class Tv {
           over = view["leave"] != null ? view["leave"] : (converted ? "SPLIT" : null)
         } else if (split != null && view["fresh"]) {
           note = null
-          text = "SPLIT!"
+          text = null
         }
         screen.clear(night)
         var bottom = choice != null ? 176 : 256
@@ -496,6 +496,12 @@ class Tv {
         screen.rect(256 - (span / 2).floor, bottom - 36, span, 32, back)
         center_(screen, __title, note, 256, middle_(__title, bottom - 36, 32), soft)
       }
+      return
+    }
+    if (text == null) {
+      if (lit == null) return
+      var rise = ((bottom - 100) / 4).floor.min(36)
+      pins_(screen, lit, 256 - rise * 3 * 0.6, 58 + ((bottom - 58 - rise * 3) / 2).floor, (rise * 0.6).floor, rise, (rise * 0.42).floor)
       return
     }
     if (lit != null) {
