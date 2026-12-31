@@ -102,29 +102,6 @@ class Glow {
     return shape.model()
   }
 
-  static sparkPoints {
-    if (__points == null) {
-      __points = []
-      for (side in [-1, 1]) {
-        for (spot in [[-1.4, 0.36], [0.2, -0.3], [1.45, 0.3], [-0.5, 0.2], [0.9, -0.38]]) __points.add(Vec3.new(side * 2.9, 1.6 + spot[1], 4.5 + spot[0]))
-      }
-    }
-    return __points
-  }
-
-  static spark() {
-    var shape = Shape.new()
-    var core = Vec4.new(1, 0.95, 1, 0.95)
-    var none = Vec4.new(1, 0.7, 1, 0)
-    var o = Vec3.zero
-    for (arm in [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      var tip = Vec3.new(arm[0], arm[1], 0)
-      var across = Vec3.new(-arm[1], arm[0], 0) * 0.14
-      quad_(shape, [o, across, tip, o - across], [core, none, none, none])
-    }
-    return shape.model()
-  }
-
   static runnerLength { 1.6 }
 
   static runner() {

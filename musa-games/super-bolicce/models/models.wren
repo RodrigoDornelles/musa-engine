@@ -34,8 +34,6 @@ class Models {
     __beams = high && Glow.beamsOn ? [Glow.beam(-1), Glow.beam(1)] : null
     __reflection = high ? Glow.reflection() : null
     __runner = Glow.runner()
-    __spark = high ? Glow.spark() : null
-    __heads = []
     if (high) {
       for (i in 0...__pins.count) {
         __pins[i].specular = Skins.pinOn ? Skins.gloss(i) : 0.9
@@ -48,7 +46,6 @@ class Models {
     __far = false
     __zero = Vec3.zero
     __one = Vec3.one
-    __head = Vec3.new(0, 0.11, -0.07)
     __beamParty = Vec4.new(1, 0.45, 1, 1)
     __paces = [[1, 8, 40], [2, 11, 8], [3, 16, 0], [5, 23, 0]]
     __turns = List.filled(10, null)
@@ -63,7 +60,6 @@ class Models {
       if (model != null) model.shader = __emit[0]
     }
     for (model in __tv + (__signs == null ? [] : __signs)) model.shader = __emit[1]
-    if (__spark != null) __spark.shader = __emit[0]
     __lane["floor"].shader = __emit[2].set("u_haze", Tuning.hazeLane)
   }
 
@@ -76,7 +72,7 @@ class Models {
 
   static release() {
     if (!ready) return
-    var list = __pins + (__pinMirrors == null ? [] : __pinMirrors) + __tv + [__halo, __reflection, __runner, __lamps, __spark, __rackShadow] + __balls + __ballMirrors + __tubes + (__signs == null ? [] : __signs) + (__beams == null ? [] : __beams) + [__holes, __venue, __lane["floor"], __lane["boards"], __lane["solid"], __lane["varnish"]]
+    var list = __pins + (__pinMirrors == null ? [] : __pinMirrors) + __tv + [__halo, __reflection, __runner, __lamps, __rackShadow] + __balls + __ballMirrors + __tubes + (__signs == null ? [] : __signs) + (__beams == null ? [] : __beams) + [__holes, __venue, __lane["floor"], __lane["boards"], __lane["solid"], __lane["varnish"]]
     for (model in list) {
       if (model != null) model.release()
     }
@@ -150,7 +146,6 @@ class Models {
       Draw.blend(__signs[i], __zero, __zero, __one)
     }
     runners_(time, level)
-    sparks_(time)
     if (__beams == null) return
     __reflection.tint = Vec4.new(1, 1, 1, 0.85 + 0.15 * (time * 1.7).sin)
     Draw.blend(__reflection, __zero, __zero, __one)
@@ -166,20 +161,6 @@ class Models {
         seed = seed + 1
       }
     }
-  }
-
-  static sparks_(time) {
-    if (__spark == null) return
-    for (i in 0...2) twinkle_(time * 1.3 + i * 0.5, i * 5, __heads, 0.17)
-    for (i in 0...3) twinkle_(time * 0.7 + i * 0.37, i * 3, Glow.sparkPoints, 0.2)
-  }
-
-  static twinkle_(phase, seed, points, size) {
-    var local = phase - phase.floor
-    if (local > 0.55 || points.count == 0) return
-    var k = (local / 0.55 * Num.pi).sin
-    var at = points[(phase.floor * 7 + seed) % points.count]
-    Draw.blend(__spark, at, Vec3.new(0, 0, local * 0.8), Vec3.new(size * k, size * k, 1))
   }
 
   static runners_(time, level) {
@@ -204,7 +185,6 @@ class Models {
     Draw.model(__venue, __zero)
     if (__lamps != null) Draw.model(__lamps, __zero)
     __view = null
-    __heads.clear()
     for (i in 0...2) {
       var k = neon_(Game.time, i * 2 - 1)
       __tubes[i].tint = Vec4.new(k, k, k, 1)
@@ -222,7 +202,6 @@ class Models {
       __pins[variant].tint = tint
       if (__high) __pinMirrors[variant].tint = tint
     }
-    if (__high && position.y > 0.17) __heads.add(position + __head)
     if (__high) reflect_(__pinMirrors[variant], position, rotation)
     if (!__racked) shadow_(position, Pin.radius * 1.6, 0.75)
     Draw.model(__far && __high ? __pinMirrors[variant] : __pins[variant], position, rotation, __one)
