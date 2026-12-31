@@ -36,6 +36,8 @@ class Match {
   gutter { _gutter }
   split { _split }
   leave { _leave }
+  opening { _result == "spare" ? (_guttered ? "WOMBAT" : (_blank ? "HARD" : null)) : null }
+  fieldGoal { _field }
   fresh { _fresh }
 
   pinMask {
@@ -95,6 +97,10 @@ class Match {
     _fresh = true
     _result = ""
     _gutter = 0
+    _guttered = false
+    _blank = false
+    _cross = null
+    _field = false
     _ticks = 0
     _slow = 0
     _quiet = 0
@@ -125,9 +131,13 @@ class Match {
       _table.keep(_standing)
     }
     _fresh = _newRack
-    _leave = _newRack ? null : Leave.name(_standing)
+    _leave = _newRack ? null : Leave.name(_standing, _rolls.reduce(0) {|sum, list| sum + list.count })
     _values = [0, 0, Tuning.forceMin, 0]
     _result = ""
+    _guttered = !_newRack && _gutter != 0
+    _blank = !_newRack && !_standing.contains(false)
+    _cross = null
+    _field = false
     _gutter = 0
     _table.hold(0)
   }
@@ -192,6 +202,7 @@ class Match {
       _table.curve(_values[3], dt)
     }
     _table.curtain()
+    if (!_fresh && _split != null && _cross == null && p.z >= deepest_) _cross = p.x
     _slow = ball.velocity.length < Tuning.slowSpeed ? _slow + 1 : 0
     if (p.y < Tuning.pitHidden || _slow >= Tuning.slowTicks || _ticks >= Tuning.throwTicks) {
       _table.park()
@@ -221,10 +232,30 @@ class Match {
     } else {
       _result = down == 0 ? "miss" : "%(down)"
     }
+    _field = down == 0 && !_fresh && _split != null && _gutter == 0 && _cross != null && between_(_cross)
     _newRack = down == before
     if (_fresh) _split = Split.name(_standing)
     events.add(_result)
     enter_(Turn.scoring)
+  }
+
+  deepest_ {
+    var z = 0
+    for (i in 0...10) {
+      if (_standing[i]) z = z.max(Dimensions.pinSpots[i].z)
+    }
+    return z
+  }
+
+  between_(x) {
+    var left = false
+    var right = false
+    for (i in 0...10) {
+      if (!_standing[i]) continue
+      if (Dimensions.pinSpots[i].x < x) left = true
+      if (Dimensions.pinSpots[i].x > x) right = true
+    }
+    return left && right
   }
 
   advance_(events) {
@@ -247,7 +278,7 @@ class Match {
   }
 
   save() {
-    return [_state, _t, _ticks, _slow, _quiet, _player, _rolls, _values, _standing, _newRack, _fresh, _result, _gutter, _teams, _changed, _skipped, _split, _partyAt, _leave, _streak]
+    return [_state, _t, _ticks, _slow, _quiet, _player, _rolls, _values, _standing, _newRack, _fresh, _result, _gutter, _teams, _changed, _skipped, _split, _partyAt, _leave, _streak, _guttered, _blank, _cross, _field]
   }
 
   load(s) {
@@ -271,5 +302,9 @@ class Match {
     _partyAt = s[17]
     _leave = s[18]
     _streak = s[19]
+    _guttered = s[20]
+    _blank = s[21]
+    _cross = s[22]
+    _field = s[23]
   }
 }

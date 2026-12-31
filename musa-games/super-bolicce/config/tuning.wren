@@ -2,7 +2,7 @@ class Tuning {
   static players { 6 }
   static ports { 4 }
   static fov { 45 }
-  static aimFov { 27 }
+  static aimFov { 23 }
 
   static haze { 0 }
   static hazeRanges { [null, [8, 70], [4, 36], [3, 28]] }
@@ -40,7 +40,7 @@ class Tuning {
   static prepareTicks { 30 }
   static turnTicks { 70 }
   static okTicks { 45 }
-  static plainParty { 80 }
+  static plainParty { 150 }
   static strikeParty { 210 }
   static doubleParty { 225 }
   static turkeyParty { 240 }

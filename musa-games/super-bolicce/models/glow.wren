@@ -2,6 +2,7 @@ import "models/shape" for Shape
 import "models/lane" for Lane
 import "models/logo" for Logo
 import "models/tv" for Tv
+import "models/venue" for Venue
 
 class Glow {
   static beamsOn { __beamsOn == null ? true : __beamsOn }
@@ -56,7 +57,7 @@ class Glow {
   }
 
   static sign(side) {
-    var center = Vec3.new(side * (3.0 - 0.025), 1.6, 4.5)
+    var center = Vec3.new(side * (Venue.wallX - 0.025), 1.6, Venue.signZ)
     var right = Vec3.new(0, 0, side * 160 * 3.3 / 260)
     var up = Vec3.new(0, 80 * 0.85 / 100, 0)
     var positions = [center - right + up, center + right + up, center + right - up, center - right - up]

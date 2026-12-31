@@ -196,7 +196,7 @@ class ScoreTests {
     check_(failures, "greek church", Leave.name(rack_([4, 6, 7, 9, 10])), "GREEK CHURCH")
     check_(failures, "sleeper", Leave.name(rack_([2, 8])), "SLEEPER")
     check_(failures, "unnamed leave", Leave.name(rack_([4, 6, 7])), null)
-    check_(failures, "single pin has no name", Leave.name(rack_([10])), null)
+    check_(failures, "single pin is a tap", Leave.name(rack_([10])), "TAP")
     var table = Table.new()
     var match = Match.new(table, 1, 0)
     var state = match.save()
@@ -209,7 +209,24 @@ class ScoreTests {
     match.load(state)
     wait_(match, Tuning.okTicks)
     match.update(true, false, 1 / 60)
-    check_(failures, "leave named before the spare ball", match.leave, "BIG FOUR")
+    check_(failures, "leave named before the spare ball", match.leave, "GOLDEN GATE")
+    state = match.save()
+    state[0] = Turn.scoring
+    state[1] = 0
+    state[6] = [[0]]
+    state[8] = rack_(1..10)
+    state[9] = false
+    state[10] = false
+    state[11] = "miss"
+    state[12] = 1
+    match.load(state)
+    wait_(match, Tuning.okTicks)
+    match.update(true, false, 1 / 60)
+    state = match.save()
+    state[11] = "spare"
+    match.load(state)
+    check_(failures, "spare after a gutter ball is a wombat", match.opening, "WOMBAT")
+    check_(failures, "bedposts alternate", Leave.name(rack_([7, 10]), 1), "GOAL POSTS")
     table.world.destroy()
   }
 
@@ -237,6 +254,7 @@ class ScoreTests {
   }
 
   static stakes_(failures) {
+    check_(failures, "twelve strikes are a perfect game", Stakes.run(12), "PERFECT GAME")
     var strike = ["STRIKE VIRA O JOGO", "SÓ O STRIKE VIRA", "STRIKE PASSA NA FRENTE"]
     var spare = ["SPARE TE COLOCA NA FRENTE", "O SPARE VIRA O JOGO", "FECHA O SPARE E PASSA"]
     var one = ["1 PINO VIRA O JOGO", "UM PINO E VOCÊ PASSA", "SÓ 1 PINO PRA VIRAR"]

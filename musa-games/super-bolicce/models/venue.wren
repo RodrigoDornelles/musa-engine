@@ -7,7 +7,8 @@ import "models/neon" for Neon
 
 class Venue {
   static clear { Vec4.new(0.032, 0.032, 0.038, 1) }
-  static wallX { 3.0 }
+  static wallX { 2.75 }
+  static signZ { 7.4 }
   static wallTop { 2.5 }
   static ceiling { 3.0 }
   static back { 19.87 }
@@ -52,9 +53,9 @@ class Venue {
     return Vec4.new(base.x * k, base.y * k, base.z * k, 1)
   }
 
-  static posts_ { [0.6, 8.2, 11.4, 14.6, 17.8] }
+  static posts_ { [2.6, 10.6, 15.8] }
 
-  static nearPosts_ { [0.6, 8.2] }
+  static nearPosts_ { [2.6, 10.6] }
 
   static corner_(z) {
     var k = 0.45 + 0.55 * ((back - z) / 1.2).clamp(0, 1)
@@ -76,7 +77,7 @@ class Venue {
 
   static room_(shape, high) {
     var ys = [-0.06, 0.55, 0.75, 0.92, 0.94, 1.18, 2.02, 2.45, wallTop]
-    var zs = high ? [front, -2, 0.25, 0.6, 1.0, 1.35, 2, 2.85, 4.5, 6.15, 7, 7.85, 8.2, 8.6, 8.95, 11.4, 14.6, 18.67, back] : [front, 2, 2.85, 4.5, 6.15, 7, 10.5, 15, 18.67, back]
+    var zs = high ? [front, -2, 0.25, 2.25, 2.6, 3, 4.9, 5.75, 7.4, 9.05, 9.9, 10.25, 10.6, 11, 11.35, 15.8, 18.67, back] : [front, 2, 4.9, 5.75, 7.4, 9.05, 9.9, 10.5, 15, 18.67, back]
     for (side in [-1, 1]) {
       shape.paint = Fn.new {|p| dim_(wallTone_(p.y, p.z), corner_(p.z)) }
       if (high) spillWall_(side)
@@ -97,10 +98,10 @@ class Venue {
   static spillWall_(side) {
     var spill = Neon.spill
     spill.paint = Fn.new {|p|
-      var away = (((p.z - 4.5).abs - 1.65).max(0) / 0.85).max(((p.y - 1.6).abs - 0.42).max(0) / 0.43)
+      var away = (((p.z - signZ).abs - 1.65).max(0) / 0.85).max(((p.y - 1.6).abs - 0.42).max(0) / 0.43)
       return Vec4.new(1, 1, 1, 0.14 * (1 - away).max(0))
     }
-    var zs = [2, 2.85, 4.5, 6.15, 7]
+    var zs = [4.9, 5.75, 7.4, 9.05, 9.9]
     spill.sheet(side > 0 ? zs[-1..0] : zs, [0.75, 1.18, 2.02, 2.45], Fn.new {|z, y| Vec3.new(side * (wallX - 0.004), y, z) }, Vec3.new(-side, 0, 0))
     spill.paint = null
   }
@@ -128,12 +129,12 @@ class Venue {
     shape.front(-w, w, low - 0.015, low, Tv.z + 0.01)
     shape.front(-w, w, high, high + 0.015, Tv.z + 0.01)
     shape.color = Vec4.new(0.028, 0.026, 0.032, 1)
-    for (side in [-1, 1]) shape.side(side * (wallX - 0.01), 1.06, 2.14, 2.65, 6.35, -side)
+    for (side in [-1, 1]) shape.side(side * (wallX - 0.01), 1.06, 2.14, signZ - 1.85, signZ + 1.85, -side)
   }
 
   static sign(side, core) {
     var shape = Shape.new()
-    Logo.tube(shape, Vec3.new(side * (wallX - 0.04), 1.6, 4.5), Vec3.new(0, 0, side), Vec3.new(-side, 0, 0), 3.3, 0.85, core)
+    Logo.tube(shape, Vec3.new(side * (wallX - 0.04), 1.6, signZ), Vec3.new(0, 0, side), Vec3.new(-side, 0, 0), 3.3, 0.85, core)
     return shape.model()
   }
 
@@ -153,7 +154,7 @@ class Venue {
     }
     shape.paint = null
     var ledge = side * (wallX - 0.09)
-    var zs = [front, 0.6, 8.2, 11.4, 14.6, 17.8, back]
+    var zs = [front, 2.6, 10.6, 15.8, back]
     for (i in 0...zs.count - 1) {
       shape.color = Vec4.new(0.25, 0.2, 0.17, 1)
       shape.top(ledge.min(wall), ledge.max(wall), zs[i], zs[i + 1], 0.95)

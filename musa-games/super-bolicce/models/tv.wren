@@ -172,18 +172,17 @@ class Tv {
         ceremony_(screen, view["rolls"], view["teams"], slide)
       } else if (party) {
         var note = view["broken"] ? "SEQUÊNCIA QUEBRADA" : null
-        var text = label_(result, fourth)
+        var text = view["fieldGoal"] ? "FIELD GOAL" : label_(result, fourth)
         var over = null
         if (result == "strike") {
           over = Stakes.run(streak)
         } else if (result == "spare") {
-          over = view["leave"] != null ? view["leave"] : (converted ? "SPLIT" : null)
-        } else if (split != null && view["fresh"]) {
-          note = null
+          over = view["opening"] != null ? view["opening"] : (view["leave"] != null ? view["leave"] : (converted ? "SPLIT" : null))
+        } else if (result != "miss") {
           text = null
         }
         screen.clear(night)
-        var bottom = choice != null ? 176 : 256
+        var bottom = 216
         party_(screen, text, over, result == "spare" ? Vec4.new(0.8, 0.59, 1, 1) : cyan, slide, big, note, big ? null : lit, bottom)
         top_(screen, player, view["rolls"], view["teams"], true)
       } else if (result == null) {
@@ -350,6 +349,8 @@ class Tv {
     }
   }
 
+  static grid_pins_(screen, lit) { pins_(screen, lit, 205, 116, 17, 26, 11) }
+
   static faixa_(screen, base) {
     var colors = [Vec4.new(1, 0.16, 0.78, 1), Vec4.new(0.63, 0.16, 1, 1), Vec4.new(0.16, 0.47, 1, 1), Vec4.new(0, 0.86, 1, 1)]
     for (i in 0...colors.count) {
@@ -436,34 +437,32 @@ class Tv {
     var frames = Score.frames(list)
     var frame = played ? frames.count : Score.currentFrame(list) + 1
     var ball = played ? frames[-1].count : Score.currentBall(list)
-    screen.rect(0, 0, width, 50, Vec4.new(0.094, 0.031, 0.157, 1))
+    screen.rect(0, 0, width, 66, Vec4.new(0.094, 0.031, 0.157, 1))
     var tag = Teams.tag(player, teams)
-    var chip = (__row.width(tag).ceil + 20).max(62)
-    round_(screen, 9, 7, chip, 36, 6, tint)
-    center_(screen, __row, tag, 9 + chip / 2, middle_(__row, 7, 36), ink)
-    left_(screen, __row, "FRAME %(frame)", chip + 24, middle_(__row, 0, 50), soft)
-    left_(screen, __small, "BOLA", 214, middle_(__small, 0, 50), faint)
+    var chip = (__tight.width(tag).ceil + 24).max(76)
+    round_(screen, 9, 8, chip, 50, 8, tint)
+    center_(screen, __tight, tag, 9 + chip / 2, middle_(__tight, 8, 50), ink)
+    left_(screen, __tight, "FRAME %(frame)", chip + 22, middle_(__tight, 0, 66), soft)
     for (i in 1..ball.max(2)) {
-      var cx = 248 + i * 25
-      round_(screen, cx - 11, 14, 22, 22, 11, i == ball ? tint : Vec4.new(0.235, 0.157, 0.306, 1))
-      center_(screen, __small, "%(i)", cx, middle_(__small, 0, 50), i == ball ? ink : faint)
+      var cx = 268 + i * 33
+      round_(screen, cx - 15, 18, 30, 30, 15, i == ball ? tint : Vec4.new(0.235, 0.157, 0.306, 1))
+      center_(screen, __row, "%(i)", cx, middle_(__row, 0, 66), i == ball ? ink : faint)
     }
     var score = score_(list)
-    right_(screen, __tight, score, 498, middle_(__tight, 0, 50), soft)
-    right_(screen, __small, "PONTOS", 490 - __tight.width(score).ceil, middle_(__small, 3, 50), faint)
+    right_(screen, __huge, score, 500, middle_(__huge, 0, 66), soft)
     var colors = [pink, purple, Vec4.new(0.2, 0.47, 1, 1), Vec4.new(0, 0.86, 1, 1)]
-    for (i in 0...colors.count) screen.rect(0, 50 + i * 2, width, 2, colors[i])
+    for (i in 0...colors.count) screen.rect(0, 66 + i * 2, width, 2, colors[i])
   }
 
   static turn_(screen, player, rolls, teams, over, lit) {
     screen.clear(night)
     top_(screen, player, rolls, teams, false)
     if (over == null) {
-      if (lit != null) pins_(screen, lit, 202, 92, 18, 30, 13)
+      if (lit != null) grid_pins_(screen, lit)
       return
     }
-    center_(screen, __tight, over, 256, middle_(__tight, 58, 38), cyan)
-    if (lit != null) pins_(screen, lit, 208, 107, 16, 29, 12)
+    center_(screen, __title, over, 256, middle_(__title, 76, 26), cyan)
+    if (lit != null) grid_pins_(screen, lit)
   }
 
   static prompt_(screen, choice, following) {
@@ -473,7 +472,7 @@ class Tv {
       screen.rect(0, 176, 512, 2, neon)
       center_(screen, __title, "ABANDONAR A PARTIDA?", 256, middle_(__title, 180, 36), soft)
     }
-    var go = following == null ? "CONTINUAR" : "CONTINUAR  ·  %(following)"
+    var go = following == null ? "CONTINUAR" : "CONTINUAR · %(following)"
     var labels = asking ? ["SIM, SAIR", "NÃO"] : ["MENU", go]
     var chosen = choice == Prompt.go || choice == Prompt.stay ? 1 : 0
     for (i in 0...2) pill_(screen, labels[i], 62 + i * 208, chosen == i)
@@ -482,12 +481,12 @@ class Tv {
   static party_(screen, text, over, tint, slide, big, note, lit, bottom) {
     var x = 256 - (slides_ - slide) * 170
     if (big) {
-      var area = bottom - 58 - (note == null ? 0 : 36)
-      faixa_(screen, 58 + (area * 0.71).floor)
+      var area = bottom - 74 - (note == null ? 0 : 36)
+      faixa_(screen, 74 + (area * 0.71).floor)
       if (over == null) {
-        chrome_(screen, text, x, 58, area)
+        chrome_(screen, text, x, 74, area)
       } else {
-        var top = 58 + ((area - 148) / 2).floor.max(0)
+        var top = 74 + ((area - 148) / 2).floor.max(0)
         center_(screen, __tight, over, x, middle_(__tight, top, 42), tint)
         chrome_(screen, text, x, top + 42, area < 148 ? area - 42 : 106)
       }
@@ -500,17 +499,16 @@ class Tv {
     }
     if (text == null) {
       if (lit == null) return
-      var rise = ((bottom - 100) / 4).floor.min(36)
-      pins_(screen, lit, 256 - rise * 3 * 0.6, 58 + ((bottom - 58 - rise * 3) / 2).floor, (rise * 0.6).floor, rise, (rise * 0.42).floor)
+      grid_pins_(screen, lit)
       return
     }
     if (lit != null) {
-      center_(screen, __huge, text, x, middle_(__huge, 60, 50), soft)
-      pins_(screen, lit, 160, 128, 32, 25, 11)
+      center_(screen, __huge, text, x - 140, middle_(__huge, 110, 80), soft)
+      grid_pins_(screen, lit)
       return
     }
     var font = __big.width(text) > 490 ? __huge : __big
-    center_(screen, font, text, x, middle_(font, 58, note == null ? bottom - 58 : bottom - 98), soft)
+    center_(screen, font, text, x, middle_(font, 74, note == null ? bottom - 74 : bottom - 114), soft)
     if (note != null) center_(screen, __title, note, 256, bottom - 40, neon)
   }
 
@@ -529,8 +527,7 @@ class Tv {
   static pill_(screen, label, x, focused) {
     round_(screen, x, 218, 180, 32, 15, focused ? pink : Vec4.new(0.43, 0.235, 0.59, 1))
     if (!focused) round_(screen, x + 2, 220, 176, 28, 13, Vec4.new(0.094, 0.031, 0.157, 1))
-    var font = __row.width(label) > 164 ? __small : __sum
-    center_(screen, font, label, x + 90, middle_(font, 218, 32), focused ? Vec4.white : faint)
+    center_(screen, __sum, label, x + 90, middle_(__sum, 218, 32), focused ? Vec4.white : faint)
   }
 
   static stripes_(screen, y) {

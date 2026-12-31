@@ -6,6 +6,7 @@ import "logic/teams" for Teams
 import "models/venue" for Venue
 import "models/models" for Models
 import "scene/ui" for Ui
+import "scene/flight" for Flight
 import "models/glow" for Glow
 import "config/palette" for Palette
 
@@ -23,9 +24,16 @@ class TitleScene is Scene {
     _look = World.new()
     Venue.light(_look)
     Camera.clearTarget()
-    Camera.fov = Tuning.fov
-    Camera.position = Vec3.new(0, 1.7, 16.2)
-    Camera.lookAt(Vec3.new(0, 1.6, 19.8))
+    var position = Vec3.new(0, 1.7, 16.2)
+    var target = Vec3.new(0, 1.6, 19.8)
+    _flown = params.containsKey("flight")
+    if (_flown) {
+      _flight = Flight.new(position, target, Tuning.fov)
+    } else {
+      Camera.fov = Tuning.fov
+      Camera.position = position
+      Camera.lookAt(target)
+    }
     if (Multiplayer.online) {
       _players = Math.clamp(Multiplayer.playerCount, 1, Tuning.players)
       if (!Teams.allowed(_teams).contains(_players)) _teams = 0
@@ -56,6 +64,11 @@ class TitleScene is Scene {
     BolicceAudio.update(0)
     Music.menu()
     Music.tick()
+    if (_flight != null) {
+      _flight.step()
+      if (_flight.done) _flight = null
+      return
+    }
     _focus = Ui.move(_focus, 4, (any_(Button.down) ? 1 : 0) - (any_(Button.up) ? 1 : 0))
     var side = (any_(Button.right) ? 1 : 0) - (any_(Button.left) ? 1 : 0)
     if (side != 0 && change_(side)) BolicceAudio.confirm()
@@ -88,7 +101,7 @@ class TitleScene is Scene {
     Models.glow(Game.time, false)
     Ui.rect(0.2, 0.888, 0.6, 0.062, Ui.panel)
     Ui.hint("Direcional escolhe     A confirma     B volta")
-    Ui.veil(_clock)
+    if (!_flown) Ui.veil(_clock)
   }
 
   save() { [_players, _teams, _focus, Settings.high, _clock] }

@@ -13,6 +13,7 @@ class Stakes {
 
   static run(streak) {
     if (streak < 2) return null
+    if (streak >= 12) return "PERFECT GAME"
     if (streak > 6) return "%(streak) SEGUIDOS"
     return ["DOUBLE", "TURKEY", "HAMBONE", "FIVE-BAGGER", "SIX PACK"][streak - 2]
   }
@@ -113,10 +114,7 @@ class Stakes {
     }
     var whole = fresh(list)
     var pins = standing(list)
-    if (!whole) {
-      var phrases = pins == 1 ? ["FALTA 1 PINO PRO SPARE", "UM PINO PRO SPARE", "SPARE A 1 PINO"] : ["FALTAM %(pins) PINOS PRO SPARE", "%(pins) PINOS PRO SPARE"]
-      parts.add(pick_(turn, phrases))
-    }
+    if (!whole && pins == 1) parts.add(pick_(turn, ["FALTA 1 PINO PRO SPARE", "UM PINO PRO SPARE", "SPARE A 1 PINO"]))
     var streak = whole ? Score.streak(list) : 0
     if (streak == 1) parts.add(pick_(turn, ["VALE O DOUBLE", "OUTRO E É DOUBLE"]))
     if (streak == 2) parts.add(pick_(turn, ["VALE O TURKEY", "TURKEY À VISTA"]))

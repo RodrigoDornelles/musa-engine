@@ -49,8 +49,8 @@ class GameplayScene is Scene {
     light_(_still)
     _table.world.on("collision") {|a, b, contact| hit_(a, b, contact) }
     Camera.clearTarget()
-    Camera.fov = Tuning.aimFov
     var shot = view_()
+    Camera.fov = Tuning.aimFov
     Camera.position = shot[0]
     Camera.lookAt(shot[1])
   }
@@ -115,7 +115,7 @@ class GameplayScene is Scene {
     follow_()
   }
 
-  leaveToTitle_() { Scene.goTo("scene/title.wren:TitleScene", {"players": _match.players, "teams": _match.teams}) }
+  leaveToTitle_() { Scene.goTo("scene/title.wren:TitleScene", {"players": _match.players, "teams": _match.teams, "flight": true}) }
 
   pause_() {
     BolicceAudio.quiet()
@@ -249,7 +249,7 @@ class GameplayScene is Scene {
     if (state == Turn.scoring) {
       if (_match.result == "spare") return _match.split == null ? null : Split.mask(_match.split)
       if (_match.result == "strike") return null
-      return Split.count(mask) == 1 || (_match.split != null && _match.fresh) ? mask : null
+      return _match.result == "miss" ? null : mask
     }
     var off = (_clock / Tuning.blinkTicks).floor % 2 == 1
     return off ? mask & (1023 - _match.movingMask) : mask
@@ -277,6 +277,8 @@ class GameplayScene is Scene {
     _board["celebrating"] = _match.celebrating
     _board["split"] = _match.split
     _board["leave"] = _match.leave
+    _board["opening"] = _match.opening
+    _board["fieldGoal"] = _match.fieldGoal
     _board["party"] = _match.partyTicks
     _board["fresh"] = _match.fresh
     var asking = _match.prompting && !_paused

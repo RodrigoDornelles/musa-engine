@@ -31,11 +31,6 @@ class Hud {
 
   static draw(match, waiting) {
     var side = Teams.of(match.player, match.teams)
-    var name = Teams.tag(match.player, match.teams)
-    var width = Ui.font(0.05).width(name) / Screen.width
-    Ui.rect(0.05, 0.05, width + 0.024, 0.074, panel)
-    Ui.rect(0.05, 0.05, 0.005, 0.074, Palette.of(side))
-    Ui.text(name, 0.064, 0.053, 0.05, Palette.of(side))
     if (match.aiming) {
       if (waiting) {
         wait_(match, Palette.of(side))
