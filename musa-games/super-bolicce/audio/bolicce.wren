@@ -5,7 +5,7 @@ class BolicceAudio {
     for (limit in [["pins", 6], ["crash", 3], ["roll", 1], ["fx", 3], ["ui", 1], ["room", 1]]) {
       Audio.setChannel(limit[0], "limit", limit[1])
     }
-    for (mix in [["pins", 55], ["crash", 80], ["roll", 70], ["fx", 45], ["ui", 70], ["room", 8]]) Audio.setChannel(mix[0], "volume", mix[1])
+    for (mix in [["pins", 39], ["crash", 57], ["roll", 50], ["fx", 32], ["ui", 50], ["room", 6]]) Audio.setChannel(mix[0], "volume", mix[1])
     __now = 0
     __last = null
     __thrown = false

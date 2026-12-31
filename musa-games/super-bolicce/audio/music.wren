@@ -296,7 +296,7 @@ class Music {
   }
 
   static volume_() {
-    var value = (__style == "menu" ? 90 : 78) * (__paused ? 0.5 : 1)
+    var value = (__style == "menu" ? 64 : 56) * (__paused ? 0.5 : 1)
     if (__volume == value) return
     __volume = value
     Audio.setChannel("midi", "volume", value)
