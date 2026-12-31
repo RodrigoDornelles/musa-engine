@@ -47,6 +47,7 @@ class Tuning {
 
   static prepareTicks { 30 }
   static okTicks { 45 }
+  static overTicks { 120 }
   static throwTicks { 600 }
   static slowTicks { 30 }
   static slowSpeed { 0.15 }

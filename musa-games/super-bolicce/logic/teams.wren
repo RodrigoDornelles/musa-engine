@@ -30,6 +30,13 @@ class Teams {
     return allowed(teams)[-1]
   }
 
+  static tag(player, teams) {
+    if (__tags == null) __tags = {}
+    var key = teams * 100 + player
+    if (!__tags.containsKey(key)) __tags[key] = teams == 0 ? "J%(player + 1)" : "%(name(of(player, teams)))-J%(player + 1)"
+    return __tags[key]
+  }
+
   static of(player, teams) { teams == 0 ? player : player % teams }
 
   static members(players, teams, team) { (0...players).where {|i| of(i, teams) == team }.toList }

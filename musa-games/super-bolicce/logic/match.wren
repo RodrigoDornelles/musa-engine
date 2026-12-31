@@ -32,6 +32,8 @@ class Match {
   result { _result }
   gutter { _gutter }
   ready { _state == Turn.scoring && _t >= Tuning.okTicks }
+  finished { _state == Turn.over && _t >= Tuning.overTicks }
+  upcoming { Score.next(_rolls, _player) }
   aiming { _state >= Turn.position && _state <= Turn.spin }
   step { _state - Turn.position }
   current { Bars.value(step, _t) }
@@ -91,6 +93,8 @@ class Match {
         events.add("confirm")
         advance_(events)
       }
+    } else if (_state == Turn.over) {
+      _t = (_t + 1).min(Tuning.overTicks)
     }
     return events
   }
@@ -169,20 +173,16 @@ class Match {
     var last = list.count - 1
     if (Score.closed(list[last], last)) {
       _newRack = true
-      if (_rolls.all {|rolls| Score.done(rolls) }) {
+      var next = upcoming
+      if (next == null) {
         enter_(Turn.over)
         events.add("over")
         return
       }
-      if (!Score.again(_rolls[_player])) next_()
+      _player = next
     }
     prepare_()
     events.add("rack")
-  }
-
-  next_() {
-    _player = (_player + 1) % _rolls.count
-    while (Score.done(_rolls[_player])) _player = (_player + 1) % _rolls.count
   }
 
   save() {

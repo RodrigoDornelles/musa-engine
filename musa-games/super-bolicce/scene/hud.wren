@@ -32,12 +32,25 @@ class Hud {
 
   static draw(match) {
     var side = Teams.of(match.player, match.teams)
-    var name = match.teams == 0 ? "J%(match.player + 1)" : "%(Teams.name(side))-J%(match.player + 1)"
+    var name = Teams.tag(match.player, match.teams)
     var width = font_(0.05).width(name) / Screen.width
     rect_(0.015, 0.022, width + 0.024, 0.074, panel)
     rect_(0.015, 0.022, 0.005, 0.074, Palette.of(side))
     text_(name, 0.029, 0.025, 0.05, Palette.of(side))
     if (match.aiming) bar_(match.step, match.current, Palette.of(side))
+  }
+
+  static next(match) {
+    var player = match.upcoming
+    var text = "A  continuar"
+    var color = white
+    if (player != null && player != match.player) {
+      text = "A  vez de %(Teams.tag(player, match.teams))"
+      color = Palette.of(Teams.of(player, match.teams))
+    }
+    var width = font_(0.045).width(text) / Screen.width
+    rect_(0.5 - width / 2 - 0.02, 0.875, width + 0.04, 0.075, panel)
+    center_(text, 0.5, 0.882, 0.045, color)
   }
 
   static labels_ {

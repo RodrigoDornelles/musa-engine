@@ -209,7 +209,7 @@ class Tv {
       screen.rect(0, y + h - 2, 512, 1, line)
       y = y + h
     }
-    if (over) {
+    if (over && focus >= 0) {
       var labels = ["JOGAR DE NOVO", "MENU"]
       for (i in 0...2) {
         var x = 20 + i * 246

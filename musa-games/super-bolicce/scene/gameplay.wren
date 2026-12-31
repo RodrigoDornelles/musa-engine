@@ -74,7 +74,7 @@ class GameplayScene is Scene {
       return
     }
     if (_match.state == Turn.over) {
-      over_()
+      over_(dt)
       return
     }
     var pausing = any_(Button.start)
@@ -114,8 +114,13 @@ class GameplayScene is Scene {
     }
   }
 
-  over_() {
+  over_(dt) {
     BolicceAudio.update(0)
+    _match.update(false, false, dt)
+    if (!_match.finished) {
+      follow_()
+      return
+    }
     var step = (turn_(Button.right) || turn_(Button.down) ? 1 : 0) - (turn_(Button.left) || turn_(Button.up) ? 1 : 0)
     _focus = Ui.move(_focus, 2, step)
     if (turn_(Button.a)) {
@@ -219,7 +224,7 @@ class GameplayScene is Scene {
     _shown = shown
     _board[0] = _match.allRolls
     _board[1] = _match.teams
-    _board[2] = _match.state == Turn.over ? _focus : -1
+    _board[2] = _match.finished ? _focus : -1
     Models.screen(shown, _tick, _match.player, _board)
     var key = Score.signature(_match.allRolls) * 8 + _match.player
     if (key != _streakKey) {
@@ -229,6 +234,7 @@ class GameplayScene is Scene {
     Glow.streak = _streak
     Models.glow(Game.time, shown == "strike" || shown == "spare")
     if (_match.state != Turn.scoring && _match.state != Turn.settling && _match.state != Turn.over) Hud.draw(_match)
+    if (_match.ready) Hud.next(_match)
     if (_paused) Hud.pause(_focus)
   }
 

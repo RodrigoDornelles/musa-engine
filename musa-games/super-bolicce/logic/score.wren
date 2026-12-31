@@ -58,6 +58,16 @@ class Score {
     return list.count > 0 && list.count < 10 && list[-1].count == 1 && list[-1][0] == 10
   }
 
+  static next(all, player) {
+    var list = frames(all[player])
+    var last = list.count - 1
+    if (!closed(list[last], last) || again(all[player])) return player
+    if (all.all {|rolls| done(rolls) }) return null
+    var at = (player + 1) % all.count
+    while (done(all[at])) at = (at + 1) % all.count
+    return at
+  }
+
   static streak(rolls) {
     var count = 0
     for (frame in marks(rolls)) {
