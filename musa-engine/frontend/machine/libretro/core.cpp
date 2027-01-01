@@ -178,14 +178,6 @@ const char* system_language() {
     return kCodes[language];
 }
 
-std::filesystem::path scratch_dir() {
-    const char* saves = nullptr;
-    if (environment(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &saves) && saves && *saves) return std::filesystem::path{saves} / ".musa-content";
-    std::error_code error;
-    auto temp = std::filesystem::temp_directory_path(error);
-    return (error ? std::filesystem::path{"."} : temp) / "musa-content";
-}
-
 bool output_enabled(int bit) {
     int flags = 3;
     environment(RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, &flags);
@@ -265,7 +257,7 @@ RETRO_API bool retro_load_game(const retro_game_info* game) {
         log(RETRO_LOG_ERROR, "no game script given");
         return false;
     }
-    auto source = game::open_content(game->path, scratch_dir());
+    auto source = game::open_content(game->path);
     if (!source) {
         log(RETRO_LOG_ERROR, source.error());
         return false;

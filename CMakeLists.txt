@@ -41,6 +41,8 @@ include(cmake/wren.cmake)
 
 include(cmake/ode.cmake)
 
+include(cmake/zlib.cmake)
+
 file(GLOB MUSA_SHADERS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/musa-assets/shaders/*.glsl")
 musa_embed(musa_shaders ${MUSA_SHADERS})
 musa_embed(musa_wren "${CMAKE_SOURCE_DIR}/musa-assets/wren/musa.wren" "${CMAKE_SOURCE_DIR}/musa-assets/wren/audio.wren" "${CMAKE_SOURCE_DIR}/musa-assets/wren/random.wren" "${CMAKE_SOURCE_DIR}/musa-assets/wren/physics.wren" "${CMAKE_SOURCE_DIR}/musa-assets/wren/canvas.wren")
@@ -57,7 +59,7 @@ else()
     find_package(Threads REQUIRED)
     target_link_libraries(musa_engine PUBLIC musa_wren Threads::Threads ${CMAKE_DL_LIBS})
 endif()
-target_link_libraries(musa_engine PRIVATE musa_meshopt musa_audio musa_ode)
+target_link_libraries(musa_engine PRIVATE musa_meshopt musa_audio musa_ode zlib)
 target_compile_options(musa_engine PRIVATE
     -Wall -Wextra -Wpedantic -Wno-ignored-attributes
     -fno-exceptions -fno-rtti
@@ -102,7 +104,7 @@ endif()
 
 if(MUSA_TESTS AND NOT EMSCRIPTEN)
     add_executable(musa_tests tests/main.cpp)
-    target_link_libraries(musa_tests PRIVATE musa_engine m)
+    target_link_libraries(musa_tests PRIVATE musa_engine zlib m)
     if(DEFINED TARGET)
         target_link_options(musa_tests PRIVATE -static)
     endif()

@@ -72,3 +72,16 @@ if(NOT EXISTS "${WREN_DIR}/src/vm/wren_vm.c")
     file(ARCHIVE_EXTRACT INPUT "${WREN_ARCHIVE}" DESTINATION "${CMAKE_SOURCE_DIR}/vendor")
     file(REMOVE "${WREN_ARCHIVE}")
 endif()
+
+set(ZLIBNG_VERSION 2.2.5)
+set(ZLIBNG_DIR "${CMAKE_SOURCE_DIR}/vendor/zlib-ng-${ZLIBNG_VERSION}")
+if(NOT EXISTS "${ZLIBNG_DIR}/CMakeLists.txt")
+    set(ZLIBNG_ARCHIVE "${ZLIBNG_DIR}.tar.gz")
+    file(DOWNLOAD
+        "https://github.com/zlib-ng/zlib-ng/archive/refs/tags/${ZLIBNG_VERSION}.tar.gz"
+        "${ZLIBNG_ARCHIVE}"
+        EXPECTED_HASH SHA256=5b3b022489f3ced82384f06db1e13ba148cbce38c7941e424d6cb414416acd18
+        SHOW_PROGRESS)
+    file(ARCHIVE_EXTRACT INPUT "${ZLIBNG_ARCHIVE}" DESTINATION "${CMAKE_SOURCE_DIR}/vendor")
+    file(REMOVE "${ZLIBNG_ARCHIVE}")
+endif()

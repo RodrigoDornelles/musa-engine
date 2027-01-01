@@ -9,13 +9,17 @@
 #include <thread>
 #include <vector>
 
+#include <zlib.h>
+
 #include "musa-engine/backend/audio/effects.hpp"
 #include "musa-engine/frontend/dev/content.hpp"
 #include "musa-engine/backend/assets/procedural.hpp"
 #include "musa-engine/backend/assets/strip.hpp"
 #include "musa-engine/backend/assets/text.hpp"
 #include "musa-engine/backend/audio/mixer.hpp"
+#include "musa-engine/backend/formats/archive/zip.hpp"
 #include "musa-engine/backend/formats/audio/midicsv.hpp"
+#include "musa-engine/backend/formats/models/glb.hpp"
 #include "musa-engine/backend/graphics/text.hpp"
 #include "musa-engine/common/input/mouse.hpp"
 #include "musa-engine/common/io/files.hpp"
@@ -1281,21 +1285,30 @@ void put_le(std::string& out, std::uint32_t value, int bytes) {
     for (int i = 0; i < bytes; ++i) out += static_cast<char>((value >> (8 * i)) & 0xff);
 }
 
+std::string raw_deflate(const std::string& text) {
+    z_stream stream{};
+    if (deflateInit2(&stream, 6, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY) != Z_OK) return {};
+    std::string out(deflateBound(&stream, static_cast<unsigned long>(text.size())), '\0');
+    stream.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(text.data()));
+    stream.avail_in = static_cast<std::uint32_t>(text.size());
+    stream.next_out = reinterpret_cast<std::uint8_t*>(out.data());
+    stream.avail_out = static_cast<std::uint32_t>(out.size());
+    deflate(&stream, Z_FINISH);
+    out.resize(stream.total_out);
+    deflateEnd(&stream);
+    return out;
+}
+
 void write_zip(const std::filesystem::path& path, const std::vector<std::pair<std::string, std::string>>& files, bool deflate) {
     std::string body, directory;
     for (const auto& [name, text] : files) {
-        std::string data = text;
-        if (deflate) {
-            data = "\x01";
-            put_le(data, static_cast<std::uint32_t>(text.size()), 2);
-            put_le(data, static_cast<std::uint32_t>(~text.size()), 2);
-            data += text;
-        }
+        const std::string data = deflate ? raw_deflate(text) : text;
+        const std::uint32_t crc = crc32(0, reinterpret_cast<const std::uint8_t*>(text.data()), static_cast<std::uint32_t>(text.size()));
         const auto offset = static_cast<std::uint32_t>(body.size());
         auto sizes = [&](std::string& out) {
             put_le(out, deflate ? 8 : 0, 2);
             put_le(out, 0, 4);
-            put_le(out, 0, 4);
+            put_le(out, crc, 4);
             put_le(out, static_cast<std::uint32_t>(data.size()), 4);
             put_le(out, static_cast<std::uint32_t>(text.size()), 4);
             put_le(out, static_cast<std::uint32_t>(name.size()), 2);
@@ -1608,9 +1621,8 @@ void content_tests() {
     const std::filesystem::path dir = std::filesystem::temp_directory_path() / "musa_content";
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir / "foo");
-    const std::filesystem::path scratch = dir / "scratch";
     const std::string toml = "[musa.options]\nscene=\"scene/main.wren:Main\"\n";
-    auto open = [&](const std::filesystem::path& input) { return musa::game::open_content(input, scratch); };
+    auto open = [&](const std::filesystem::path& input) { return musa::game::open_content(input); };
 
     for (const bool deflate : {false, true}) {
         write_zip(dir / "foo" / "bar.zip", {{"zag/musa.toml", toml}, {"zag/scene/main.wren", "x"}, {"zig/musa.toml", toml}}, deflate);
@@ -1621,10 +1633,10 @@ void content_tests() {
             check(picked.has_value(), "txt picks a game inside a zip");
             if (picked) {
                 entry = picked->entry();
-                check(entry.parent_path().filename() == "zag" && read_text(entry) == toml && read_text(entry.parent_path() / "scene" / "main.wren") == "x", "zip is unpacked next to the chosen musa.toml");
+                check(entry.parent_path().filename() == "zag" && musa::read_text(entry) == toml && musa::read_text(entry.parent_path() / "scene" / "main.wren") == "x", "zip entries are readable next to the chosen musa.toml");
             }
         }
-        check(!entry.empty() && !std::filesystem::exists(entry), "unpacked files are removed on close");
+        check(!entry.empty() && !std::filesystem::exists(entry) && !musa::file_exists(entry), "nothing is unpacked and the mount ends on close");
     }
 
     write_file(dir / "folder.txt", "foo/bar.zip\nzig\n");
@@ -1641,14 +1653,151 @@ void content_tests() {
     write_zip(dir / "outer.zip", {{"deep/one.zip", read_text(dir / "one.zip")}}, false);
     write_file(dir / "nested.txt", "outer.zip\ndeep/one.zip\n");
     check(open(dir / "nested.txt").has_value(), "zip inside zip");
+    write_zip(dir / "outer-deflated.zip", {{"deep/one.zip", read_text(dir / "one.zip")}}, true);
+    write_file(dir / "nested-deflated.txt", "outer-deflated.zip\ndeep/one.zip\n");
+    {
+        auto nested = open(dir / "nested-deflated.txt");
+        check(nested && musa::read_text(nested->entry()) == toml, "deflated zip inside zip");
+    }
 
     write_zip(dir / "evil.zip", {{"../evil.txt", "x"}}, false);
-    check(!open(dir / "evil.zip") && !std::filesystem::exists(scratch / "evil.txt"), "zip entries cannot escape");
+    check(!open(dir / "evil.zip") && !std::filesystem::exists(dir / "evil.txt"), "zip entries cannot escape");
+    write_zip(dir / "rooted.zip", {{"/tmp/musa.toml", toml}}, false);
+    check(!musa::assets::ZipArchive::load(dir / "rooted.zip"), "zip entries cannot be absolute");
     write_file(dir / "escape.txt", "one.zip\n../../../musa.toml\n");
     check(!open(dir / "escape.txt"), "txt cannot leave the zip");
     write_file(dir / "plain.txt", "foo/missing.toml\n");
     check(!open(dir / "plain.txt"), "missing path fails");
-    check(std::filesystem::is_empty(scratch), "nothing is left in the scratch folder");
+}
+
+std::string sample_text(std::size_t size) {
+    std::string text;
+    text.reserve(size);
+    musa::math::Random random{5};
+    while (text.size() < size) text += "line " + std::to_string(random.next() % 1000) + "\n";
+    text.resize(size);
+    return text;
+}
+
+std::string read_chunk(musa::Stream& stream, std::size_t size) {
+    std::string out(size, '\0');
+    const auto read = stream.read({reinterpret_cast<std::uint8_t*>(out.data()), out.size()});
+    out.resize(read ? *read : 0);
+    return out;
+}
+
+void archive_tests() {
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "musa_archive";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    const std::string big = sample_text(300000);
+    const std::filesystem::path path = dir / "a.zip";
+
+    for (const bool deflate : {false, true}) {
+        write_zip(path, {{"data/big.txt", big}, {"empty", ""}}, deflate);
+        auto archive = musa::assets::ZipArchive::load(path);
+        check(archive.has_value(), deflate ? "deflate zip opens" : "stored zip opens");
+        if (!archive) continue;
+        const auto whole = (*archive)->read("data/big.txt");
+        const auto empty = (*archive)->read("empty");
+        check(whole && std::string{whole->begin(), whole->end()} == big && empty && empty->empty(), "whole entries read back");
+        auto stream = (*archive)->open("data/big.txt");
+        check(stream.has_value() && (*stream)->size() == big.size(), "entry stream knows its size");
+        if (!stream) continue;
+        std::string joined;
+        while (true) {
+            const std::string chunk = read_chunk(**stream, 777);
+            if (chunk.empty()) break;
+            joined += chunk;
+        }
+        check(joined == big, "entry streams in chunks");
+        const bool forward = (*stream)->seek(1000).has_value() && read_chunk(**stream, 50) == big.substr(1000, 50);
+        const bool ahead = (*stream)->seek(250000).has_value() && read_chunk(**stream, 50) == big.substr(250000, 50);
+        const bool back = (*stream)->seek(3).has_value() && read_chunk(**stream, 50) == big.substr(3, 50);
+        check(forward && ahead && back && (*stream)->tell() == 53 && !(*stream)->seek(big.size() + 1), "entry stream seeks both ways");
+        check(!(*archive)->read("missing") && !(*archive)->open("missing"), "missing entry fails");
+
+        musa::mount(dir / "a", *archive);
+        const auto listed = musa::DirSource{dir / "a"}.list({}, ".txt");
+        const auto file = musa::open_file(dir / "a" / "data" / "big.txt");
+        check(listed.size() == 1 && listed.front() == "data/big.txt" && file && musa::directory_exists(dir / "a" / "data") && !musa::file_exists(dir / "a" / "data"), "mounted zip lists and opens like a folder");
+        musa::unmount(archive->get());
+    }
+
+    write_zip(path, {{"file", "hello world"}}, false);
+    const std::string stored = read_text(path);
+    write_zip(path, {{"file", big}}, true);
+    const std::string deflated = read_text(path);
+    auto reads = [&](const std::string& bytes, const char* name) {
+        write_file(path, bytes);
+        auto archive = musa::assets::ZipArchive::load(path);
+        return archive && (*archive)->read(name).has_value();
+    };
+    auto patched = [](std::string bytes, std::size_t at, std::uint32_t value, int count) {
+        std::string patch;
+        put_le(patch, value, count);
+        bytes.replace(at, patch.size(), patch);
+        return bytes;
+    };
+    const std::size_t central = stored.find("PK\x01\x02");
+    const std::size_t deflated_central = deflated.find("PK\x01\x02");
+    check(reads(stored, "file") && reads(deflated, "file"), "untouched zips read");
+    check(!reads(patched(stored, 34, 'j', 1), "file"), "flipped stored byte fails the checksum");
+    check(!reads(patched(deflated, 34, 0xffffffffu, 4), "file"), "broken deflate data fails");
+    check(!reads(patched(deflated, deflated_central + 24, 400000, 4), "file"), "deflate shorter than declared fails");
+    check(!reads(patched(stored, central, 0, 4), "file"), "broken central signature fails");
+    check(!reads(patched(stored, 0, 0, 4), "file"), "broken local header fails");
+    check(!reads(patched(stored, central + 10, 12, 2), "file"), "unknown compression fails");
+    check(!reads(patched(stored, central + 20, 1000, 4), "file"), "entry past the data fails");
+    check(!reads(patched(stored, central + 42, 0x7fffffff, 4), "file"), "entry offset outside the file fails");
+    check(!reads(patched(stored, stored.size() - 6, 0x7fffffff, 4), "file"), "directory outside the file fails");
+    check(!reads(stored.substr(0, stored.size() - 10), "file") && !reads("PK", "file"), "truncated zip fails");
+    write_zip(path, {{"bomb", std::string(4u << 20, '\0')}}, true);
+    check(!musa::assets::ZipArchive::load(path), "entries expanding too far are refused");
+
+    std::string buffer;
+    for (const float value : {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f}) buffer.append(reinterpret_cast<const char*>(&value), sizeof value);
+    buffer.append({'\0', '\0', '\1', '\0', '\2', '\0'});
+    const std::string gltf = R"({"asset":{"version":"2.0"},"buffers":[{"uri":"tri.bin","byteLength":42}],"bufferViews":[{"buffer":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":6}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]},{"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1}]}],"nodes":[{"mesh":0}]})";
+    write_zip(path, {{"models/tri.gltf", gltf}, {"models/tri.bin", buffer}}, true);
+    if (auto archive = musa::assets::ZipArchive::load(path)) {
+        musa::mount(dir / "a", *archive);
+        const auto model = musa::assets::load_model(dir / "a" / "models" / "tri.gltf", {});
+        if (!model) std::printf("     %s\n", model.error().c_str());
+        check(model && model->mesh.indices.size() == 3, "glTF with an external buffer loads from a zip");
+        musa::unmount(archive->get());
+    }
+
+    FakeSession session;
+    for (const auto& game : std::filesystem::directory_iterator{MUSA_GAMES_DIR}) {
+        std::vector<std::pair<std::string, std::string>> files;
+        for (const auto& file : std::filesystem::recursive_directory_iterator{game.path()}) {
+            if (file.is_regular_file()) files.emplace_back(std::filesystem::relative(file.path(), game.path()).generic_string(), read_text(file.path()));
+        }
+        auto play = [&](const std::filesystem::path& input) {
+            std::vector<std::uint8_t> state;
+            const auto content = musa::game::open_content(input);
+            if (!content) return state;
+            const auto manifest = musa::game::load_manifest(content->entry());
+            if (!manifest) return state;
+            auto runtime = musa::game::Runtime::open(manifest->root, manifest->script, session, [](std::string_view) {}, {.workers = 2, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity, .soundfont = manifest->soundfont, .wren_memory = manifest->wren_memory, .core_options = manifest->core_options});
+            if (!runtime) return state;
+            for (int frame = 0; frame < 240; ++frame) {
+                (*runtime)->update(scripted_input(frame));
+                (*runtime)->draw();
+            }
+            state.resize((*runtime)->state_size());
+            if ((*runtime)->faulted() || !(*runtime)->save(state)) state.clear();
+            return state;
+        };
+        const auto plain = play(game.path() / "musa.toml");
+        bool same = !plain.empty();
+        for (const bool deflate : {false, true}) {
+            write_zip(path, files, deflate);
+            same = same && play(path) == plain;
+        }
+        check(same, ("zipped game plays like the folder: " + game.path().filename().string()).c_str());
+    }
 }
 
 bool strips_cover(const std::vector<std::uint16_t>& indices, const musa::assets::Strips& strips) {
@@ -1830,6 +1979,7 @@ int main() {
     physics_tests();
     spaceshipper_flow_tests();
     content_tests();
+    archive_tests();
     audio_tests();
     std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;

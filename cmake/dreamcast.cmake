@@ -1,6 +1,7 @@
 target_compile_definitions(musa_wren PRIVATE "MUSA_WREN_ARENA_SIZE=(5u<<20)" MUSA_WREN_ARENA_DYNAMIC)
 target_compile_options(musa_ode BEFORE PRIVATE "SHELL:-include ${CMAKE_SOURCE_DIR}/cmake/dreamcast_types.h")
 target_compile_options(musa_audio PRIVATE "SHELL:-include ${CMAKE_SOURCE_DIR}/cmake/dreamcast_types.h")
+target_compile_options(zlib PRIVATE -w -U__INT32_TYPE__ -D__INT32_TYPE__=int -U__UINT32_TYPE__ "-D__UINT32_TYPE__=unsigned int")
 
 target_compile_definitions(musa_engine PRIVATE MUSA_SOUND_DIVISOR=2 MUSA_NO_SYNTH)
 target_compile_options(musa_engine PRIVATE -O3)
