@@ -48,10 +48,15 @@ void TextureData::blend(int x, int y, int w, int h, unsigned r, unsigned g, unsi
     const auto green = [&](unsigned old) { return mix(g, (old << 2) | (old >> 4)); };
     const auto blue = [&](unsigned old) { return mix(b, (old << 3) | (old >> 2)); };
     if (static_cast<long long>(span) * (bottom - top) < 256) {
+        constexpr std::uint32_t lanes = 0x07E0F81Fu;
+        const std::uint32_t weight = (a * 32 + 127) / 255;
+        const std::uint32_t colour = pack_rgb565(r, g, b);
+        const std::uint32_t over = ((colour | colour << 16) & lanes) * weight + 0x02008010u;
         for (int row = top; row < bottom; ++row, line += width) {
             for (int column = 0; column < span; ++column) {
-                const unsigned old = line[column];
-                line[column] = pack_rgb565(red(old >> 11), green((old >> 5) & 63u), blue(old & 31u));
+                const std::uint32_t old = line[column];
+                const std::uint32_t mixed = ((((old | old << 16) & lanes) * (32 - weight) + over) >> 5) & lanes;
+                line[column] = static_cast<std::uint16_t>(mixed | mixed >> 16);
             }
         }
         return;
