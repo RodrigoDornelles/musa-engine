@@ -68,10 +68,62 @@ Result<FontId> Fonts::add(const std::string& path, int size, std::vector<std::ui
         if (!parsed) return std::unexpected{parsed.error()};
         face = faces_.emplace(path, std::move(*parsed)).first;
     }
-    fonts_.push_back({face->second, face->second->metrics(size)});
+    fonts_.push_back({face->second, face->second->metrics(size), {}});
     const auto id = static_cast<FontId>(fonts_.size());
     ids_.emplace(std::pair{path, size}, id);
     return id;
+}
+
+Result<FontId> Fonts::shadow(FontId id, const TextLayer& layer) {
+    if (!valid(id)) return failure("no such font");
+    const std::tuple key{id, layer.dx, layer.dy, layer.color};
+    if (const auto found = styles_.find(key); found != styles_.end()) return found->second;
+    if (fonts_[id - 1].layers.size() >= kMaxTextLayers) return failure("too many text layers");
+    if (styles_.size() >= kMaxStyledFonts) return failure("too many styled fonts, create them once and reuse them");
+    Font font = fonts_[id - 1];
+    font.layers.push_back(layer);
+    fonts_.push_back(std::move(font));
+    const auto styled = static_cast<FontId>(fonts_.size());
+    styles_.emplace(key, styled);
+    return styled;
+}
+
+std::span<const TextLayer> Fonts::layers(FontId id) const {
+    if (!valid(id)) return {};
+    return fonts_[id - 1].layers;
+}
+
+std::size_t Fonts::cached_bytes() const {
+    std::size_t total = 0;
+    for (const Cached& entry : cache_) total += entry.composed.bytes() + entry.text.size();
+    return total;
+}
+
+void Fonts::paint(Library& library, TextureId target, FontId id, std::string_view text, int x, int y, const TextColor& color) {
+    if (!valid(id)) return;
+    const std::span<const TextLayer> effects = layers(id);
+    if (!effects.empty()) {
+        const auto found = std::find_if(cache_.begin(), cache_.end(), [&](const Cached& entry) { return entry.font == id && entry.color == color && entry.text == text; });
+        if (found != cache_.end()) {
+            std::rotate(cache_.begin(), found, found + 1);
+            if (TextureData* canvas = library.texture(target)) cache_.front().composed.blit(*canvas, x, y);
+            return;
+        }
+    }
+    std::vector<GlyphQuad> quads;
+    layout(library, id, text, 0, 0, quads);
+    TextureData* canvas = library.texture(target);
+    if (!canvas) return;
+    if (!effects.empty()) {
+        if (auto composed = compose_text(library, quads, effects, color)) {
+            if (cache_.size() >= kTextCacheEntries) cache_.pop_back();
+            cache_.insert(cache_.begin(), {id, color, std::string{text}, std::move(*composed)});
+            cache_.front().composed.blit(*canvas, x, y);
+            return;
+        }
+        for (const TextLayer& layer : effects) draw_glyphs(library, *canvas, quads, x + layer.dx, y + layer.dy, layer.color);
+    }
+    draw_glyphs(library, *canvas, quads, x, y, color);
 }
 
 int Fonts::line_height(FontId id) const { return valid(id) ? fonts_[id - 1].metrics.line_height() : 0; }

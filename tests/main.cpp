@@ -101,6 +101,71 @@ void procedural_tests() {
     check(texture.bytes.size() == 8 * 8 * 2, "RGB565 texture is 2 bytes per pixel");
 }
 
+int worst_rgb565_step(const musa::assets::TextureData& a, const musa::assets::TextureData& b) {
+    int worst = 0;
+    for (std::size_t i = 0; i + 1 < a.bytes.size(); i += 2) {
+        std::uint16_t p = 0, q = 0;
+        std::memcpy(&p, &a.bytes[i], 2);
+        std::memcpy(&q, &b.bytes[i], 2);
+        worst = std::max({worst, std::abs((p >> 11) - (q >> 11)), std::abs(((p >> 5) & 63) - ((q >> 5) & 63)) / 2, std::abs((p & 31) - (q & 31))});
+    }
+    return worst;
+}
+
+void text_effect_tests() {
+    using namespace musa;
+    assets::Library library;
+    assets::Fonts fonts;
+    const auto bytes = assets::default_font_bytes();
+    const auto added = fonts.add("", 48, {bytes.begin(), bytes.end()}, ".ttf");
+    check(added.has_value(), "effect font loads");
+    if (!added) return;
+    const assets::FontId plain = *added;
+    const std::vector<assets::TextLayer> layers{
+        {-5, -4, {31, 0, 51, 255}}, {-5, 7, {31, 0, 51, 255}}, {5, -4, {31, 0, 51, 255}}, {5, 7, {31, 0, 51, 255}},
+        {0, 4, {255, 77, 217, 255}}, {0, 2, {64, 89, 255, 128}}, {0, -2, {115, 217, 255, 255}}};
+    assets::FontId styled = plain;
+    for (const auto& layer : layers) styled = fonts.shadow(styled, layer).value_or(0);
+    check(fonts.valid(styled) && fonts.layers(styled).size() == layers.size() && fonts.layers(plain).empty(), "shadows chain into a new font");
+    check(fonts.shadow(plain, layers[0]).value_or(0) == fonts.shadow(plain, layers[0]).value_or(0), "equal shadows share a font");
+
+    const auto canvas = [&] {
+        auto texture = assets::make_texture(256, 128, assets::PixelFormat::Rgb565);
+        for (int y = 0; y < 128; y += 8) texture.blend(0, y, 256, 8, static_cast<unsigned>(y * 2), 40, static_cast<unsigned>(255 - y), 255);
+        return library.add(std::move(texture));
+    };
+    const assets::TextureId composed = canvas(), layered = canvas(), background = canvas();
+    const std::string text = "AVTO!\nyg";
+    const assets::TextColor ink{245, 247, 255, 230};
+    const auto one_by_one = [&](int x, int y) {
+        for (const auto& layer : layers) fonts.paint(library, layered, plain, text, x + layer.dx, y + layer.dy, layer.color);
+        fonts.paint(library, layered, plain, text, x, y, ink);
+    };
+    const auto same = [&] { return worst_rgb565_step(*library.texture(composed), *library.texture(layered)); };
+    const auto reset = [&] {
+        library.texture(composed)->bytes = library.texture(background)->bytes;
+        library.texture(layered)->bytes = library.texture(background)->bytes;
+    };
+    for (const auto& [x, y] : {std::pair{40, 20}, std::pair{-30, -25}, std::pair{200, 90}}) {
+        reset();
+        fonts.paint(library, composed, styled, text, x, y, ink);
+        one_by_one(x, y);
+        check(same() <= 2, "composed text matches the layered draw");
+        check(library.texture(composed)->bytes != library.texture(background)->bytes, "composed text leaves ink");
+    }
+    check(fonts.cached_texts() == 1 && fonts.cached_bytes() > 0, "moving a styled string reuses its composition");
+    for (int i = 0; i < 20; ++i) fonts.paint(library, composed, styled, std::to_string(i), 0, 0, ink);
+    check(fonts.cached_texts() == assets::kTextCacheEntries, "the composition cache is bounded");
+    const assets::FontId wide = fonts.shadow(plain, {2, 2, {0, 0, 0, 255}}).value_or(0);
+    const std::string huge(2000, 'W');
+    const std::size_t before = fonts.cached_bytes();
+    reset();
+    fonts.paint(library, composed, wide, huge, 0, 0, ink);
+    fonts.paint(library, layered, plain, huge, 2, 2, {0, 0, 0, 255});
+    fonts.paint(library, layered, plain, huge, 0, 0, ink);
+    check(same() == 0 && fonts.cached_bytes() == before, "oversized text is drawn layer by layer");
+}
+
 void text_tests() {
     using namespace musa;
     const std::filesystem::path dir{MUSA_FIXTURES_DIR};
@@ -950,6 +1015,41 @@ class Main is Scene {
             }
         }
     }
+    {
+        write_file(dir / "canvas" / "scene" / "main.wren", R"WREN(
+class Main is Scene {
+  construct new() {
+    super()
+  }
+  setup() {
+    var plain = Font.default(24)
+    var shade = Vec4.new(0.5, 0, 0.2, 1)
+    var styled = plain.shadow(-3, 2, shade).shadow(3, 2, Vec4.new(0, 0.5, 1, 1))
+    if (plain.shadow(-3, 2, shade).id != plain.shadow(-3, 2, shade).id) Fiber.abort("styled fonts must be shared")
+    if (styled.id == plain.id || styled.width("AV") != plain.width("AV")) Fiber.abort("styled font")
+    var a = Canvas.new(128, 64)
+    var b = Canvas.new(128, 64)
+    a.text(styled, "AV", 20, 10, Vec4.white)
+    b.text(plain, "AV", 17, 12, shade)
+    b.text(plain, "AV", 23, 12, Vec4.new(0, 0.5, 1, 1))
+    b.text(plain, "AV", 20, 10, Vec4.white)
+    Draw.text(styled, "AV", 0, 0, Vec4.white)
+  }
+}
+)WREN");
+        const auto manifest = musa::game::load_manifest(dir / "canvas" / "musa.toml");
+        std::vector<std::string> logs;
+        auto a = musa::game::Runtime::open(manifest->root, manifest->script, session, [&logs](std::string_view line) { logs.emplace_back(line); }, {.workers = 0, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity});
+        check(a.has_value(), "styled font scene opens");
+        if (a) {
+            std::vector<const musa::assets::TextureData*> canvases;
+            for (musa::assets::TextureId id = 1; id < 64; ++id) {
+                const auto* t = (*a)->library().texture(id);
+                if (t && t->revision) canvases.push_back(t);
+            }
+            check(canvases.size() == 2 && worst_rgb565_step(*canvases[0], *canvases[1]) <= 2, "styled canvas text matches its layers drawn one by one");
+        }
+    }
     std::filesystem::remove_all(dir);
 }
 
@@ -1670,6 +1770,7 @@ int main() {
     mouse_tests();
     i18n_tests();
     text_tests();
+    text_effect_tests();
     runtime_tests();
     scene_tests();
     transition_tests();

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -12,6 +13,7 @@
 
 #include "musa-engine/backend/assets/font.hpp"
 #include "musa-engine/backend/assets/library.hpp"
+#include "musa-engine/backend/assets/text_effect.hpp"
 
 namespace musa::assets {
 
@@ -19,6 +21,9 @@ using FontId = std::uint32_t;
 
 inline constexpr int kAtlasSize = 1024;
 inline constexpr std::size_t kAtlasMaxPages = 8;
+inline constexpr std::size_t kMaxTextLayers = 16;
+inline constexpr std::size_t kMaxStyledFonts = 256;
+inline constexpr std::size_t kTextCacheEntries = 8;
 
 struct AtlasSlot {
     TextureId texture = 0;
@@ -44,12 +49,6 @@ private:
     std::vector<Page> pages_;
 };
 
-struct GlyphQuad {
-    TextureId texture = 0;
-    float x = 0, y = 0, width = 0, height = 0;
-    float u0 = 0, v0 = 0, u1 = 0, v1 = 0;
-};
-
 struct TextSize {
     int width = 0;
     int height = 0;
@@ -63,6 +62,11 @@ public:
     int line_height(FontId id) const;
     TextSize measure(FontId id, std::string_view text) const;
     void layout(Library& library, FontId id, std::string_view text, int x, int y, std::vector<GlyphQuad>& out);
+    Result<FontId> shadow(FontId id, const TextLayer& layer);
+    std::span<const TextLayer> layers(FontId id) const;
+    void paint(Library& library, TextureId target, FontId id, std::string_view text, int x, int y, const TextColor& color);
+    std::size_t cached_texts() const { return cache_.size(); }
+    std::size_t cached_bytes() const;
     const GlyphAtlas& atlas() const { return atlas_; }
 
 private:
@@ -75,6 +79,14 @@ private:
     struct Font {
         std::shared_ptr<const FontFace> face;
         FontMetrics metrics;
+        std::vector<TextLayer> layers;
+    };
+
+    struct Cached {
+        FontId font = 0;
+        TextColor color{};
+        std::string text;
+        ComposedText composed;
     };
 
     const Glyph& glyph(Library& library, const Font& font, std::uint32_t codepoint);
@@ -83,6 +95,8 @@ private:
     std::map<std::pair<std::string, int>, FontId> ids_;
     std::map<std::tuple<const FontFace*, int, std::uint32_t>, Glyph> glyphs_;
     std::vector<Font> fonts_;
+    std::map<std::tuple<FontId, int, int, TextColor>, FontId> styles_;
+    std::vector<Cached> cache_;
     GlyphAtlas atlas_;
 };
 
