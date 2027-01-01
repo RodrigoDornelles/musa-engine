@@ -41,12 +41,16 @@ int texture_side(int size) {
     return side;
 }
 
-std::size_t twiddled(std::size_t x, std::size_t y, std::size_t width, std::size_t height) {
-    const std::size_t shorter = std::min(width, height);
-    std::size_t offset = 0;
-    unsigned bit = 0;
-    for (; (std::size_t{1} << bit) < shorter; ++bit) offset |= ((y >> bit) & 1u) << (2 * bit) | ((x >> bit) & 1u) << (2 * bit + 1);
-    return offset | (width > height ? x >> bit : y >> bit) << (2 * bit);
+std::vector<std::uint32_t> twiddle_axis(std::size_t length, std::size_t other, unsigned lane) {
+    const std::size_t shorter = std::min(length, other);
+    std::vector<std::uint32_t> offsets(length);
+    for (std::size_t value = 0; value < length; ++value) {
+        std::uint32_t offset = 0;
+        unsigned bit = 0;
+        for (; (std::size_t{1} << bit) < shorter; ++bit) offset |= ((value >> bit) & 1u) << (2 * bit + lane);
+        offsets[value] = offset | static_cast<std::uint32_t>(value >> bit) << (2 * bit);
+    }
+    return offsets;
 }
 
 std::uint16_t texel(const assets::TextureData& data, std::size_t index) {
@@ -110,10 +114,14 @@ bool Device::upload(Texture& texture, const assets::TextureData& data) {
         }
     }
     auto* target = static_cast<std::uint16_t*>(texture.data);
+    const std::vector<std::uint32_t> across = twiddle_axis(width, height, 1);
+    const std::vector<std::uint32_t> down = twiddle_axis(height, width, 0);
+    std::vector<std::uint32_t> columns(width);
+    for (int x = 0; x < width; ++x) columns[x] = x * data.width / width;
     const auto write = [&](int first, int last) {
         for (int y = first; y < last; ++y) {
             const std::size_t row = static_cast<std::size_t>(y * data.height / height) * data.width;
-            for (int x = 0; x < width; ++x) target[twiddled(x, y, width, height)] = texel(data, row + x * data.width / width);
+            for (int x = 0; x < width; ++x) target[across[x] | down[y]] = texel(data, row + columns[x]);
         }
     };
     if (fresh || texture.revision != data.revision || texture.updates > data.updates.size() || width != data.width || height != data.height) {
@@ -131,6 +139,7 @@ bool Device::upload(Texture& texture, const assets::TextureData& data) {
                                                                     : PVR_TXRFMT_ARGB4444;
     texture.format |= PVR_TXRFMT_TWIDDLED;
     texture.updates = data.updates.size();
+    if (data.revision) texture.shown = data.bytes;
     texture.revision = data.revision;
     texture.smooth = data.smooth;
     texture.clamp = data.clamp;
@@ -143,6 +152,7 @@ const Device::Texture& Device::texture_for(assets::TextureId id, const assets::L
     const auto found = textures_.find(id);
     if (found != textures_.end()) {
         Texture& texture = found->second;
+        if (data && data->revision && texture.revision != data->revision && texture.shown == data->bytes) texture.revision = data->revision;
         if (data && (texture.updates != data->updates.size() || texture.revision != data->revision)) upload(texture, *data);
         return texture.data ? texture : white_;
     }

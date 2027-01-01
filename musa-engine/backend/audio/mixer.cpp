@@ -195,6 +195,10 @@ float Mixer::gain(const std::string& group) const {
 void Mixer::volume(const std::string& group, float value) { volumes_[group] = std::clamp(value, 0.0f, 1.0f); }
 
 Result<void> Mixer::midi(std::span<const std::uint8_t> message) {
+#if defined(MUSA_NO_SYNTH)
+    static_cast<void>(message);
+    return {};
+#endif
     if (!audible_) return {};
     auto ready = live();
     if (!ready) return std::unexpected{ready.error()};

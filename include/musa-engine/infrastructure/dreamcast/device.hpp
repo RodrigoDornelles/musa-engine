@@ -32,6 +32,7 @@ private:
         int height = 0;
         std::uint32_t format = 0;
         std::size_t updates = 0;
+        std::vector<std::uint8_t> shown;
         std::uint32_t revision = 0;
         bool smooth = false;
         bool clamp = false;

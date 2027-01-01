@@ -123,7 +123,14 @@ void* play(void*) {
     std::uint64_t last = timer_us_gettime64();
     std::uint64_t window = last;
     unsigned frames = 0;
-    char status[96] = "medindo";
+    char status[160] = "medindo";
+    std::uint64_t spent[4] = {};
+    unsigned updates = 0;
+    const auto timed = [&](int slot, auto&& work) {
+        const std::uint64_t from = timer_us_gettime64();
+        work();
+        spent[slot] += timer_us_gettime64() - from;
+    };
     while (!playing->quit_requested()) {
         const std::uint64_t now = timer_us_gettime64();
         const unsigned steps = static_cast<unsigned>(std::clamp((now - last + 8333) / 16666, std::uint64_t{1}, std::uint64_t{4}));
@@ -132,14 +139,15 @@ void* play(void*) {
         InputFrame input;
         for (unsigned port = 0; port < kMaxPlayers; ++port) input.pads[port] = read_pad(static_cast<int>(port));
         for (unsigned step = 0; step < steps; ++step) {
-            playing->update(input);
-            snd_stream_poll(stream);
+            timed(0, [&] { playing->update(input); });
+            timed(3, [&] { snd_stream_poll(stream); });
+            ++updates;
         }
 
-        playing->draw();
+        timed(1, [&] { playing->draw(); });
         playing->overlay(status);
-        device.render(playing->scene(), playing->library(), {0, kWidth, kHeight});
-        snd_stream_poll(stream);
+        timed(2, [&] { device.render(playing->scene(), playing->library(), {0, kWidth, kHeight}); });
+        timed(3, [&] { snd_stream_poll(stream); });
         for (const std::string& error : device.take_errors()) std::printf("%s\n", error.c_str());
 
         static bool first = true;
@@ -148,9 +156,13 @@ void* play(void*) {
         ++frames;
         if (now - window >= 1000000) {
             const struct mallinfo memory = mallinfo();
-            std::snprintf(status, sizeof status, "%u fps  %u tris  ram %u KB  vram livre %u KB", static_cast<unsigned>(frames * 1000000ull / (now - window)),
-                          static_cast<unsigned>(device.stats().triangles), static_cast<unsigned>(memory.uordblks / 1024), static_cast<unsigned>(pvr_mem_available() / 1024));
+            std::snprintf(status, sizeof status, "%.1f fps  %u tris  ram %u KB  vram livre %u KB\nms/quadro: update %u (x%u) draw %u render %u audio %u", static_cast<double>(frames) * 1000000.0 / static_cast<double>(now - window),
+                          static_cast<unsigned>(device.stats().triangles), static_cast<unsigned>(memory.uordblks / 1024), static_cast<unsigned>(pvr_mem_available() / 1024),
+                          static_cast<unsigned>(spent[0] / 1000 / frames), updates / frames, static_cast<unsigned>(spent[1] / 1000 / frames),
+                          static_cast<unsigned>(spent[2] / 1000 / frames), static_cast<unsigned>(spent[3] / 1000 / frames));
             std::printf("%s\n", status);
+            std::fill(std::begin(spent), std::end(spent), 0);
+            updates = 0;
             window = now;
             frames = 0;
         }
