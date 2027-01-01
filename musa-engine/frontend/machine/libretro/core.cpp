@@ -193,6 +193,7 @@ bool output_enabled(int bit) {
 }
 
 constexpr int kVideoOutput = 1, kAudioOutput = 2;
+constexpr unsigned kResyncSteps = 3;
 constexpr std::size_t kAudioFrames = audio::kSampleRate / 60;
 
 std::size_t audio_frames_for(double wall, double blocked) {
@@ -448,6 +449,12 @@ RETRO_API void retro_run() {
         return;
     }
     core->skipped = 0;
+    static bool resynced = false;
+    resynced = steps >= kResyncSteps && !resynced;
+    if (resynced) {
+        video_refresh(nullptr, core->width, core->height, 0);
+        return;
+    }
     const auto t1 = Clock::now();
     core->runtime->draw();
     if (core->metrics) core->runtime->overlay(metrics.text);
