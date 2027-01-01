@@ -9,7 +9,7 @@ if(MUSA_DREAMCAST)
         message(FATAL_ERROR "stale dreamcast build directory, run: cmake --preset dreamcast --fresh")
     endif()
     project(musa NONE)
-    include(cmake/dreamcast-superbuild.cmake)
+    include(cmake/dreamcast/superbuild.cmake)
     return()
 endif()
 
@@ -33,24 +33,27 @@ option(DEBUG "keep symbols and skip size optimizations" OFF)
 option(MUSA_TESTS "build the determinism and scripting tests" OFF)
 
 include(cmake/vendor.cmake)
-include(cmake/audio.cmake)
+include(cmake/host-tools.cmake)
+include(cmake/libraries/libretro.cmake)
+include(cmake/libraries/cgltf.cmake)
+include(cmake/libraries/stb.cmake)
+include(cmake/libraries/noto_sans.cmake)
+include(cmake/libraries/audio.cmake)
 
 set(MUSA_DETERMINISM -ffp-contract=off -fno-math-errno -fno-fast-math)
 
-add_library(musa_meshopt STATIC "${MESHOPT_DIR}/allocator.cpp" "${MESHOPT_DIR}/indexgenerator.cpp" "${MESHOPT_DIR}/simplifier.cpp")
-target_include_directories(musa_meshopt PUBLIC "${MESHOPT_DIR}")
-target_compile_options(musa_meshopt PRIVATE -w -O2 -fno-exceptions -fno-rtti ${MUSA_DETERMINISM})
+include(cmake/libraries/meshoptimizer.cmake)
 
 file(GLOB_RECURSE MUSA_ENGINE_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/musa-engine/*.cpp")
 set(MUSA_LIBRETRO_SOURCES ${MUSA_ENGINE_SOURCES})
 list(FILTER MUSA_ENGINE_SOURCES EXCLUDE REGEX "/musa-engine/(infrastructure|frontend/machine)/")
 list(FILTER MUSA_LIBRETRO_SOURCES INCLUDE REGEX "/musa-engine/(infrastructure/(libretro|opengl)|frontend/machine/libretro)/")
 
-include(cmake/wren.cmake)
+include(cmake/libraries/wren.cmake)
 
-include(cmake/ode.cmake)
+include(cmake/libraries/ode.cmake)
 
-include(cmake/zlib.cmake)
+include(cmake/libraries/zlib.cmake)
 
 file(GLOB MUSA_SHADERS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/musa-assets/shaders/*.glsl")
 musa_embed(musa_shaders ${MUSA_SHADERS})
@@ -78,7 +81,7 @@ if(NOT DEBUG)
 endif()
 
 if(DREAMCAST)
-    include(cmake/dreamcast.cmake)
+    include(cmake/dreamcast/game.cmake)
     return()
 endif()
 

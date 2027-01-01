@@ -4,7 +4,7 @@ set(CMAKE_SYSTEM_NAME Generic)
 set(CMAKE_SYSTEM_PROCESSOR sh4)
 set(DREAMCAST TRUE)
 
-set(MUSA_DREAMCAST_SDK "${CMAKE_CURRENT_LIST_DIR}/../vendor/dreamcast" CACHE PATH "kallistios and sh-elf install")
+set(MUSA_DREAMCAST_SDK "${CMAKE_CURRENT_LIST_DIR}/../../vendor/dreamcast" CACHE PATH "kallistios and sh-elf install")
 list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES MUSA_DREAMCAST_SDK)
 get_filename_component(DREAMCAST_SDK "${MUSA_DREAMCAST_SDK}" ABSOLUTE)
 set(KOS_BASE "${DREAMCAST_SDK}/kos")

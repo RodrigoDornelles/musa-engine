@@ -1,3 +1,18 @@
+set(ODE_COMMIT 0fe716b2aaf2bdfec47c919e44d6713e35cc1729)
+string(SUBSTRING "${ODE_COMMIT}" 0 7 ODE_SHORT)
+set(ODE_DIR "${CMAKE_SOURCE_DIR}/vendor/ode-${ODE_SHORT}")
+if(NOT EXISTS "${ODE_DIR}/ode/src/ode.cpp")
+    set(ODE_ARCHIVE "${ODE_DIR}.tar.gz")
+    file(DOWNLOAD
+        "https://github.com/thomasmarsh/ODE/archive/${ODE_COMMIT}.tar.gz"
+        "${ODE_ARCHIVE}"
+        EXPECTED_HASH SHA256=7694867e3e351098bd398333988e55dac883f1b425f4f66ed7050b79fa4c3011
+        SHOW_PROGRESS)
+    file(ARCHIVE_EXTRACT INPUT "${ODE_ARCHIVE}" DESTINATION "${CMAKE_SOURCE_DIR}/vendor")
+    file(RENAME "${CMAKE_SOURCE_DIR}/vendor/ODE-${ODE_COMMIT}" "${ODE_DIR}")
+    file(REMOVE "${ODE_ARCHIVE}")
+endif()
+
 set(MUSA_ODE_GENERATED "${CMAKE_BINARY_DIR}/generated/ode")
 
 set(HAVE_ALLOCA_H 1)
@@ -70,4 +85,4 @@ target_include_directories(musa_ode SYSTEM PRIVATE "${MUSA_ODE_GENERATED}" "${MU
 target_include_directories(musa_ode PRIVATE "${CMAKE_SOURCE_DIR}/include")
 target_compile_definitions(musa_ode PUBLIC dIDESINGLE
     PRIVATE dOU_ENABLED _OU_NAMESPACE=odeou _OU_FEATURE_SET=_OU_FEATURE_SET_BASICS _OU_TARGET_OS=_OU_TARGET_OS_GENUNIX CCD_IDESINGLE ODE_LIB dNODEBUG dTHREADING_INTF_DISABLED dLIBCCD_ENABLED dLIBCCD_INTERNAL dLIBCCD_CYL_CYL dLIBCCD_CAP_CYL)
-target_compile_options(musa_ode PRIVATE -w -O2 -fno-exceptions -fno-rtti ${MUSA_DETERMINISM} -include "${CMAKE_SOURCE_DIR}/cmake/musa_ode_math.h")
+target_compile_options(musa_ode PRIVATE -w -O2 -fno-exceptions -fno-rtti ${MUSA_DETERMINISM} -include "${CMAKE_SOURCE_DIR}/cmake/libraries/musa_ode_math.h")

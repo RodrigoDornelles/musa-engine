@@ -1,26 +1,17 @@
-if(DEFINED TARGET)
-    set(MUSA_HOST_CXX "${CMAKE_BINARY_DIR}/zig-cxx-host")
-elseif(CMAKE_CROSSCOMPILING)
-    find_program(MUSA_HOST_CXX NAMES c++ g++ clang++ REQUIRED NO_CMAKE_FIND_ROOT_PATH)
-else()
-    set(MUSA_HOST_CXX "${CMAKE_CXX_COMPILER}")
+set(WREN_COMMIT e3fc56376cbea438eb77de3fda9daa376f351a32)
+string(SUBSTRING "${WREN_COMMIT}" 0 7 WREN_SHORT)
+set(WREN_DIR "${CMAKE_SOURCE_DIR}/vendor/wren-${WREN_SHORT}")
+if(NOT EXISTS "${WREN_DIR}/src/vm/wren_vm.c")
+    set(WREN_ARCHIVE "${WREN_DIR}.tar.gz")
+    file(DOWNLOAD
+        "https://github.com/wren-lang/wren/archive/${WREN_COMMIT}.tar.gz"
+        "${WREN_ARCHIVE}"
+        EXPECTED_HASH SHA256=0adcae8bcbaebdbd2b35b7fbf99ebe75227c1d6eae584edde42abf9bd2b396c2
+        SHOW_PROGRESS)
+    file(ARCHIVE_EXTRACT INPUT "${WREN_ARCHIVE}" DESTINATION "${CMAKE_SOURCE_DIR}/vendor")
+    file(RENAME "${CMAKE_SOURCE_DIR}/vendor/wren-${WREN_COMMIT}" "${WREN_DIR}")
+    file(REMOVE "${WREN_ARCHIVE}")
 endif()
-
-set(MUSA_GENERATED "${CMAKE_BINARY_DIR}/generated")
-file(MAKE_DIRECTORY "${MUSA_GENERATED}")
-
-function(musa_host_tool NAME)
-    set(source "${CMAKE_SOURCE_DIR}/musa-dev/scripts/${NAME}.cpp")
-    add_custom_command(
-        OUTPUT "${MUSA_GENERATED}/musa-${NAME}"
-        COMMAND "${MUSA_HOST_CXX}" -std=c++23 -O2 "${source}" -o "${MUSA_GENERATED}/musa-${NAME}"
-        DEPENDS "${source}"
-        VERBATIM)
-endfunction()
-
-musa_host_tool(xxd)
-musa_host_tool(patch)
-set(MUSA_XXD "${MUSA_GENERATED}/musa-xxd")
 
 set(WREN_PATCHED "${MUSA_GENERATED}/wren")
 file(GLOB_RECURSE WREN_UPSTREAM CONFIGURE_DEPENDS "${WREN_DIR}/src/*")
@@ -44,17 +35,7 @@ add_custom_target(musa_wren_sources DEPENDS "${MUSA_GENERATED}/wren.stamp")
 add_library(musa_wren STATIC ${WREN_SOURCES})
 target_include_directories(musa_wren PUBLIC "${WREN_PATCHED}/src/include" PRIVATE "${WREN_PATCHED}/src/vm" "${WREN_PATCHED}/src/optional")
 target_compile_definitions(musa_wren PRIVATE WREN_OPT_META=0 WREN_OPT_RANDOM=0)
-target_compile_options(musa_wren PRIVATE -w -O2 ${MUSA_DETERMINISM} -include "${CMAKE_SOURCE_DIR}/cmake/musa_wren_math.h")
+target_compile_options(musa_wren PRIVATE -w -O2 ${MUSA_DETERMINISM} -include "${CMAKE_SOURCE_DIR}/cmake/libraries/musa_wren_math.h")
 
 add_dependencies(musa_wren musa_wren_sources)
 target_compile_definitions(musa_wren PUBLIC MUSA_WREN_ARENA)
-
-function(musa_embed NAME)
-    set(header "${MUSA_GENERATED}/${NAME}.hpp")
-    add_custom_command(
-        OUTPUT "${header}"
-        COMMAND "${MUSA_XXD}" -o "${header}" ${ARGN}
-        DEPENDS "${MUSA_XXD}" ${ARGN}
-        VERBATIM)
-    set(MUSA_EMBEDDED ${MUSA_EMBEDDED} "${header}" PARENT_SCOPE)
-endfunction()

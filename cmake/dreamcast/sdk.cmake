@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-include("${CMAKE_CURRENT_LIST_DIR}/dreamcast-versions.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/versions.cmake")
 
 set(KOS_BASE "${SDK}/kos")
 set(SH_ELF "${SDK}/sh-elf")

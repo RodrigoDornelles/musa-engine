@@ -1,8 +1,3 @@
-vendor_file(
-    "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_vorbis.c"
-    "${STB_DIR}/stb_vorbis.c"
-    97a8febc738e6a29fafc8d8bc557c7f17ad3db7ba6544485f59395cc6008b764)
-
 set(MINIMP3_DIR "${CMAKE_SOURCE_DIR}/vendor/minimp3")
 vendor_file(
     "https://raw.githubusercontent.com/lieff/minimp3/928adbca79502dbeb4cd6dc8194c31c36228e221/minimp3.h"

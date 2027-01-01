@@ -12,13 +12,13 @@ set(MUSA_DREAMCAST_SDK "${CMAKE_SOURCE_DIR}/vendor/dreamcast" CACHE PATH "kallis
 set(MUSA_DREAMCAST_GAME "${CMAKE_SOURCE_DIR}/musa-games/strikewave" CACHE PATH "game packed into the romdisk")
 
 set(VENDOR "${CMAKE_SOURCE_DIR}/vendor")
-include("${CMAKE_CURRENT_LIST_DIR}/dreamcast-versions.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/versions.cmake")
 
 set(previous "")
 foreach(step toolchain kos mkdcdisc)
     add_custom_target(dreamcast_${step}
         COMMAND "${CMAKE_COMMAND}" "-DSTEP=${step}" "-DSDK=${MUSA_DREAMCAST_SDK}" "-DVENDOR=${VENDOR}"
-                "-DJOBS=${MUSA_DREAMCAST_JOBS}" -P "${CMAKE_CURRENT_LIST_DIR}/dreamcast-sdk.cmake"
+                "-DJOBS=${MUSA_DREAMCAST_JOBS}" -P "${CMAKE_CURRENT_LIST_DIR}/sdk.cmake"
         USES_TERMINAL VERBATIM)
     if(previous)
         add_dependencies(dreamcast_${step} ${previous})
@@ -31,7 +31,7 @@ ExternalProject_Add(musa_game
     BINARY_DIR "${CMAKE_BINARY_DIR}/game"
     PREFIX "${CMAKE_BINARY_DIR}/prefix"
     CMAKE_ARGS
-        "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_CURRENT_LIST_DIR}/dreamcast-toolchain.cmake"
+        "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_CURRENT_LIST_DIR}/toolchain.cmake"
         "-DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}"
         "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=${CMAKE_BINARY_DIR}"
         "-DMUSA_DREAMCAST_SDK=${MUSA_DREAMCAST_SDK}"
