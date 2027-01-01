@@ -12,6 +12,7 @@
 #include "musa-engine/backend/audio/effects.hpp"
 #include "musa-engine/frontend/dev/content.hpp"
 #include "musa-engine/backend/assets/procedural.hpp"
+#include "musa-engine/backend/assets/strip.hpp"
 #include "musa-engine/backend/assets/text.hpp"
 #include "musa-engine/backend/audio/mixer.hpp"
 #include "musa-engine/backend/formats/audio/midicsv.hpp"
@@ -1646,6 +1647,53 @@ void content_tests() {
     check(std::filesystem::is_empty(scratch), "nothing is left in the scratch folder");
 }
 
+bool strips_cover(const std::vector<std::uint16_t>& indices, const musa::assets::Strips& strips) {
+    std::size_t vertex = 0, triangle = 0;
+    for (const std::uint16_t length : strips.lengths) {
+        if (!length || vertex + length + 2 > strips.indices.size() || (triangle + length) * 3 > indices.size()) return false;
+        for (std::size_t i = 0; i < length; ++i, ++triangle) {
+            std::array<std::uint16_t, 3> got{strips.indices[vertex + i], strips.indices[vertex + i + 1], strips.indices[vertex + i + 2]};
+            std::array<std::uint16_t, 3> want{indices[triangle * 3], indices[triangle * 3 + 1], indices[triangle * 3 + 2]};
+            std::sort(got.begin(), got.end());
+            std::sort(want.begin(), want.end());
+            if (got != want) return false;
+        }
+        vertex += length + 2;
+    }
+    return vertex == strips.indices.size() && triangle == indices.size() / 3;
+}
+
+void strip_tests() {
+    using namespace musa::assets;
+    Strips strips;
+    const std::vector<std::uint16_t> quad{0, 1, 2, 0, 2, 3};
+    stripify(quad, strips);
+    check(strips_cover(quad, strips) && strips.indices.size() == 4, "a quad becomes a strip of 4 vertices");
+
+    const MeshData sphere = *build_sphere(8, 12, 1.0f, {1, 1, 1, 1});
+    const auto welded = welded_indices(sphere);
+    stripify(welded, strips);
+    check(strips_cover(welded, strips) && strips.indices.size() < welded.size() * 2 / 3, "sphere strips cover the same triangles in order");
+    bool identical = welded.size() == sphere.indices.size();
+    for (std::size_t i = 0; identical && i < welded.size(); ++i) identical = std::memcmp(&sphere.vertices[welded[i]], &sphere.vertices[sphere.indices[i]], sizeof(Vertex)) == 0;
+    check(identical, "welding only joins identical vertices");
+
+    const MeshData faceted = flatten(*build_cube({1, 1, 1}, {1, 1, 1, 1}));
+    const auto joined = welded_indices(faceted);
+    stripify(joined, strips);
+    check(strips_cover(joined, strips) && strips.indices.size() == 24, "a faceted cube welds back into one strip per face");
+
+    musa::math::Random random{7};
+    bool covered = true;
+    for (int round = 0; round < 200; ++round) {
+        std::vector<std::uint16_t> soup((round % 40) * 3);
+        for (auto& index : soup) index = static_cast<std::uint16_t>(random.next() % 7);
+        stripify(soup, strips);
+        covered &= strips_cover(soup, strips);
+    }
+    check(covered, "random and degenerate triangle lists keep every triangle");
+}
+
 void spaceshipper_flow_tests() {
     FakeSession session;
     const std::filesystem::path dir = std::filesystem::temp_directory_path() / "musa_spaceshipper_flow";
@@ -1766,6 +1814,7 @@ int main() {
     math_tests();
     loader_tests();
     procedural_tests();
+    strip_tests();
     lobby_tests();
     mouse_tests();
     i18n_tests();

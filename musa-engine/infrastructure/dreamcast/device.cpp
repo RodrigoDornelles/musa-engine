@@ -218,20 +218,37 @@ void Device::project(Point& point, float near_plane) const {
     point.depth = near_plane > 0.0f ? inverse : kOverlayDepth;
 }
 
-const std::uint32_t* Device::shaded(const Scene& scene, const assets::MeshData& mesh, const DrawCommand& command) {
+const std::uint32_t* Device::shaded(const Scene& scene, const assets::MeshData& mesh, const DrawCommand& command, std::uint32_t revision) {
     if (lit_draws_ == shaded_.size()) shaded_.emplace_back();
     Shaded& entry = shaded_[lit_draws_++];
     const Material material = material_of(scene, command);
     const assets::MeshId id = command.transient ? 0 : command.mesh;
-    if (!id || entry.mesh != id || entry.colors.size() != mesh.vertices.size() || std::memcmp(&entry.material, &material, sizeof material) != 0) {
+    if (!id || entry.mesh != id || entry.revision != revision || entry.colors.size() != mesh.vertices.size() || std::memcmp(&entry.material, &material, sizeof material) != 0) {
         shade(mesh, material, entry.colors);
         entry.mesh = id;
+        entry.revision = revision;
         entry.material = material;
     }
     return entry.colors.data();
 }
 
-void Device::build_points(const Scene& scene, const assets::MeshData& mesh, const DrawCommand& command, const math::Mat4& view_projection) {
+const assets::Strips& Device::strips_for(const assets::MeshData& mesh, const DrawCommand& command, std::uint32_t revision) {
+    if (command.transient) {
+        assets::stripify(mesh.indices, transient_strips_);
+        return transient_strips_;
+    }
+    const auto [found, fresh] = strips_.try_emplace(command.mesh);
+    Stripped& entry = found->second;
+    if (fresh || entry.revision != revision) {
+        assets::stripify(assets::welded_indices(mesh), entry.strips);
+        entry.strips.indices.shrink_to_fit();
+        entry.strips.lengths.shrink_to_fit();
+        entry.revision = revision;
+    }
+    return entry.strips;
+}
+
+void Device::build_points(const Scene& scene, const assets::MeshData& mesh, const DrawCommand& command, const math::Mat4& view_projection, std::uint32_t revision) {
     const math::Mat4& model = command.model;
     const bool overlay = screen_space(command);
     const bool shadow = command.shader == assets::kShaderShadow;
@@ -247,7 +264,7 @@ void Device::build_points(const Scene& scene, const assets::MeshData& mesh, cons
     constexpr float kByte = 1.0f / 255.0f;
     constexpr float kUv = 1.0f / assets::kUvScale;
 
-    const std::uint32_t* colors = placed && !shadow ? shaded(scene, mesh, command) : nullptr;
+    const std::uint32_t* colors = placed && !shadow ? shaded(scene, mesh, command, revision) : nullptr;
     points_.resize(mesh.vertices.size());
     if (!overlay) load(placed ? view_projection * model : view_projection);
     for (std::size_t i = 0; i < mesh.vertices.size(); ++i) {
@@ -323,13 +340,43 @@ void Device::send_header() {
     header_sent_ = true;
 }
 
+bool Device::whole(const Point& a, const Point& b, const Point& c, float near_plane) const { return a.w >= near_plane && b.w >= near_plane && c.w >= near_plane; }
+
+bool Device::outside(const Point& a, const Point& b, const Point& c) const {
+    const float width = half_width_ * 2.0f, height = half_height_ * 2.0f;
+    return (a.x < 0.0f && b.x < 0.0f && c.x < 0.0f) || (a.x > width && b.x > width && c.x > width) || (a.y < 0.0f && b.y < 0.0f && c.y < 0.0f) ||
+           (a.y > height && b.y > height && c.y > height);
+}
+
+void Device::run(const std::uint16_t* order, std::size_t count, const std::uint16_t* corners, float near_plane) {
+    const std::size_t vertices = count + 2;
+    if (count < 2 || submitted_ + vertices > kVertexBudget) {
+        for (std::size_t i = 0; i < count; ++i) triangle(points_[corners[i * 3]], points_[corners[i * 3 + 1]], points_[corners[i * 3 + 2]], near_plane);
+        return;
+    }
+    send_header();
+    for (std::size_t i = 0; i < vertices; ++i) emit(points_[order[i]], i + 1 == vertices ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX);
+    submitted_ += vertices;
+    stats_.triangles += count;
+}
+
+void Device::strip(const std::uint16_t* order, std::size_t count, const std::uint16_t* corners, float near_plane) {
+    std::size_t first = 0;
+    for (std::size_t i = 0; i < count; ++i) {
+        const Point& a = points_[order[i]];
+        const Point& b = points_[order[i + 1]];
+        const Point& c = points_[order[i + 2]];
+        if (whole(a, b, c, near_plane) && !outside(a, b, c)) continue;
+        if (i > first) run(order + first, i - first, corners + first * 3, near_plane);
+        run(order + i, 1, corners + i * 3, near_plane);
+        first = i + 1;
+    }
+    if (count > first) run(order + first, count - first, corners + first * 3, near_plane);
+}
+
 void Device::triangle(const Point& a, const Point& b, const Point& c, float near_plane) {
-    if (a.w >= near_plane && b.w >= near_plane && c.w >= near_plane) {
-        const float width = half_width_ * 2.0f, height = half_height_ * 2.0f;
-        if ((a.x < 0.0f && b.x < 0.0f && c.x < 0.0f) || (a.x > width && b.x > width && c.x > width) || (a.y < 0.0f && b.y < 0.0f && c.y < 0.0f) ||
-            (a.y > height && b.y > height && c.y > height)) {
-            return;
-        }
+    if (whole(a, b, c, near_plane)) {
+        if (outside(a, b, c)) return;
         if (submitted_ + 3 > kVertexBudget) {
             full_ = true;
             return;
@@ -401,10 +448,16 @@ void Device::draw(const Scene& scene, const assets::Library& library, const Draw
     header_ = &header;
     header_sent_ = false;
 
-    build_points(scene, *mesh, command, view_projection);
+    const std::uint32_t revision = command.transient ? 0 : library.revision(command.mesh);
+    build_points(scene, *mesh, command, view_projection, revision);
     const float near_plane = overlay ? 0.0f : scene.camera.near_plane;
-    for (std::size_t i = 0; i + 2 < mesh->indices.size(); i += 3) {
-        triangle(points_[mesh->indices[i]], points_[mesh->indices[i + 1]], points_[mesh->indices[i + 2]], near_plane);
+    const assets::Strips& strips = strips_for(*mesh, command, revision);
+    const std::uint16_t* order = strips.indices.data();
+    const std::uint16_t* corners = mesh->indices.data();
+    for (const std::uint16_t length : strips.lengths) {
+        strip(order, length, corners, near_plane);
+        order += length + 2;
+        corners += length * 3;
     }
     (command.transient ? stats_.streamed_vertices : stats_.static_vertices) += mesh->vertices.size();
     ++stats_.draws;
@@ -426,8 +479,10 @@ void Device::render(const Scene& scene, const assets::Library& library, Target t
     if (library.uid() != library_uid_) {
         release_textures();
         shaded_.clear();
+        strips_.clear();
         library_uid_ = library.uid();
     }
+    for (const assets::MeshId id : library.take_retired()) strips_.erase(id);
     pvr_scene_begin();
     for (const int list : {PVR_LIST_OP_POLY, PVR_LIST_PT_POLY, PVR_LIST_TR_POLY}) {
         pvr_list_begin(static_cast<pvr_list_t>(list));

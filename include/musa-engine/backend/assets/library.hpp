@@ -54,6 +54,8 @@ public:
     void fill(TextureId id, TextureData texture);
     void fill(ShaderId id, ShaderData shader);
     void release(MeshId id);
+    void touch(MeshId id);
+    std::uint32_t revision(MeshId id) const;
 
     const MeshData* mesh(MeshId id) const;
     MeshData* mesh(MeshId id);
@@ -68,6 +70,7 @@ private:
     std::uint64_t uid_;
     std::vector<MeshData> meshes_;
     std::vector<bool> alive_;
+    std::vector<std::uint32_t> mesh_revisions_;
     std::vector<TextureData> textures_;
     std::vector<bool> texture_ready_;
     std::vector<ShaderData> shaders_;
