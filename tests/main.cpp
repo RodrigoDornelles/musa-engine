@@ -1333,6 +1333,10 @@ void audio_tests() {
         "    Audio.setChannel(\"sfx\", \"limit\", 4)\n"
         "    Audio.midi(\"Program_c, 0, 80\\nNote_on_c, 0, 61, 100\\nNote_on_c, 9, 36, 127\")\n"
         "    Audio.midi(\"1, 0, Pitch_bend_c, 0, 12288\\nControl_c, 0, 7, 100\\nNote_off_c, 9, 36, 0\")\n"
+        "    Audio.midi(\"Note_on_c\", 0, 62, 90)\n"
+        "    Audio.midi(\"pitch_bend_c\", 0, 8192)\n"
+        "    Audio.midi(\"Program_c\", 1, 12)\n"
+        "    Engine.log(\"fields %(Fiber.new { Audio.midi(\"Note_on_c\", 0, 200, 1) }.try() != null) %(Fiber.new { Audio.midi(\"Program_c\", 0, 1, 2) }.try() != null)\")\n"
         "    _jump.play(100, 0.5)\n"
         "    Audio.new(\"tone.ogg\", \"music\").play(100, 1)\n"
         "    var rng = Math.random({\"seed\": 7, \"min\": 1, \"max\": 2})\n"
@@ -1411,6 +1415,7 @@ void audio_tests() {
     check(roughness(500, 0) < roughness(0, 0) * 0.5, "lowpass softens noise");
     check(roughness(0, 4000) > roughness(0, 0), "highpass keeps the sharp part");
     check(has_log(logs, "looped=true"), "a synth map can ask to loop");
+    check(has_log(logs, "fields true true"), "midi takes fields and rejects bad ones");
     check(has_log(logs, "modal ready"), "a synth map accepts modes, alone or chained");
     check(has_log(logs, "adjust ready"), "a playing sound can be adjusted from a script");
     {

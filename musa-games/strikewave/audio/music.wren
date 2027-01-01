@@ -276,7 +276,7 @@ class Music {
     var drift = 4 * (0.7 * (3.4558 * seconds).sin + 0.3 * (1.4451 * seconds + 1).sin)
     for (voice in __voices) {
       var bend = (8192 + (voice[6] + drift * voice[7]) * 40.96).round
-      Audio.midi(224 + voice[0], bend % 128, (bend / 128).floor)
+      Audio.midi("Pitch_bend_c", voice[0], bend)
     }
   }
 

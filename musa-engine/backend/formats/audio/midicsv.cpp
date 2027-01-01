@@ -41,6 +41,45 @@ bool number(std::string_view field, int high, int& out) {
     return !field.empty() && error == std::errc{} && end == field.data() + field.size() && out >= 0 && out <= high;
 }
 
+const Kind* kind_of(std::string_view type) {
+    std::string name{type};
+    for (char& c : name) c = c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+    const Kind* kind = std::find_if(std::begin(kKinds), std::end(kKinds), [&](const Kind& k) { return k.name == name; });
+    return kind == std::end(kKinds) ? nullptr : kind;
+}
+
+bool ignored(std::string_view type) {
+    return std::any_of(std::begin(kIgnored), std::end(kIgnored), [&](std::string_view name) {
+        return std::equal(type.begin(), type.end(), name.begin(), name.end(), [](char a, char b) { return (a >= 'A' && a <= 'Z' ? a - 'A' + 'a' : a) == b; });
+    });
+}
+
+MidiMessage message_of(const Kind& kind, int channel, int first, int second) {
+    MidiMessage message;
+    message.bytes[0] = static_cast<std::uint8_t>(kind.status | channel);
+    if (kind.status == 0xE0) {
+        second = first >> 7;
+        first &= 0x7F;
+    }
+    message.bytes[1] = static_cast<std::uint8_t>(first);
+    message.bytes[2] = static_cast<std::uint8_t>(second);
+    message.size = kind.status == 0xC0 || kind.status == 0xD0 ? 2 : 3;
+    return message;
+}
+
+}
+
+Result<MidiMessage> midi_record(std::string_view type, int channel, std::span<const int> values) {
+    const Kind* kind = kind_of(type);
+    if (!kind) return failure("unsupported record " + std::string{type});
+    if (channel < 0 || channel > 15) return failure("channel must be 0..15");
+    if (values.size() != kind->values) return failure("wrong number of values for " + std::string{type});
+    int checked[2]{};
+    for (unsigned i = 0; i < kind->values; ++i) {
+        if (values[i] < 0 || values[i] > kind->limits[i]) return failure("value out of range for " + std::string{type});
+        checked[i] = values[i];
+    }
+    return message_of(*kind, channel, checked[0], checked[1]);
 }
 
 Result<std::vector<MidiMessage>> parse_midicsv(std::string_view text) {
@@ -60,11 +99,9 @@ Result<std::vector<MidiMessage>> parse_midicsv(std::string_view text) {
             if (!number(next_field(line), 0x7FFFFFFF, skipped)) return bad("bad time");
             type = next_field(line);
         }
-        std::string name{type};
-        for (char& c : name) c = c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-        if (std::find(std::begin(kIgnored), std::end(kIgnored), name) != std::end(kIgnored)) continue;
-        const Kind* kind = std::find_if(std::begin(kKinds), std::end(kKinds), [&](const Kind& k) { return k.name == name; });
-        if (kind == std::end(kKinds)) return bad("unsupported record");
+        if (ignored(type)) continue;
+        const Kind* kind = kind_of(type);
+        if (!kind) return bad("unsupported record");
 
         int channel = 0;
         if (!number(next_field(line), 15, channel)) return bad("channel must be 0..15");
@@ -74,16 +111,7 @@ Result<std::vector<MidiMessage>> parse_midicsv(std::string_view text) {
         }
         if (!line.empty()) return bad("too many fields");
 
-        MidiMessage message;
-        message.bytes[0] = static_cast<std::uint8_t>(kind->status | channel);
-        if (kind->status == 0xE0) {
-            values[1] = values[0] >> 7;
-            values[0] &= 0x7F;
-        }
-        message.bytes[1] = static_cast<std::uint8_t>(values[0]);
-        message.bytes[2] = static_cast<std::uint8_t>(values[1]);
-        message.size = kind->status == 0xC0 || kind->status == 0xD0 ? 2 : 3;
-        messages.push_back(message);
+        messages.push_back(message_of(*kind, channel, values[0], values[1]));
     }
     return messages;
 }
