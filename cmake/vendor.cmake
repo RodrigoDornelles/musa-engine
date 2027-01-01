@@ -70,6 +70,7 @@ if(NOT EXISTS "${WREN_DIR}/src/vm/wren_vm.c")
         EXPECTED_HASH SHA256=0adcae8bcbaebdbd2b35b7fbf99ebe75227c1d6eae584edde42abf9bd2b396c2
         SHOW_PROGRESS)
     file(ARCHIVE_EXTRACT INPUT "${WREN_ARCHIVE}" DESTINATION "${CMAKE_SOURCE_DIR}/vendor")
+    file(RENAME "${CMAKE_SOURCE_DIR}/vendor/wren-${WREN_COMMIT}" "${WREN_DIR}")
     file(REMOVE "${WREN_ARCHIVE}")
 endif()
 
