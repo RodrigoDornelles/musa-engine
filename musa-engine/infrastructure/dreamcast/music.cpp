@@ -33,6 +33,10 @@ std::uint32_t lfo_of(unsigned program) {
     if ((program >= 48 && program < 56) || (program >= 88 && program < 96)) return kPadLfo;
     return 0;
 }
+
+constexpr unsigned kEchoThreshold = 100;
+constexpr float kEchoDelay = 0.14f;
+constexpr float kEchoShare = 0.3f;
 constexpr unsigned kDrumChannel = 9;
 constexpr std::uint16_t kLooped = 0x0001;
 constexpr std::uint16_t kNoise = 0x0002;
@@ -158,6 +162,7 @@ void Music::send(std::span<const std::uint8_t> message) {
     if (first == 7) channel.volume = static_cast<std::uint8_t>(second);
     else if (first == 10) channel.pan = static_cast<std::uint8_t>(second);
     else if (first == 11) channel.expression = static_cast<std::uint8_t>(second);
+    else if (first == 91) channel.reverb = static_cast<std::uint8_t>(second);
     else if (first == 93) channel.chorus = static_cast<std::uint8_t>(second);
     else if (first == 64) {
         channel.pedal = second >= 64;
@@ -170,6 +175,7 @@ void Music::send(std::span<const std::uint8_t> message) {
         channel.pedal = false;
         channel.bend = 0;
     } else if (first == 120 || first == 123) {
+        std::erase_if(echoes_, [index](const Echo& echo) { return echo.channel == index; });
         for (Voice& voice : voices_) {
             if (voice.stage == Stage::Off || voice.channel != index) continue;
             if (first == 120) stop(voice);
@@ -203,11 +209,19 @@ void Music::note_on(unsigned channel, unsigned note, unsigned velocity) {
             chosen = &voice;
             break;
         }
+        if (voice.echo != chosen->echo) {
+            if (voice.echo) chosen = &voice;
+            continue;
+        }
         const bool fading = voice.stage == Stage::Release;
         const bool chosen_fading = chosen->stage == Stage::Release;
         if (fading != chosen_fading ? fading : voice.age < chosen->age) chosen = &voice;
     }
     stop(*chosen);
+
+    if (channel != kDrumChannel && channels_[channel].reverb >= kEchoThreshold) {
+        echoes_.push_back({now_ + kEchoDelay, true, static_cast<std::uint8_t>(channel), static_cast<std::uint8_t>(note), static_cast<std::uint8_t>(velocity)});
+    }
 
     const bool wide = channel != kDrumChannel && channels_[channel].chorus >= kChorusThreshold;
     const auto spare = std::find_if(voices_.begin(), voices_.end(), [&](const Voice& voice) { return &voice != chosen && voice.stage == Stage::Off; });
@@ -228,6 +242,7 @@ void Music::start(Voice& voice, const Region& region, unsigned channel, unsigned
     voice.detune = detune;
     voice.spread = spread;
     voice.share = share;
+    voice.echo = false;
     voice.envelope = instant ? kFull : static_cast<float>(articulation.attack);
     voice.age = ++clock_;
     voice.frequency = frequency_of(voice);
@@ -249,9 +264,27 @@ void Music::start(Voice& voice, const Region& region, unsigned channel, unsigned
     snd_sfx_play_ex(&data);
 }
 
+void Music::repeat(const Echo& echo) {
+    if (!echo.on) {
+        for (Voice& voice : voices_) {
+            if (voice.stage == Stage::Off || !voice.echo || voice.channel != echo.channel || voice.note != echo.note) continue;
+            voice.held = false;
+            if (!(voice.region->flags & kOneShot)) release(voice);
+        }
+        return;
+    }
+    const Region* region = find(echo.channel, echo.note);
+    if (!region || region->wave >= samples_.size() || !samples_[region->wave]) return;
+    const auto spare = std::find_if(voices_.begin(), voices_.end(), [](const Voice& voice) { return voice.stage == Stage::Off; });
+    if (spare == voices_.end()) return;
+    start(*spare, *region, echo.channel, echo.note, echo.velocity, 0.0f, 0, kEchoShare);
+    spare->echo = true;
+}
+
 void Music::note_off(unsigned channel, unsigned note) {
+    if (channel != kDrumChannel) echoes_.push_back({now_ + kEchoDelay, false, static_cast<std::uint8_t>(channel), static_cast<std::uint8_t>(note), 0});
     for (Voice& voice : voices_) {
-        if (voice.stage == Stage::Off || voice.channel != channel || voice.note != note) continue;
+        if (voice.stage == Stage::Off || voice.echo || voice.channel != channel || voice.note != note) continue;
         voice.held = false;
         if (!channels_[channel].pedal && !(voice.region->flags & kOneShot)) release(voice);
     }
@@ -288,6 +321,10 @@ int Music::pan_of(const Voice& voice) const {
 }
 
 void Music::update(float seconds) {
+    now_ += seconds;
+    std::size_t due = 0;
+    while (due < echoes_.size() && echoes_[due].due <= now_) repeat(echoes_[due++]);
+    echoes_.erase(echoes_.begin(), echoes_.begin() + static_cast<std::ptrdiff_t>(due));
     const float steps = seconds / kEnvelopeStep;
     for (Voice& voice : voices_) {
         if (voice.stage == Stage::Off) continue;

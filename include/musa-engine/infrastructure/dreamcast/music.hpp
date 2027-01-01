@@ -51,6 +51,7 @@ private:
         std::uint8_t expression = 127;
         std::uint8_t pan = 64;
         std::uint8_t chorus = 0;
+        std::uint8_t reverb = 0;
         bool pedal = false;
         int bend = 0;
     };
@@ -74,12 +75,22 @@ private:
         float detune = 0.0f;
         int spread = 0;
         float share = 1.0f;
+        bool echo = false;
+    };
+
+    struct Echo {
+        float due;
+        bool on;
+        std::uint8_t channel;
+        std::uint8_t note;
+        std::uint8_t velocity;
     };
 
     void note_on(unsigned channel, unsigned note, unsigned velocity);
     void start(Voice& voice, const Region& region, unsigned channel, unsigned note, unsigned velocity, float detune, int spread, float share);
     void note_off(unsigned channel, unsigned note);
     void release(Voice& voice);
+    void repeat(const Echo& echo);
     void stop(Voice& voice);
     const Region* find(unsigned channel, unsigned note) const;
     int frequency_of(const Voice& voice) const;
@@ -88,6 +99,8 @@ private:
 
     std::array<Channel, 16> channels_{};
     std::vector<Voice> voices_;
+    std::vector<Echo> echoes_;
+    float now_ = 0.0f;
     std::vector<Region> regions_;
     std::vector<Articulation> articulations_;
     std::vector<unsigned long> samples_;
