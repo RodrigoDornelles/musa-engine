@@ -106,7 +106,7 @@ void* play(void*) {
     auto runtime = game::Runtime::open(manifest->root, manifest->script, session, [](std::string_view line) { std::printf("%.*s\n", static_cast<int>(line.size()), line.data()); },
                                        {.workers = 0, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity,
                                         .width = kWidth, .height = kHeight, .audio_use_fm = manifest->audio_use_fm, .high_quality = false,
-                                        .soundfont = manifest->soundfont, .language = "pt-BR", .development = manifest->development});
+                                        .soundfont = manifest->soundfont, .language = "pt-BR", .development = manifest->development, .constrained = true});
     if (!runtime) {
         show(runtime.error());
         return nullptr;

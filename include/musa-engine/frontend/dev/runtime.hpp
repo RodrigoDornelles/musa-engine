@@ -35,6 +35,7 @@ public:
         std::filesystem::path soundfont{};
         std::string language = "en";
         bool development = false;
+        bool constrained = false;
     };
 
     static Result<std::unique_ptr<Runtime>> open(std::filesystem::path root, std::filesystem::path script, net::Session& session, Log log, Options options);

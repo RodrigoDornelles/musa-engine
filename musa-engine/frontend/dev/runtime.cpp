@@ -85,6 +85,7 @@ Result<std::unique_ptr<Runtime::Instance>> Runtime::build() const {
     instance->scene.width = options_.width;
     instance->scene.height = options_.height;
     instance->host.high_quality = options_.high_quality;
+    instance->host.constrained = options_.constrained;
     instance->host.translations.set_system(options_.language);
     if (instance_) instance->host.translations.force(instance_->host.translations.forced());
     instance->host.loader = std::make_unique<Loader>(options_.workers);

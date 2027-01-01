@@ -694,6 +694,7 @@ class Screen {
   foreign static height
   foreign static high_
   foreign static high_=(value)
+  foreign static constrained
   static quality { high_ ? "high" : "low" }
   static quality=(value) {
     if (value != "low" && value != "high") Fiber.abort("quality must be \"low\" or \"high\"")

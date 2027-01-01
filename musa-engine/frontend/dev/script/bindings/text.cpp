@@ -97,6 +97,8 @@ void draw_text(WrenVM* vm) {
 
 void screen_high(WrenVM* vm) { wrenSetSlotBool(vm, 0, vm_of(vm).host().high_quality); }
 
+void screen_constrained(WrenVM* vm) { wrenSetSlotBool(vm, 0, vm_of(vm).host().constrained); }
+
 void screen_set_high(WrenVM* vm) {
     if (wrenGetSlotType(vm, 1) != WREN_TYPE_BOOL) return fail(vm, "expected a bool");
     vm_of(vm).host().high_quality = wrenGetSlotBool(vm, 1);
@@ -119,6 +121,7 @@ void register_text(Table& table) {
         table.add(true, "Screen", "height", screen_height);
         table.add(true, "Screen", "high_", screen_high);
         table.add(true, "Screen", "high_=(_)", screen_set_high);
+        table.add(true, "Screen", "constrained", screen_constrained);
 }
 
 }
