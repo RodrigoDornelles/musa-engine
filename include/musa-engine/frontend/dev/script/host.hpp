@@ -12,6 +12,7 @@
 #include "musa-engine/backend/audio/mixer.hpp"
 #include "musa-engine/backend/assets/text.hpp"
 #include "musa-engine/common/input/input.hpp"
+#include "musa-engine/common/text/translations.hpp"
 #include "musa-engine/core/task/loader.hpp"
 #include "musa-engine/common/math/random.hpp"
 #include "musa-engine/core/net/session.hpp"
@@ -52,6 +53,8 @@ struct Host {
     std::uint32_t physics_epoch = 0;
     std::vector<std::uint32_t> physics_generations;
     bool high_quality = true;
+    bool quit_requested = false;
+    Translations translations{};
 };
 
 }

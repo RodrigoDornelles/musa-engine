@@ -33,6 +33,7 @@ void register_vec(Table& table);
 void register_engine(Table& table);
 void register_random(Table& table);
 void register_input(Table& table);
+void register_i18n(Table& table);
 void register_multiplayer(Table& table);
 void register_model(Table& table);
 void register_texture(Table& table);

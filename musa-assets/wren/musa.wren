@@ -89,6 +89,7 @@ foreign class Vec4 {
 
 class Engine {
   foreign static log(message)
+  foreign static quit()
   foreign static moduleDone_(name)
 }
 
@@ -116,11 +117,41 @@ class Axis {
   static rightY { 3 }
 }
 
+class MouseButton {
+  static left { 0 }
+  static right { 1 }
+}
+
 class Input {
   foreign static held(player, button)
   foreign static pressed(player, button)
   foreign static released(player, button)
   foreign static axis(player, axis)
+  foreign static mouseX
+  foreign static mouseY
+  foreign static mouseMoved
+  foreign static mouseWheel
+  foreign static mouseHeld(button)
+  foreign static mousePressed(button)
+  foreign static mouseReleased(button)
+  static mouse { Vec2.new(mouseX, mouseY) }
+  static mouseOver(x, y, width, height) { mouseX >= x && mouseY >= y && mouseX < x + width && mouseY < y + height }
+}
+
+class I18n {
+  foreign static load(folder)
+  foreign static translate_(msgid)
+  foreign static language
+  foreign static language=(code)
+  foreign static systemLanguage
+  foreign static languages
+  foreign static name(code)
+  static t(msgid) { translate_(msgid) }
+  static t(msgid, args) {
+    var text = translate_(msgid)
+    for (i in 0...args.count) text = text.replace("{%(i)}", args[i].toString)
+    return text
+  }
 }
 
 class Multiplayer {
@@ -135,6 +166,9 @@ class Multiplayer {
   foreign static createRoom(name, capacity)
   foreign static joinRoom(index)
   foreign static leave()
+  foreign static send(text)
+  foreign static receive()
+  foreign static peers
   static state { ["offline", "browsing", "hosting", "joining", "connected"][state_] }
   static online { state_ == 4 }
   static loading { listing_ == 1 }

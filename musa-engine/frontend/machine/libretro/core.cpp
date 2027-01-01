@@ -7,6 +7,7 @@
 #include <string>
 
 #include "libretro.h"
+#include "musa-engine/common/input/mouse.hpp"
 #include "musa-engine/frontend/dev/content.hpp"
 #include "musa-engine/frontend/dev/manifest.hpp"
 #include "musa-engine/frontend/dev/runtime.hpp"
@@ -51,6 +52,7 @@ struct Core {
     bool metrics_forced = false;
     render::Target::Filter filter = render::Target::Filter::Bilinear;
     std::size_t state_size = 0;
+    MouseTracker mouse;
 };
 
 std::unique_ptr<Core> core;
@@ -137,10 +139,34 @@ PadState read_pad(unsigned port) {
     return pad;
 }
 
+MouseSample read_mouse() {
+    const auto relative = [](unsigned id) { return input_state(0, RETRO_DEVICE_MOUSE, 0, id); };
+    const auto pointer = [](unsigned id) { return input_state(0, RETRO_DEVICE_POINTER, 0, id); };
+    return {
+        .delta_x = relative(RETRO_DEVICE_ID_MOUSE_X),
+        .delta_y = relative(RETRO_DEVICE_ID_MOUSE_Y),
+        .pointer_x = pointer(RETRO_DEVICE_ID_POINTER_X),
+        .pointer_y = pointer(RETRO_DEVICE_ID_POINTER_Y),
+        .touch = pointer(RETRO_DEVICE_ID_POINTER_PRESSED) != 0,
+        .left = relative(RETRO_DEVICE_ID_MOUSE_LEFT) != 0,
+        .right = relative(RETRO_DEVICE_ID_MOUSE_RIGHT) != 0,
+        .wheel_up = relative(RETRO_DEVICE_ID_MOUSE_WHEELUP) != 0,
+        .wheel_down = relative(RETRO_DEVICE_ID_MOUSE_WHEELDOWN) != 0,
+    };
+}
+
 InputFrame read_input() {
     InputFrame input;
     for (unsigned port = 0; port < kMaxPlayers; ++port) input.pads[port] = read_pad(port);
+    input.mouse = core->mouse.apply(read_mouse(), static_cast<int>(core->width), static_cast<int>(core->height));
     return input;
+}
+
+const char* system_language() {
+    static constexpr const char* kCodes[] = {"en", "ja", "fr", "es", "de", "it", "nl", "pt-BR", "pt-PT", "ru", "ko", "zh-TW", "zh-CN", "eo", "pl", "vi", "ar", "el", "tr", "sk", "fa", "he", "ast", "fi", "id", "sv", "uk", "cs", "ca-valencia", "ca", "en-GB", "hu", "be", "gl", "nb", "ga", "th"};
+    unsigned language = RETRO_LANGUAGE_ENGLISH;
+    if (!environment(RETRO_ENVIRONMENT_GET_LANGUAGE, &language) || language >= std::size(kCodes)) return kCodes[0];
+    return kCodes[language];
 }
 
 std::filesystem::path scratch_dir() {
@@ -260,7 +286,7 @@ RETRO_API bool retro_load_game(const retro_game_info* game) {
     fresh->hot_reload_forced = manifest->core_options.contains("musa-hot-reload");
     fresh->session = std::make_unique<libretro::RoomsSession>(environment, fresh->game_name);
     const bool high_quality = wants_high_quality(manifest->core_options);
-    auto runtime = game::Runtime::open(manifest->root, manifest->script, *fresh->session, [](std::string_view line) { log(RETRO_LOG_INFO, std::string{line}); }, {.workers = manifest->workers, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity, .width = static_cast<int>(manifest->width), .height = static_cast<int>(manifest->height), .audio_use_fm = manifest->audio_use_fm, .high_quality = high_quality, .soundfont = manifest->soundfont});
+    auto runtime = game::Runtime::open(manifest->root, manifest->script, *fresh->session, [](std::string_view line) { log(RETRO_LOG_INFO, std::string{line}); }, {.workers = manifest->workers, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity, .width = static_cast<int>(manifest->width), .height = static_cast<int>(manifest->height), .audio_use_fm = manifest->audio_use_fm, .high_quality = high_quality, .soundfont = manifest->soundfont, .language = system_language()});
     if (!runtime) {
         log(RETRO_LOG_ERROR, runtime.error());
         return false;
@@ -374,10 +400,15 @@ RETRO_API void retro_run() {
     last_run = t0;
     unsigned steps = 1;
     if (core->session->player_count() <= 1 && wall > 1.5 / 60.0) steps = static_cast<unsigned>(std::min(wall * 60.0 + 0.5, 4.0));
-    const auto input = read_input();
+    auto input = read_input();
     const bool audible = output_enabled(kAudioOutput);
     core->runtime->set_audible(audible);
-    for (unsigned step = 0; step < steps; ++step) core->runtime->update(input);
+    for (unsigned step = 0; step < steps; ++step) {
+        core->runtime->update(input);
+        input.mouse.moved = false;
+        input.mouse.wheel = 0;
+    }
+    if (core->runtime->quit_requested()) environment(RETRO_ENVIRONMENT_SHUTDOWN, nullptr);
     metrics.update = Perf::ms(t0, Clock::now());
     perf.update += metrics.update;
 

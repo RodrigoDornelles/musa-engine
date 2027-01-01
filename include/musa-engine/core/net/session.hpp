@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace musa::net {
@@ -17,6 +18,11 @@ struct RoomInfo {
     unsigned players = 1;
     unsigned capacity = 2;
     bool joinable = true;
+};
+
+struct Message {
+    std::uint16_t from = 0;
+    std::string text;
 };
 
 class Session {
@@ -35,6 +41,10 @@ public:
     virtual void create_room(const std::string& name, unsigned capacity) = 0;
     virtual void join_room(std::size_t index) = 0;
     virtual void leave() = 0;
+
+    virtual void send(std::string_view) {}
+    virtual bool receive(Message&) { return false; }
+    virtual std::span<const std::uint16_t> peers() const { return {}; }
 };
 
 class OfflineSession final : public Session {

@@ -16,6 +16,7 @@
 #include "musa-engine/backend/audio/mixer.hpp"
 #include "musa-engine/backend/formats/audio/midicsv.hpp"
 #include "musa-engine/backend/render/text.hpp"
+#include "musa-engine/common/input/mouse.hpp"
 #include "musa-engine/common/io/files.hpp"
 #include "musa-engine/common/io/source.hpp"
 #include "musa-engine/core/task/loader.hpp"
@@ -508,6 +509,86 @@ void scene_tests() {
         check(pr && sr2 && (*pr)->state_size() == fixed + 1024 && (*sr2)->state_size() == fixed + 65536, "real games open with the capacity from musa.toml");
     }
 
+    std::filesystem::remove_all(dir);
+}
+
+void mouse_tests() {
+    musa::MouseTracker tracker;
+    auto state = tracker.apply({}, 640, 480);
+    check(state.x == 320 && state.y == 240 && !state.moved, "mouse starts centred and still");
+    state = tracker.apply({.delta_x = 10, .delta_y = -20}, 640, 480);
+    check(state.x == 330 && state.y == 220 && state.moved, "relative mouse moves the cursor");
+    state = tracker.apply({.pointer_x = -0x7fff, .pointer_y = 0x7fff}, 640, 480);
+    check(state.x == 0 && state.y == 479, "pointer maps to screen pixels");
+    state = tracker.apply({.delta_x = 50, .pointer_x = -0x7fff, .pointer_y = 0x7fff}, 640, 480);
+    check(state.x == 0 && !state.moved, "deltas are ignored while the pointer sits on an edge");
+    state = tracker.apply({.pointer_x = -0x8000, .pointer_y = -0x8000}, 640, 480);
+    check(state.x == 0 && state.y == 479, "offscreen pointer keeps the cursor");
+    state = tracker.apply({.pointer_x = 0, .pointer_y = 0, .touch = true, .wheel_up = true}, 640, 480);
+    check(state.x == 320 && state.y == 240 && state.held(0) && !state.held(1) && state.wheel == 1, "touch is the left button");
+}
+
+void i18n_tests() {
+    const auto catalog = musa::parse_po("\xEF\xBB\xBFmsgid \"\"\nmsgstr \"\"\n\"Language-Name: Portugu\xc3\xaas\\n\"\n\nmsgid \"Play\"\nmsgstr \"Jogar\"\nmsgid \"Two \"\n\"lines\"\nmsgstr \"Duas\\nlinhas\"\n\n#, fuzzy\nmsgid \"Draft\"\nmsgstr \"Rascunho\"\n\nmsgid \"Empty\"\nmsgstr \"\"\n\nmsgctxt \"menu\"\nmsgid \"Back\"\nmsgstr \"Voltar\"\n\nmsgid \"pin\"\nmsgid_plural \"pins\"\nmsgstr[0] \"pino\"\nmsgstr[1] \"pinos\"\n");
+    check(catalog.name == "Portugu\xc3\xaas" && catalog.entries.size() == 2 && catalog.entries.at("Two lines") == "Duas\nlinhas", "po parser keeps only finished plain entries");
+
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "musa_i18n_tests";
+    std::filesystem::remove_all(dir);
+    write_file(dir / "musa.toml", "[musa.options]\nscene=\"scene/main.wren:Main\"\n");
+    write_file(dir / "i18n" / "pt_BR.po", "msgid \"Play\"\nmsgstr \"Jogar\"\n\nmsgid \"{0} wins by {1}\"\nmsgstr \"{0} vence por {1}\"\n");
+    write_file(dir / "i18n" / "es.po", "msgid \"\"\nmsgstr \"Language-Name: Espanol\\n\"\n\nmsgid \"Play\"\nmsgstr \"Jugar\"\n");
+    write_file(dir / "scene" / "main.wren",
+        "class Main is Scene {\n"
+        "  construct new() { super() }\n"
+        "  setup() { Engine.log(\"count=%(I18n.load(\"i18n\"))\") }\n"
+        "  update(dt) {\n"
+        "    var p = 0\n"
+        "    if (Input.mousePressed(MouseButton.left)) p = 1\n"
+        "    if (Input.mouseReleased(MouseButton.left)) p = 2\n"
+        "    Engine.log(\"mouse=%(Input.mouseX),%(Input.mouse.y) %(p) %(Input.mouseMoved) %(Input.mouseWheel) over=%(Input.mouseOver(0, 0, 11, 21))\")\n"
+        "    Engine.log(\"text=%(I18n.language)|%(I18n.t(\"Play\"))|%(I18n.t(\"Nope\"))|%(I18n.t(\"{0} wins by {1}\", [\"Ana\", 7]))\")\n"
+        "    if (Input.pressed(0, Button.a)) I18n.language = \"es_ES\"\n"
+        "    if (Input.pressed(0, Button.b)) I18n.language = null\n"
+        "    if (Input.pressed(0, Button.x)) Engine.log(\"list=%(I18n.languages) %(I18n.name(\"es\")) sys=%(I18n.systemLanguage)\")\n"
+        "  }\n"
+        "}\n");
+    FakeSession session;
+    std::vector<std::string> logs;
+    auto manifest = musa::game::load_manifest(dir / "musa.toml");
+    auto runtime = musa::game::Runtime::open(manifest->root, manifest->script, session, [&](std::string_view line) { logs.emplace_back(line); }, {.workers = 0, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .language = "pt-PT"});
+    check(runtime.has_value(), "i18n game opens");
+    if (!runtime) {
+        std::printf("     %s\n", runtime.error().c_str());
+        return;
+    }
+    const auto step = [&](std::uint16_t pad, musa::MouseState mouse) {
+        logs.clear();
+        musa::InputFrame input;
+        input.pads[0].buttons = pad;
+        input.mouse = mouse;
+        (*runtime)->update(input);
+    };
+    step(0, {.x = 10, .y = 20, .wheel = -1, .buttons = 1, .moved = true});
+    check(has_log(logs, "mouse=10,20 1 true -1 over=true"), "script reads the mouse and the press edge");
+    check(has_log(logs, "text=pt-BR|Jogar|Nope|Ana vence por 7"), "regional fallback, msgid fallback and placeholders");
+    std::vector<std::uint8_t> state((*runtime)->state_size());
+    check((*runtime)->save(state).has_value(), "mouse state saves");
+    step(0, {.x = 11, .y = 20});
+    check(has_log(logs, "mouse=11,20 2 false 0 over=false"), "release edge");
+    check((*runtime)->load(state).has_value(), "mouse state loads");
+    step(0, {.x = 10, .y = 20, .buttons = 1});
+    check(has_log(logs, "mouse=10,20 0 "), "loaded state remembers the held button");
+    step(1u << 8, {});
+    step(0, {});
+    check(has_log(logs, "text=es|Jugar|Nope|Ana wins by 7"), "the game forces a language");
+    step(1u << 9, {});
+    check(has_log(logs, "list=[es, pt-BR] Espanol sys=pt-PT"), "languages are listed");
+    check((*runtime)->restart().has_value(), "i18n game restarts");
+    step(0, {});
+    check(has_log(logs, "text=es|Jugar"), "forced language survives a restart");
+    step(1u << 0, {});
+    step(0, {});
+    check(has_log(logs, "text=pt-BR|Jogar"), "null goes back to the system language");
     std::filesystem::remove_all(dir);
 }
 
@@ -1519,6 +1600,8 @@ int main() {
     loader_tests();
     procedural_tests();
     lobby_tests();
+    mouse_tests();
+    i18n_tests();
     text_tests();
     runtime_tests();
     scene_tests();
