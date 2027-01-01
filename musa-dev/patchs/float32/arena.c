@@ -5,7 +5,10 @@
  * have boundary tags and free lists segregated by size. The arena is freed with
  * its last block, so closing the core does not leak it.
  */
-#define ARENA_SIZE (32u << 20)
+#ifndef MUSA_WREN_ARENA_SIZE
+#define MUSA_WREN_ARENA_SIZE (32u << 20)
+#endif
+#define ARENA_SIZE MUSA_WREN_ARENA_SIZE
 #define ARENA_BINS 136
 
 typedef struct
