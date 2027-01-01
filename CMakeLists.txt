@@ -6,6 +6,11 @@ endif()
 
 project(musa LANGUAGES C CXX)
 
+if(DREAMCAST)
+    include(cmake/dreamcast.cmake)
+    return()
+endif()
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
