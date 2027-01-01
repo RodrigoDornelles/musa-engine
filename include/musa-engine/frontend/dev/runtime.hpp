@@ -34,6 +34,7 @@ public:
         bool high_quality = true;
         std::filesystem::path soundfont{};
         std::string language = "en";
+        bool development = false;
     };
 
     static Result<std::unique_ptr<Runtime>> open(std::filesystem::path root, std::filesystem::path script, net::Session& session, Log log, Options options);
@@ -64,6 +65,8 @@ private:
     Runtime(std::filesystem::path root, std::filesystem::path script, net::Session& session, Log log, Options options);
     Result<std::unique_ptr<Instance>> build() const;
     void fault(const std::string& message);
+    void draw_error();
+    void print(int x, int y, int size, std::string_view text, math::Vec4 color);
     std::filesystem::file_time_type newest_source() const;
 
     std::filesystem::path root_;
@@ -74,6 +77,8 @@ private:
     std::filesystem::file_time_type loaded_at_;
     bool faulted_ = false;
     Options options_;
+    std::shared_ptr<std::vector<std::string>> recent_;
+    std::string error_;
 };
 
 }

@@ -125,6 +125,10 @@ Result<Manifest> load_manifest(const std::filesystem::path& entry) {
         manifest.workers = count;
     }
     if (const auto found = manifest.core_options.find("musa-hot-reload"); found != manifest.core_options.end()) manifest.hot_reload = found->second == "enabled" || found->second == "true";
+    if (const auto found = manifest.core_options.find("musa-environment"); found != manifest.core_options.end()) {
+        if (found->second != "production" && found->second != "development") return failure(entry.string() + ": musa-environment must be production or development");
+        manifest.development = found->second == "development";
+    }
     return manifest;
 }
 

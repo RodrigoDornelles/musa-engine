@@ -386,6 +386,17 @@ void scene_tests() {
     auto er = musa::game::Runtime::open(em->root, em->script, session, [](std::string_view) {}, {.workers = 0, .scene_module = em->scene_module, .scene_class = em->scene_class, .capacity = em->capacity});
     check(!er && er.error().find("m/boom.Boom.setup()") != std::string::npos, "setup error names Module.Class.setup()");
 
+    auto broken = musa::game::Runtime::open(em->root, em->script, session, [](std::string_view) {}, {.workers = 0, .scene_module = em->scene_module, .scene_class = em->scene_class, .capacity = em->capacity, .development = true});
+    check(broken.has_value() && (*broken)->faulted(), "development opens a broken game stopped");
+    if (broken) {
+        (*broken)->update({});
+        (*broken)->draw();
+        check(!(*broken)->scene().commands.empty(), "development draws the error on screen");
+    }
+    write_file(dir / "env" / "musa.toml", "[musa.options]\nscene=\"s/m.wren:M\"\n[core.options]\nmusa-environment=\"development\"\n");
+    auto env = musa::game::load_manifest(dir / "env" / "musa.toml");
+    check(env && env->development && !em->development, "musa-environment selects development");
+
     auto order_of = [&](const std::string& name, const std::vector<std::pair<std::string, std::string>>& files, const std::string& main_body) {
         const std::filesystem::path root = dir / name;
         write_file(root / "musa.toml", "[musa.options]\nscene=\"scene/main.wren:Main\"\n");
