@@ -92,9 +92,11 @@ void canvas_text(WrenVM* vm) {
         const int scale = std::max(1, static_cast<int>(std::lround(quad.width / static_cast<float>(width))));
         const int left = static_cast<int>(quad.x), top = static_cast<int>(quad.y);
         for (int row = 0; row < height; ++row) {
-            for (int column = 0; column < width; ++column) {
-                const unsigned coverage = atlas->bytes[static_cast<std::size_t>(v + row) * assets::kAtlasSize + static_cast<std::size_t>(u + column)];
-                if (coverage) texture->blend(left + column * scale, top + row * scale, scale, scale, c[0], c[1], c[2], (coverage * c[3] + 127) / 255);
+            const std::uint8_t* line = &atlas->bytes[static_cast<std::size_t>(v + row) * assets::kAtlasSize + static_cast<std::size_t>(u)];
+            for (int column = 0, end = 0; column < width; column = end) {
+                const std::uint8_t coverage = line[column];
+                for (end = column + 1; end < width && line[end] == coverage;) ++end;
+                if (coverage) texture->blend(left + column * scale, top + row * scale, (end - column) * scale, scale, c[0], c[1], c[2], (coverage * c[3] + 127) / 255);
             }
         }
     }
