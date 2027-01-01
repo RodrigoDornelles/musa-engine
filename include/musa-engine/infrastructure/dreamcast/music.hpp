@@ -50,6 +50,7 @@ private:
         std::uint8_t volume = 100;
         std::uint8_t expression = 127;
         std::uint8_t pan = 64;
+        std::uint8_t chorus = 0;
         bool pedal = false;
         int bend = 0;
     };
@@ -70,9 +71,13 @@ private:
         int frequency = 0;
         int volume = 0;
         int pan = 0;
+        float detune = 0.0f;
+        int spread = 0;
+        float share = 1.0f;
     };
 
     void note_on(unsigned channel, unsigned note, unsigned velocity);
+    void start(Voice& voice, const Region& region, unsigned channel, unsigned note, unsigned velocity, float detune, int spread, float share);
     void note_off(unsigned channel, unsigned note);
     void release(Voice& voice);
     void stop(Voice& voice);

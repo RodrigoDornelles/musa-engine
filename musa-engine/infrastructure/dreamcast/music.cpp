@@ -14,7 +14,11 @@ namespace musa::audio::dreamcast {
 
 namespace {
 
-constexpr unsigned kVoices = 32;
+constexpr unsigned kVoices = 44;
+constexpr unsigned kChorusThreshold = 64;
+constexpr float kChorusCents = 9.0f;
+constexpr int kChorusSpread = 48;
+constexpr float kChorusShare = 0.75f;
 constexpr unsigned kDrumChannel = 9;
 constexpr std::uint16_t kLooped = 0x0001;
 constexpr std::uint16_t kNoise = 0x0002;
@@ -140,6 +144,7 @@ void Music::send(std::span<const std::uint8_t> message) {
     if (first == 7) channel.volume = static_cast<std::uint8_t>(second);
     else if (first == 10) channel.pan = static_cast<std::uint8_t>(second);
     else if (first == 11) channel.expression = static_cast<std::uint8_t>(second);
+    else if (first == 93) channel.chorus = static_cast<std::uint8_t>(second);
     else if (first == 64) {
         channel.pedal = second >= 64;
         if (channel.pedal) return;
@@ -190,32 +195,42 @@ void Music::note_on(unsigned channel, unsigned note, unsigned velocity) {
     }
     stop(*chosen);
 
-    const Articulation& articulation = articulations_[region->articulation];
+    const bool wide = channel != kDrumChannel && channels_[channel].chorus >= kChorusThreshold;
+    const auto spare = std::find_if(voices_.begin(), voices_.end(), [&](const Voice& voice) { return &voice != chosen && voice.stage == Stage::Off; });
+    if (!wide || spare == voices_.end()) return start(*chosen, *region, channel, note, velocity, 0.0f, 0, 1.0f);
+    start(*chosen, *region, channel, note, velocity, 0.0f, -kChorusSpread, kChorusShare);
+    start(*spare, *region, channel, note, velocity, kChorusCents, kChorusSpread, kChorusShare);
+}
+
+void Music::start(Voice& voice, const Region& region, unsigned channel, unsigned note, unsigned velocity, float detune, int spread, float share) {
+    const Articulation& articulation = articulations_[region.articulation];
     const bool instant = articulation.attack >= 4096;
-    Voice& voice = *chosen;
     voice.stage = instant ? Stage::Decay : Stage::Attack;
     voice.channel = static_cast<std::uint8_t>(channel);
     voice.note = static_cast<std::uint8_t>(note);
     voice.velocity = static_cast<std::uint8_t>(velocity);
     voice.held = true;
-    voice.region = region;
+    voice.region = &region;
+    voice.detune = detune;
+    voice.spread = spread;
+    voice.share = share;
     voice.envelope = instant ? kFull : static_cast<float>(articulation.attack);
     voice.age = ++clock_;
     voice.frequency = frequency_of(voice);
     voice.volume = volume_of(voice);
     voice.pan = pan_of(voice);
-    const bool looped = (region->flags & (kLooped | kNoise)) != 0 && region->loop_end > region->loop_start;
-    voice.remaining = looped ? -1.0f : static_cast<float>(lengths_[region->wave]) / static_cast<float>(std::max(voice.frequency, 1));
+    const bool looped = (region.flags & (kLooped | kNoise)) != 0 && region.loop_end > region.loop_start;
+    voice.remaining = looped ? -1.0f : static_cast<float>(lengths_[region.wave]) / static_cast<float>(std::max(voice.frequency, 1));
 
     sfx_play_data_t data{};
     data.chn = voice.chip;
-    data.idx = static_cast<sfxhnd_t>(samples_[region->wave]);
+    data.idx = static_cast<sfxhnd_t>(samples_[region.wave]);
     data.vol = voice.volume;
     data.pan = voice.pan;
     data.freq = voice.frequency;
     data.loop = looped;
-    data.loopstart = looped ? region->loop_start : 0;
-    data.loopend = looped ? region->loop_end : 0;
+    data.loopstart = looped ? region.loop_start : 0;
+    data.loopend = looped ? region.loop_end : 0;
     snd_sfx_play_ex(&data);
 }
 
@@ -238,7 +253,7 @@ void Music::stop(Voice& voice) {
 }
 
 int Music::frequency_of(const Voice& voice) const {
-    float cents = static_cast<float>(voice.region->tuning) + static_cast<float>(voice.note) * 100.0f;
+    float cents = static_cast<float>(voice.region->tuning) + static_cast<float>(voice.note) * 100.0f + voice.detune;
     cents += static_cast<float>(channels_[voice.channel].bend) / 8192.0f * kBendCents;
     return std::clamp(static_cast<int>(kOutputRate * std::pow(2.0f, cents / 1200.0f)), 172, 352800);
 }
@@ -248,13 +263,13 @@ int Music::volume_of(const Voice& voice) const {
     const float velocity = static_cast<float>(voice.velocity) / 127.0f;
     const float wheel = static_cast<float>(channel.volume) / 127.0f * static_cast<float>(channel.expression) / 127.0f;
     const float gain = static_cast<float>(voice.region->gain) / kFull;
-    const float amplitude = velocity * velocity * wheel * wheel * gain * voice.envelope / kFull * level_;
+    const float amplitude = velocity * velocity * wheel * wheel * gain * voice.envelope / kFull * level_ * voice.share;
     return std::clamp(static_cast<int>(amplitude * kMasterVolume), 0, 255);
 }
 
 int Music::pan_of(const Voice& voice) const {
     const int pan = static_cast<int>(channels_[voice.channel].pan) + static_cast<int>(articulations_[voice.region->articulation].pan);
-    return std::clamp(pan * 2, 0, 255);
+    return std::clamp(pan * 2 + voice.spread, 0, 255);
 }
 
 void Music::update(float seconds) {
