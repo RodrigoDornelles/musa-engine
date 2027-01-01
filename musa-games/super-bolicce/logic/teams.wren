@@ -5,7 +5,7 @@ class Teams {
     if (__modes == null) __modes = [0, 2, 3]
     return __modes
   }
-  static label(teams) { teams == 0 ? "INDIVIDUAL" : "%(teams) TIMES" }
+  static label(teams) { teams == 0 ? I18n.t("INDIVIDUAL") : I18n.t("{0} TEAMS", [teams]) }
   static name(team) {
     if (__names == null) __names = ["A", "B", "C"]
     return __names[team]
@@ -33,8 +33,19 @@ class Teams {
   static tag(player, teams) {
     if (__tags == null) __tags = {}
     var key = teams * 100 + player
-    if (!__tags.containsKey(key)) __tags[key] = teams == 0 ? "J%(player + 1)" : "%(name(of(player, teams)))-J%(player + 1)"
+    if (!__tags.containsKey(key)) __tags[key] = teams == 0 ? I18n.t("P{0}", [number(player) + 1]) : I18n.t("{0}-P{1}", [name(of(player, teams)), number(player) + 1])
     return __tags[key]
+  }
+
+  static forget() { __tags = null }
+
+  static numbers_ { __numbers }
+
+  static number(player) { __numbers == null || player >= __numbers.count ? player : __numbers[player] }
+
+  static numbers=(list) {
+    __numbers = list
+    __tags = null
   }
 
   static of(player, teams) { teams == 0 ? player : player % teams }

@@ -2,11 +2,15 @@ class Palette {
   static current { __current == null ? 0 : __current }
   static current=(side) { __current = side }
 
+  static colors { __colors }
+  static colors=(list) { __colors = list }
+  static slot(side) { __colors == null || side >= __colors.count ? side : __colors[side] }
+
   static glow(side) {
     if (__glows == null) {
       __glows = [[0.87, 0.02, 1.0], [0.0, 0.82, 1.0], [1.0, 0.56, 0.02], [0.04, 0.92, 0.36], [0.08, 0.24, 1.0], [1.0, 0.86, 0.02]].map {|c| Vec4.new(c[0], c[1], c[2], 1) }.toList
     }
-    return __glows[side % __glows.count]
+    return __glows[slot(side) % __glows.count]
   }
 
   static neon { glow(current) }
@@ -15,7 +19,9 @@ class Palette {
 
   static sides { 6 }
 
-  static ball(side) {
+  static ball(side) { swatch(slot(side)) }
+
+  static swatch(side) {
     if (__balls == null) {
       __balls = [[0.62, 0.04, 0.72], [0.02, 0.6, 0.75], [0.8, 0.42, 0.02], [0.03, 0.6, 0.24], [0.06, 0.18, 0.85], [0.82, 0.66, 0.02]].map {|c| Vec4.new(c[0], c[1], c[2], 1) }.toList
     }

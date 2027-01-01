@@ -10,6 +10,8 @@ import "models/glow" for Glow
 import "models/neon" for Neon
 import "config/tuning" for Tuning
 import "config/palette" for Palette
+import "config/settings" for Settings
+import "config/style" for Style
 
 class Models {
   static high { __high }
@@ -17,13 +19,69 @@ class Models {
 
   static load() { load(Screen.quality == "high") }
 
+  static sync() {
+    if (!ready || __high != Settings.detail) {
+      load(Settings.detail)
+    } else if (__pinStyle != Style.pins && __wanted != Style.pins) {
+      restyle_(Style.pins)
+    }
+  }
+
+  static restyle_(style) {
+    __wanted = style
+    __ticket = (__ticket == null ? 0 : __ticket) + 1
+    var ticket = __ticket
+    var high = __high
+    Scheduler.add {
+      var set = []
+      var mirrors = []
+      for (i in 0...(style == 0 ? 1 : Skins.variants)) {
+        var variant = style == 0 ? null : i
+        Scheduler.yield()
+        if (ticket != __ticket || Style.pins != style) break
+        if (variant != null) Skins.pin(variant)
+        Scheduler.yield()
+        if (ticket != __ticket || Style.pins != style) break
+        set.add(Pin.build(high, variant))
+        if (high) {
+          Scheduler.yield()
+          if (ticket != __ticket || Style.pins != style) break
+          mirrors.add(Pin.build(false, variant))
+        }
+      }
+      if (ticket != __ticket || Style.pins != style || set.count != (style == 0 ? 1 : Skins.variants)) {
+        for (model in set + mirrors) model.release()
+        if (ticket == __ticket) __wanted = null
+        return
+      }
+      for (model in __pins + (__pinMirrors == null ? [] : __pinMirrors)) model.release()
+      __pins = set
+      __pinMirrors = high ? mirrors : null
+      __pinStyle = style
+      __wanted = null
+      gloss_()
+    }
+  }
+
+  static gloss_() {
+    if (!__high) return
+    for (i in 0...__pins.count) {
+      __pins[i].specular = __pins.count > 1 ? Skins.gloss(i) : 0.9
+      __pinMirrors[i].specular = __pins[i].specular
+    }
+  }
+
   static load(high) {
     if (ready) release()
     __high = high
+    __pinStyle = Style.pins
+    __wanted = null
+    __ticket = (__ticket == null ? 0 : __ticket) + 1
     __pins = pinSet_(high)
-    __balls = List.filled(Ball.colors, null)
-    __ballMirrors = List.filled(Ball.colors, null)
+    __balls = List.filled(Ball.colors * Style.balls, null)
+    __ballMirrors = List.filled(Ball.colors * Style.balls, null)
     __holes = Ball.holes(high)
+    Scheduler.add { Skins.marble }
     Neon.begin(high)
     __pinMirrors = high ? pinSet_(false) : null
     __lane = Lane.build(high)
@@ -46,12 +104,7 @@ class Models {
     __aura = Glow.aura()
     __lines = []
     __seen = Glow.count
-    if (high) {
-      for (i in 0...__pins.count) {
-        __pins[i].specular = Skins.pinOn ? Skins.gloss(i) : 0.9
-        __pinMirrors[i].specular = __pins[i].specular
-      }
-    }
+    gloss_()
     __spots = Pin.spots
     __rackShadow = rackShadow_(__spots)
     __racked = false
@@ -120,8 +173,9 @@ class Models {
   }
 
   static tint_(side) {
-    if (!__tints.containsKey(side)) __tints[side] = [Palette.glow(side), Palette.bright(side, 0.6), Palette.bright(side, 0.45), Palette.bright(side, 0.2)]
-    return __tints[side]
+    var key = Palette.slot(side)
+    if (!__tints.containsKey(key)) __tints[key] = [Palette.glow(side), Palette.bright(side, 0.6), Palette.bright(side, 0.45), Palette.bright(side, 0.2)]
+    return __tints[key]
   }
 
   static signSide_ { Tuning.signFollowsPlayer ? Palette.current : 0 }
@@ -136,7 +190,12 @@ class Models {
       __racked = pin.mask != 0 && (p.x - __spots[i].x).abs < 0.002 && (p.z - __spots[i].z).abs < 0.002 && pin.up.y > 0.999
       i = i + 1
     }
-    if (__racked) Draw.blend(__rackShadow, __zero, __zero, __one)
+    if (__racked && Settings.effects) Draw.blend(__rackShadow, __zero, __zero, __one)
+  }
+
+  static menu(view) {
+    Tv.menu(view)
+    Tv.draw()
   }
 
   static screen(result, tick, player, rolls) {
@@ -159,11 +218,9 @@ class Models {
       __spill.tint = Vec4.new(color.x, color.y, color.z, 1)
       Draw.blend(__spill, __zero, __zero, __one)
     }
-    var pull = Glow.beat * 0.6 + Glow.swell * 0.4
-    __aura.tint = Vec4.new(color.x, color.y, color.z, 0.26 - 0.14 * pull)
-    for (side in [-1, 1]) Draw.blend(__aura, Vec3.new(side * (Lane.halfWidth + 0.005), 0.006, 0), __zero, Vec3.new(1.3 - 0.6 * pull, 1, 1))
+    if (Settings.effects) aura_(color)
     if (__halo == null) {
-      if (level > 0) runners_(time, level)
+      if (level > 0 && Settings.effects) runners_(time, level)
       return
     }
     __halo.tint = Vec4.new(color.x, color.y, color.z, party ? 0.75 + 0.25 * (time * 14).sin : 0.8 + 0.14 * (time * 2.2).sin + 0.06 * (time * 13).sin * (time * 7.9).sin)
@@ -189,6 +246,12 @@ class Models {
         seed = seed + 1
       }
     }
+  }
+
+  static aura_(color) {
+    var pull = Glow.beat * 0.6 + Glow.swell * 0.4
+    __aura.tint = Vec4.new(color.x, color.y, color.z, 0.26 - 0.14 * pull)
+    for (side in [-1, 1]) Draw.blend(__aura, Vec3.new(side * (Lane.halfWidth + 0.005), 0.006, 0), __zero, Vec3.new(1.3 - 0.6 * pull, 1, 1))
   }
 
   static runners_(time, level) {
@@ -224,8 +287,10 @@ class Models {
     var k = 0.15 * Glow.beat
     __neon.tint = Vec4.new(glowing.x + (1 - glowing.x) * k, glowing.y + (1 - glowing.y) * k, glowing.z + (1 - glowing.z) * k, 1)
     Draw.model(__neon, __zero)
-    __trim.tint = tint_(Palette.current)[0]
-    Draw.model(__trim, __zero)
+    if (__trim != null) {
+      __trim.tint = tint_(Palette.current)[0]
+      Draw.model(__trim, __zero)
+    }
     var color = tint_(signSide_)[0]
     var core = tint_(signSide_)[3]
     for (i in 0...2) {
@@ -240,8 +305,9 @@ class Models {
   static pin(position) { pin(position, Vec3.zero) }
   static pin(position, rotation) { pin(position, rotation, 0) }
   static pin(position, rotation, index) {
-    var variant = Skins.pinOn ? Skins.variantOf(index) : 0
-    if (Skins.pinOn) rotation = turned_(rotation, index)
+    var worn = __pins.count > 1
+    var variant = worn ? Skins.variantOf(index) : 0
+    if (worn) rotation = turned_(rotation, index)
     if (Tuning.haze > 0) {
       var tint = unfog_(position, Tuning.hazePins)
       __pins[variant].tint = tint
@@ -283,19 +349,38 @@ class Models {
 
   static ball(position) { ball(position, Vec3.zero) }
   static ball(position, rotation) { ball(position, rotation, 0) }
-  static ball(position, rotation, color) {
-    var index = color % Ball.colors
+  static ball_(color, style) {
+    var side = Palette.slot(color) % Ball.colors
+    var index = side * Style.balls + style
     if (__balls[index] == null) {
-      __balls[index] = Ball.build(__high, index)
+      __balls[index] = Ball.build(__high, side, style)
       if (__high) {
         __balls[index].matcap = Wood.matcap
-        __ballMirrors[index] = Ball.build(false, index)
+        __ballMirrors[index] = Ball.build(false, side, style)
       }
     }
+    return index
+  }
+
+  static ball(position, rotation, color) { ball(position, rotation, color, 0) }
+  static ball(position, rotation, color, style) {
+    var index = ball_(color, style)
     if (__high) reflect_(__ballMirrors[index], position, rotation)
     shadow_(position, Ball.radius * 1.15, 0.75)
     Draw.model(__balls[index], position, rotation, __one)
     Draw.model(__holes, position, rotation, __one)
+  }
+
+  static showcase(color, style, turn) {
+    var index = ball_(color, style)
+    var spin = Vec3.new(0.5, turn, 0)
+    var at = Vec3.new(0.98, 1.42, 19.45)
+    var size = Vec3.new(2.2, 2.2, 2.2)
+    Draw.model(__balls[index], at, spin, size)
+    Draw.model(__holes, at, spin, size)
+    var variant = __pins.count > 1 ? 1 : 0
+    __pins[variant].tint = Vec4.white
+    Draw.model(__pins[variant], Vec3.new(-1.1, 1.42, 19.45), Vec3.new(0, turn, 0), Vec3.new(1.9, 1.9, 1.9))
   }
 
   static unfog_(position, keep) {
@@ -313,7 +398,7 @@ class Models {
   static over_(position) { position.y >= 0 && position.x.abs <= Lane.halfWidth && position.z >= 0 && position.z <= Lane.end }
 
   static shadow_(position, radius, strength) {
-    if (over_(position)) Draw.contact(position, radius, strength, 0)
+    if (Settings.effects && over_(position)) Draw.contact(position, radius, strength, 0)
   }
 
   static reflect_(model, position, rotation) {

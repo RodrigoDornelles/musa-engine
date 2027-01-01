@@ -1,9 +1,8 @@
-class Skins {
-  static pinOn { true }
-  static ballOn { false }
+import "config/style" for Style
 
-  static wear { __wear == null ? 0.35 : __wear }
-  static wear=(value) { __wear = Math.clamp(value, 0, 1) }
+class Skins {
+  static pinOn { Style.pins > 0 }
+  static wear { Style.wear }
 
   static variants { 4 }
   static variantOf(index) { [0, 2, 1, 3, 1, 0, 2, 0, 3, 1][index % 10] }
@@ -43,6 +42,7 @@ class Skins {
     var seed = variant * 911 + 17
     var strokes = (level * 90 + level * level * 260).floor
     for (i in 0...strokes) {
+      if (i % 40 == 39 && Scheduler.running) Scheduler.yield()
       var n = seed + i * 7
       var x = noise_(n) * size
       var y = noise_(n + 1) * size
@@ -67,6 +67,7 @@ class Skins {
     for (i in 0..16) shades.add(mix_(base, brown, i / 16))
     var colors = []
     for (y in 0...size) {
+      if (y % 16 == 15 && Scheduler.running) Scheduler.yield()
       var foot = Math.clamp(1 - y / 24, 0, 1) * level * 0.4
       for (x in 0...size) {
         var i = y * size + x
@@ -91,10 +92,11 @@ class Skins {
     }
   }
 
-  static ball {
+  static marble {
     if (__ball == null) {
       var colors = []
       for (y in 0...64) {
+        if (y % 4 == 3 && Scheduler.running) Scheduler.yield()
         var up = (y + 0.5) / 32 - 1
         var ring = Math.sqrt(Math.max(0, 1 - up * up))
         for (x in 0...128) {
@@ -106,10 +108,8 @@ class Skins {
           var mix = Math.clamp(0.5 + 0.8 * flow, 0, 1)
           var vein = Math.max(0, 1 - Math.sin(pz * 5 - up * 4 + warp * 4.5).abs / 0.22)
           var cyan = Math.max(0, wave_(px * 3 + 2, up * 3 - 1, pz * 3) - 0.25)
-          var r = 0.04 + 0.34 * mix + vein * 0.62
-          var g = 0.08 + 0.01 * mix + cyan * 0.6 + vein * 0.6
-          var b = 0.42 + 0.1 * mix + cyan * 0.35 + vein * 0.45
-          colors.add(Vec4.new(Math.min(1, r), Math.min(1, g), Math.min(1, b), 1))
+          var shade = Math.min(1, 0.28 + 0.52 * mix + vein * 0.55 + cyan * 0.35)
+          colors.add(Vec4.new(shade, shade, shade, 1))
         }
       }
       __ball = Texture.pixels(128, 64, colors)

@@ -8,10 +8,11 @@ class Ball {
   static mass { 6.35 }
 
   static colors { Palette.sides }
-  static color(index) { Palette.ball(index) }
+  static color(index) { Palette.swatch(index) }
 
   static build(high) { build(high, 0) }
-  static build(high, index) {
+  static build(high, index) { build(high, index, 0) }
+  static build(high, index, style) {
     var edge = 0.2.acos
     var polar = []
     var cap = high ? 7 : 4
@@ -24,15 +25,13 @@ class Ball {
       var pole = i == 0 || i == polar.count - 1
       profile.add([Math.cos(polar[i]) * radius, pole ? 0 : Math.sin(polar[i]) * radius])
     }
-    var body = Vec4.new(0.11, 0.11, 0.135, 1)
-    var band = color(index)
+    var dark = Vec4.new(0.11, 0.11, 0.135, 1)
+    var body = style == 0 ? dark : color(index)
+    var band = style == 1 ? dark : color(index)
     var shape = Shape.new()
-    if (Skins.ballOn) {
-      body = Vec4.white
-      shape.wrap = radius * 2
-    }
+    if (style == 2) shape.wrap = radius * 2
     shape.revolve(profile, high ? 24 : 16, Fn.new {|i| i >= cap && i < cap + belt ? band : body }, Vec3.new(0.5, 0.8, 0.33))
-    return Skins.ballOn ? shape.model(Skins.ball) : shape.model()
+    return style == 2 ? shape.model(Skins.marble) : shape.model()
   }
 
   static holes(high) {

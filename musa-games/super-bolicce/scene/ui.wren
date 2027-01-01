@@ -32,10 +32,19 @@ class Ui {
     var fill = focused ? Vec4.new(Palette.neon.x * 0.62, Palette.neon.y * 0.62, Palette.neon.z * 0.62, 0.96) : Vec4.new(0.05, 0.05, 0.07, 0.9)
     rect(left, y, width, height, edge)
     rect(left + 0.003, y + 0.005, width - 0.006, height - 0.01, fill)
-    var size = height * 0.52
+    var size = height * 0.6
     var face = font(size)
     var top = y_(y) + ((y_(height) - face.lineHeight) / 2).floor
     Draw.text(face, label, x_(x) - (face.width(label) / 2).floor, top, focused ? white : dim)
+  }
+
+  static off(label, x, y, width, height, focused) {
+    var left = x - width / 2
+    rect(left, y, width, height, focused ? Vec4.new(0.62, 0.6, 0.68, 1) : Vec4.new(0.2, 0.2, 0.24, 1))
+    rect(left + 0.003, y + 0.005, width - 0.006, height - 0.01, Vec4.new(0.05, 0.05, 0.07, 0.94))
+    var face = font(height * 0.6)
+    var top = y_(y) + ((y_(height) - face.lineHeight) / 2).floor
+    Draw.text(face, label, x_(x) - (face.width(label) / 2).floor, top, Vec4.new(0.42, 0.4, 0.46, 1))
   }
 
   static veil(clock) {

@@ -11,5 +11,7 @@ class Neon {
   static trim { __trim }
   static spill { __spill }
 
-  static models() { [__solid.model(), __spill == null ? null : __spill.model(), __trim.model()] }
+  static models() { [model_(__solid), model_(__spill), model_(__trim)] }
+
+  static model_(shape) { shape == null || shape.count == 0 ? null : shape.model() }
 }

@@ -27,6 +27,16 @@ class Match {
   }
 
   state { _state }
+  feed(value) { _fed = value }
+  remote=(value) { _remote = value }
+  verdict=(value) { _verdict = value }
+  standingMask {
+    var out = 0
+    for (i in 0...10) {
+      if (_standing[i]) out = out | (1 << i)
+    }
+    return out
+  }
   player { _player }
   players { _rolls.count }
   teams { _teams }
@@ -106,6 +116,8 @@ class Match {
     _quiet = 0
     _changed = _rolls.count > 1
     _skipped = false
+    _fed = null
+    _verdict = null
     _split = null
     _leave = null
     _streak = 0
@@ -172,7 +184,8 @@ class Match {
       enter_(_state - 1)
       events.add("cancel")
     } else if (accept) {
-      _values[step] = Bars.lock(step, _t)
+      _values[step] = _fed == null ? Bars.lock(step, _t) : _fed
+      _fed = null
       events.add("confirm")
       if (_state < Turn.spin) {
         enter_(_state + 1)
@@ -215,12 +228,13 @@ class Match {
     _t = _t + 1
     _quiet = _table.quiet(_standing) ? _quiet + 1 : 0
     if (_quiet < Tuning.quietTicks && _t < Tuning.settleTicks) return
+    if (_remote == true && _verdict == null) return
     var before = 0
     var down = 0
     for (i in 0...10) {
       if (!_standing[i]) continue
       before = before + 1
-      if (_table.fallen(i)) {
+      if (_verdict == null ? _table.fallen(i) : _verdict[0] & (1 << i) == 0) {
         _standing[i] = false
         down = down + 1
       }
@@ -232,7 +246,10 @@ class Match {
     } else {
       _result = down == 0 ? "miss" : "%(down)"
     }
+    if (_verdict != null) _gutter = _verdict[1]
     _field = down == 0 && !_fresh && _split != null && _gutter == 0 && _cross != null && between_(_cross)
+    if (_verdict != null) _field = _verdict[2] == 1
+    _verdict = null
     _newRack = down == before
     if (_fresh) _split = Split.name(_standing)
     events.add(_result)

@@ -7,14 +7,14 @@ class Stakes {
   static title(streak) {
     if (streak == 2) return "DOUBLE!"
     if (streak == 3) return "TURKEY!"
-    if (streak > 3) return "%(streak) SEGUIDOS!"
+    if (streak > 3) return I18n.t("{0} IN A ROW!", [streak])
     return "STRIKE!"
   }
 
   static run(streak) {
     if (streak < 2) return null
     if (streak >= 12) return "PERFECT GAME"
-    if (streak > 6) return "%(streak) SEGUIDOS"
+    if (streak > 6) return I18n.t("{0} IN A ROW", [streak])
     return ["DOUBLE", "TURKEY", "HAMBONE", "FIVE-BAGGER", "SIX PACK"][streak - 2]
   }
 
@@ -65,9 +65,10 @@ class Stakes {
     return null
   }
 
-  static name(teams, side) { teams == 0 ? "J%(side + 1)" : "TIME %(Teams.name(side))" }
+  static name(teams, side) { teams == 0 ? I18n.t("P{0}", [Teams.number(side) + 1]) : I18n.t("TEAM {0}", [Teams.name(side)]) }
 
-  static pick_(turn, phrases) { phrases[turn % phrases.count] }
+  static pick_(turn, phrases) { I18n.t(phrases[turn % phrases.count]) }
+  static pick_(turn, phrases, args) { I18n.t(phrases[turn % phrases.count], args) }
 
   static blanks_(rolls) {
     var count = 0
@@ -103,10 +104,10 @@ class Stakes {
     if (rival != null) {
       if (mine > reach) {
         settled = true
-        parts.add(pick_(turn, ["JÁ ESTÁ GANHO", "PODE COMEMORAR"]))
+        parts.add(pick_(turn, ["ALREADY WON", "START CELEBRATING"]))
       } else if (sum_(all, teams, side, high) < best) {
         settled = true
-        parts.add(pick_(turn, ["AGORA É PELA HONRA", "SÓ PELA DIVERSÃO"]))
+        parts.add(pick_(turn, ["NOW IT'S FOR HONOR", "JUST FOR FUN NOW"]))
       } else if (best > 0 && mine <= best) {
         var flip = flip_(list, turn, mine, best)
         if (flip != null) parts.add(flip)
@@ -114,15 +115,15 @@ class Stakes {
     }
     var whole = fresh(list)
     var pins = standing(list)
-    if (!whole && pins == 1) parts.add(pick_(turn, ["FALTA 1 PINO PRO SPARE", "UM PINO PRO SPARE", "SPARE A 1 PINO"]))
+    if (!whole && pins == 1) parts.add(pick_(turn, ["1 PIN LEFT FOR THE SPARE", "ONE PIN TO SPARE", "SPARE IS 1 PIN AWAY"]))
     var streak = whole ? Score.streak(list) : 0
-    if (streak == 1) parts.add(pick_(turn, ["VALE O DOUBLE", "OUTRO E É DOUBLE"]))
-    if (streak == 2) parts.add(pick_(turn, ["VALE O TURKEY", "TURKEY À VISTA"]))
-    if (streak > 2) parts.add(pick_(turn, ["VALE O %(streak + 1)º SEGUIDO", "%(streak) SEGUIDOS. MAIS UM?"]))
+    if (streak == 1) parts.add(pick_(turn, ["DOUBLE ON THE LINE", "ONE MORE FOR A DOUBLE"]))
+    if (streak == 2) parts.add(pick_(turn, ["TURKEY ON THE LINE", "TURKEY IN SIGHT"]))
+    if (streak > 2) parts.add(pick_(turn, ["STRIKE {0} IN A ROW ON THE LINE", "{1} IN A ROW. ONE MORE?"], [streak + 1, streak]))
     var blanks = blanks_(list)
-    if (blanks >= 2) parts.add(pick_(turn, ["%(blanks) BOLAS EM BRANCO", "OS PINOS AGRADECEM", "HORA DE ACORDAR"]))
+    if (blanks >= 2) parts.add(pick_(turn, ["{0} EMPTY BALLS", "THE PINS SAY THANKS", "TIME TO WAKE UP"], [blanks]))
     if (rival != null && !settled) {
-      if (Score.currentFrame(list) == 9 && (mine - best).abs <= close) parts.add(pick_(turn, ["HORA DA VERDADE", "ÚLTIMO FRAME: VALE TUDO"]))
+      if (Score.currentFrame(list) == 9 && (mine - best).abs <= close) parts.add(pick_(turn, ["MOMENT OF TRUTH", "LAST FRAME: ALL OR NOTHING"]))
       if (best > 0 || mine - best > close) parts.add(standing_(turn, teams, side, rival, mine - best))
     }
     return parts.take(3).toList
@@ -131,20 +132,20 @@ class Stakes {
   static flip_(list, turn, mine, best) {
     var pins = needed(list, mine, best)
     if (pins == null) return null
-    if (pins == 1 && mine == best) return pick_(turn, ["1 PINO DESEMPATA", "UM PINO DECIDE"])
-    if (pins == 1) return pick_(turn, ["1 PINO VIRA O JOGO", "UM PINO E VOCÊ PASSA", "SÓ 1 PINO PRA VIRAR"])
+    if (pins == 1 && mine == best) return pick_(turn, ["1 PIN BREAKS THE TIE", "ONE PIN DECIDES"])
+    if (pins == 1) return pick_(turn, ["1 PIN TURNS THE GAME", "ONE PIN AND YOU PASS", "JUST 1 PIN TO TURN IT"])
     if (pins == standing(list)) {
-      if (fresh(list)) return pick_(turn, ["STRIKE VIRA O JOGO", "SÓ O STRIKE VIRA", "STRIKE PASSA NA FRENTE"])
-      return pick_(turn, ["SPARE TE COLOCA NA FRENTE", "O SPARE VIRA O JOGO", "FECHA O SPARE E PASSA"])
+      if (fresh(list)) return pick_(turn, ["A STRIKE TURNS THE GAME", "ONLY A STRIKE TURNS IT", "STRIKE TAKES THE LEAD"])
+      return pick_(turn, ["A SPARE PUTS YOU AHEAD", "THE SPARE TURNS THE GAME", "CLOSE THE SPARE AND PASS"])
     }
-    return pick_(turn, ["%(pins) PINOS VIRAM O JOGO", "%(pins) PINOS PRA VIRAR", "DERRUBE %(pins) E PASSE"])
+    return pick_(turn, ["{0} PINS TURN THE GAME", "{0} PINS TO TURN IT", "DROP {0} AND PASS"], [pins])
   }
 
   static standing_(turn, teams, side, rival, gap) {
     var other = name(teams, rival)
-    if (gap < 0) return pick_(turn, ["%(-gap) ATRÁS DE %(other)", "%(other) NA FRENTE POR %(-gap)"])
-    if (gap == 0) return pick_(turn, ["EMPATADO COM %(other)", "TUDO IGUAL COM %(other)"])
-    if (gap <= close) return pick_(turn, ["%(other) NA COLA  +%(gap)", "%(other) NA SUA COLA  +%(gap)"])
-    return pick_(turn, ["%(name(teams, side)) LIDERA POR %(gap)", "%(name(teams, side)) SOBRANDO  +%(gap)"])
+    if (gap < 0) return pick_(turn, ["{0} BEHIND {1}", "{1} AHEAD BY {0}"], [-gap, other])
+    if (gap == 0) return pick_(turn, ["TIED WITH {0}", "ALL SQUARE WITH {0}"], [other])
+    if (gap <= close) return pick_(turn, ["{1} CLOSE BEHIND  +{0}", "{1} ON YOUR TAIL  +{0}"], [gap, other])
+    return pick_(turn, ["{1} LEADS BY {0}", "{1} RUNNING AWAY  +{0}"], [gap, name(teams, side)])
   }
 }

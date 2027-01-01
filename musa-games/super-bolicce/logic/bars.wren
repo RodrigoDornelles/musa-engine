@@ -21,6 +21,8 @@ class Bars {
     return tri * range_(step)
   }
 
+  static dead { Tuning.spinDeadZone - 0.005 }
+
   static lock(step, t) {
     var value = (value(step, t) * 100).round / 100
     if (step == 3 && value.abs < Tuning.spinDeadZone) return 0

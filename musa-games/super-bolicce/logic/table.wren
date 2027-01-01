@@ -67,7 +67,7 @@ class Table {
   keep(standing) {
     for (i in 0..._pins.count) {
       var pin = _pins[i]
-      var p = pin.position
+      var p = fallen(i) ? Dimensions.pinSpots[i] : pin.position
       if (standing[i]) {
         place_(pin, standing_(p.x, p.z), 7)
       } else {

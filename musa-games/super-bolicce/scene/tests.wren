@@ -6,6 +6,8 @@ class TestScene is Scene {
   }
 
   setup() {
+    I18n.load("i18n")
+    I18n.language = "pt-BR"
     _failures = ScoreTests.run()
     for (failure in _failures) Engine.log("score test FAIL %(failure)")
     Engine.log("score tests: %(ScoreTests.count) checks, %(_failures.count) failures")

@@ -1,0 +1,462 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "LOCAL"
+msgstr ""
+
+msgid "MULTIPLAYER"
+msgstr ""
+
+msgid "OPTIONS"
+msgstr ""
+
+msgid "BACK"
+msgstr ""
+
+msgid "INDIVIDUAL"
+msgstr ""
+
+msgid "{0} TEAMS"
+msgstr ""
+
+msgid "PLAYERS    {0}"
+msgstr ""
+
+msgid "CREATE ROOM"
+msgstr ""
+
+msgid "REFRESH"
+msgstr ""
+
+msgid "GRAPHICS    {0}"
+msgstr ""
+
+msgid "LANGUAGE    {0}"
+msgstr ""
+
+msgid "AUTOMATIC"
+msgstr ""
+
+msgid "LOW"
+msgstr ""
+
+msgid "MEDIUM"
+msgstr ""
+
+msgid "HIGH"
+msgstr ""
+
+msgid "ROOMS"
+msgstr ""
+
+msgid "ROOM"
+msgstr ""
+
+msgid "Could not create the room"
+msgstr ""
+
+msgid "Could not join the room"
+msgstr ""
+
+msgid "Connection lost"
+msgstr ""
+
+msgid "Connecting..."
+msgstr ""
+
+msgid "Loading..."
+msgstr ""
+
+msgid "Could not read the list"
+msgstr ""
+
+msgid "No rooms yet"
+msgstr ""
+
+msgid "D-pad chooses     A confirms     B back"
+msgstr ""
+
+msgid "P{0}"
+msgstr ""
+
+msgid "{0}-P{1}"
+msgstr ""
+
+msgid "TEAM {0}"
+msgstr ""
+
+msgid "{0} IN A ROW!"
+msgstr ""
+
+msgid "{0} IN A ROW"
+msgstr ""
+
+msgid "ALREADY WON"
+msgstr ""
+
+msgid "START CELEBRATING"
+msgstr ""
+
+msgid "NOW IT'S FOR HONOR"
+msgstr ""
+
+msgid "JUST FOR FUN NOW"
+msgstr ""
+
+msgid "1 PIN LEFT FOR THE SPARE"
+msgstr ""
+
+msgid "ONE PIN TO SPARE"
+msgstr ""
+
+msgid "SPARE IS 1 PIN AWAY"
+msgstr ""
+
+msgid "DOUBLE ON THE LINE"
+msgstr ""
+
+msgid "ONE MORE FOR A DOUBLE"
+msgstr ""
+
+msgid "TURKEY ON THE LINE"
+msgstr ""
+
+msgid "TURKEY IN SIGHT"
+msgstr ""
+
+msgid "STRIKE {0} IN A ROW ON THE LINE"
+msgstr ""
+
+msgid "{1} IN A ROW. ONE MORE?"
+msgstr ""
+
+msgid "{0} EMPTY BALLS"
+msgstr ""
+
+msgid "THE PINS SAY THANKS"
+msgstr ""
+
+msgid "TIME TO WAKE UP"
+msgstr ""
+
+msgid "MOMENT OF TRUTH"
+msgstr ""
+
+msgid "LAST FRAME: ALL OR NOTHING"
+msgstr ""
+
+msgid "1 PIN BREAKS THE TIE"
+msgstr ""
+
+msgid "ONE PIN DECIDES"
+msgstr ""
+
+msgid "1 PIN TURNS THE GAME"
+msgstr ""
+
+msgid "ONE PIN AND YOU PASS"
+msgstr ""
+
+msgid "JUST 1 PIN TO TURN IT"
+msgstr ""
+
+msgid "A STRIKE TURNS THE GAME"
+msgstr ""
+
+msgid "ONLY A STRIKE TURNS IT"
+msgstr ""
+
+msgid "STRIKE TAKES THE LEAD"
+msgstr ""
+
+msgid "A SPARE PUTS YOU AHEAD"
+msgstr ""
+
+msgid "THE SPARE TURNS THE GAME"
+msgstr ""
+
+msgid "CLOSE THE SPARE AND PASS"
+msgstr ""
+
+msgid "{0} PINS TURN THE GAME"
+msgstr ""
+
+msgid "{0} PINS TO TURN IT"
+msgstr ""
+
+msgid "DROP {0} AND PASS"
+msgstr ""
+
+msgid "{0} BEHIND {1}"
+msgstr ""
+
+msgid "{1} AHEAD BY {0}"
+msgstr ""
+
+msgid "TIED WITH {0}"
+msgstr ""
+
+msgid "ALL SQUARE WITH {0}"
+msgstr ""
+
+msgid "{1} CLOSE BEHIND  +{0}"
+msgstr ""
+
+msgid "{1} ON YOUR TAIL  +{0}"
+msgstr ""
+
+msgid "{1} LEADS BY {0}"
+msgstr ""
+
+msgid "{1} RUNNING AWAY  +{0}"
+msgstr ""
+
+msgid "WAIT, {0}"
+msgstr ""
+
+msgid "POSITION"
+msgstr ""
+
+msgid "ANGLE"
+msgstr ""
+
+msgid "POWER"
+msgstr ""
+
+msgid "SPIN"
+msgstr ""
+
+msgid "A locks  ·  B back"
+msgstr ""
+
+msgid "curve"
+msgstr ""
+
+msgid "PAUSE"
+msgstr ""
+
+msgid "CONTINUE"
+msgstr ""
+
+msgid "GUTTER"
+msgstr ""
+
+msgid "MISS"
+msgstr ""
+
+msgid "1 PIN"
+msgstr ""
+
+msgid "{0} PINS"
+msgstr ""
+
+msgid "STREAK BROKEN"
+msgstr ""
+
+msgid "GAME OVER"
+msgstr ""
+
+msgid "TIE"
+msgstr ""
+
+msgid "WINNER"
+msgstr ""
+
+msgid "POINTS"
+msgstr ""
+
+msgid "{0} POINTS"
+msgstr ""
+
+msgid "CONTINUE · {0}"
+msgstr ""
+
+msgid "NO"
+msgstr ""
+
+msgid "MENU"
+msgstr ""
+
+msgid "SCORES"
+msgstr ""
+
+msgid "{0} WINS!"
+msgstr ""
+
+msgid "FRAME {0} of 10"
+msgstr ""
+
+msgid "PLAY AGAIN"
+msgstr ""
+
+msgid "CUSTOMIZE"
+msgstr ""
+
+msgid "SEARCH ROOM"
+msgstr ""
+
+msgid "START"
+msgstr ""
+
+msgid "LEAVE"
+msgstr ""
+
+msgid "READY"
+msgstr ""
+
+msgid "NOT READY"
+msgstr ""
+
+msgid "OLD PINS"
+msgstr ""
+
+msgid "NEW PINS"
+msgstr ""
+
+msgid "STRIPE"
+msgstr ""
+
+msgid "SOLID"
+msgstr ""
+
+msgid "MARBLE"
+msgstr ""
+
+msgid "Waiting for players"
+msgstr ""
+
+msgid "Teams are unbalanced"
+msgstr ""
+
+msgid "Waiting for everyone to be ready"
+msgstr ""
+
+msgid "Ready to start"
+msgstr ""
+
+msgid "Waiting for the host"
+msgstr ""
+
+msgid "No in-game rooms here"
+msgstr ""
+
+msgid "Use the RetroArch Netplay menu"
+msgstr ""
+
+msgid "Leave from the RetroArch Netplay menu"
+msgstr ""
+
+msgid "YOU"
+msgstr ""
+
+msgid "GIVE UP"
+msgstr ""
+
+msgid "YES, GIVE UP"
+msgstr ""
+
+msgid "GIVE UP THE MATCH?"
+msgstr ""
+
+msgid "BACK TO ROOM"
+msgstr ""
+
+msgid "A player left the match"
+msgstr ""
+
+msgid "A player gave up"
+msgstr ""
+
+msgid "LET'S ROLL!"
+msgstr ""
+
+msgid "CREDITS"
+msgstr ""
+
+msgid "EXIT"
+msgstr ""
+
+msgid "SOLO MATCH"
+msgstr ""
+
+msgid "ONLINE"
+msgstr ""
+
+msgid "YES, EXIT"
+msgstr ""
+
+msgid "Close the game?"
+msgstr ""
+
+msgid "BALL    {0}"
+msgstr ""
+
+msgid "LIKE-NEW PINS"
+msgstr ""
+
+msgid "WORN PINS"
+msgstr ""
+
+msgid "CONTROLLER {0}"
+msgstr ""
+
+msgid "A: next mode"
+msgstr ""
+
+msgid "A: next player count"
+msgstr ""
+
+msgid "3 teams play with 6"
+msgstr ""
+
+msgid "A: I am ready"
+msgstr ""
+
+msgid "A: not ready yet"
+msgstr ""
+
+msgid "A: start the match"
+msgstr ""
+
+msgid "A: leave the room"
+msgstr ""
+
+msgid "A: go back"
+msgstr ""
+
+msgid "SWAP TEAMS"
+msgstr ""
+
+msgid "SWAP COLORS"
+msgstr ""
+
+msgid "CANCEL"
+msgstr ""
+
+msgid "PICKED"
+msgstr ""
+
+msgid "HOST"
+msgstr ""
+
+msgid "A: choose two players to trade teams"
+msgstr ""
+
+msgid "A: choose two players to trade colors"
+msgstr ""
+
+msgid "A: keep the teams"
+msgstr ""
+
+msgid "A: keep the colors"
+msgstr ""
+
+msgid "A: pick the first player"
+msgstr ""
+
+msgid "A: trade the two"
+msgstr ""
+
+msgid "A: pick this one instead"
+msgstr ""

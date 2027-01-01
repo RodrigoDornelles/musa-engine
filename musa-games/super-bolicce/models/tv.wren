@@ -31,8 +31,12 @@ class Tv {
     return __canvas
   }
 
+  static eye { Vec3.new(0, 1.75, 15.9) }
+  static look { Vec3.new(0, 1.5, z) }
+
   static build() {
     var screen = canvas
+    __menuKey = null
     __models = [
       quad_(screen, 0, 256, 1),
       quad_(screen, 0, 192, 0.75),
@@ -84,38 +88,39 @@ class Tv {
 
   static label_(result, gutter) {
     if (result == null) return ""
-    if (result == "miss" && gutter) return "CANALETA"
+    if (result == "miss" && gutter) return I18n.t("GUTTER")
     if (result == "strike") return "STRIKE!"
     if (result == "spare") return "SPARE!"
-    if (result == "miss") return "NADA"
-    return result == "1" ? "1 PINO" : "%(result) PINOS"
+    if (result == "miss") return I18n.t("MISS")
+    return result == "1" ? I18n.t("1 PIN") : I18n.t("{0} PINS", [result])
   }
 
   static slideTicks_ { 8 }
   static slides_ { 3 }
 
   static paint(result, tick, player, view) {
-    var menu = player == null
+    if (__menuKey != null) __painted = false
+    __menuKey = null
     var waiting = result != null && tick < 0
     __shake = waiting ? (view["frame"] % 2 == 0 ? 1 : 2) : 0
-    var split = menu ? null : view["split"]
+    var split = view["split"]
     var converted = result == "spare" && split != null
     var big = result == "strike" || result == "spare"
-    var streak = menu ? 0 : view["streak"]
+    var streak = view["streak"]
     var party = !waiting && result != null && result != "over" && tick < view["party"]
     var ceremony = !waiting && result == "over" && view["celebrating"]
     var slide = party || ceremony ? (tick / slideTicks_).floor.min(slides_) : slides_
-    var first = menu ? view["focus"] : Score.signature(view["rolls"])
+    var first = Score.signature(view["rolls"])
     var second = view["teams"]
-    var third = menu ? view["players"] : view["focus"]
-    var fourth = menu ? view["quality"] : view["gutter"]
+    var third = view["focus"]
+    var fourth = view["gutter"]
     var frame = view["frame"]
-    var stake = menu || result != null ? "" : view["stake"]
-    var lit = menu || waiting ? null : view["pins"]
-    var choice = menu || waiting || result == null || result == "over" ? null : view["choice"]
+    var stake = result != null ? "" : view["stake"]
+    var lit = waiting ? null : view["pins"]
+    var choice = waiting || result == null || result == "over" ? null : view["choice"]
     var following = choice == null ? null : view["next"]
     var call = ""
-    if (!menu && !waiting && result == null) {
+    if (!waiting && result == null) {
       var leave = view["leave"]
       var key = Score.signature(view["rolls"]) * 8 + player
       if (__key != key || __leave != leave) __text = call_(player, view)
@@ -124,7 +129,7 @@ class Tv {
       call = __text
     }
     var mode = "full"
-    if (menu || ceremony) {
+    if (ceremony) {
       mode = "low"
     } else if (result == null) {
       mode = "line"
@@ -166,12 +171,10 @@ class Tv {
       if (waiting) {
         screen.clear(back)
         faixa_(screen, 160)
-      } else if (menu) {
-        menu_(screen, view)
       } else if (ceremony) {
         ceremony_(screen, view["rolls"], view["teams"], slide)
       } else if (party) {
-        var note = view["broken"] ? "SEQUÊNCIA QUEBRADA" : null
+        var note = view["broken"] ? I18n.t("STREAK BROKEN") : null
         var text = view["fieldGoal"] ? "FIELD GOAL" : label_(result, fourth)
         var over = null
         if (result == "strike") {
@@ -188,15 +191,12 @@ class Tv {
       } else if (result == null) {
         turn_(screen, player, view["rolls"], view["teams"], view["leave"] == null ? Stakes.run(streak) : null, lit)
       } else {
-        board_(screen, result, player, view["rolls"], view["teams"], view["focus"])
+        board_(screen, result, player, view["rolls"], view["teams"], view["focus"], view["online"])
       }
       if (choice != null) prompt_(screen, choice, following)
     }
     if (!moved) return
-    if (menu) {
-      grid_(__low, frame)
-      names_(__low, view["teams"], view["players"])
-    } else if (ceremony) {
+    if (ceremony) {
       grid_(__low, frame)
       bulbs_(__low, frame)
     } else if (call != "") {
@@ -318,7 +318,7 @@ class Tv {
     var solo = rolls.count == 1
     var tie = winners.count > 1
     var points = Teams.total(rolls, teams, winners[0])
-    var headline = solo ? "FIM DE JOGO" : (tie ? "EMPATE" : "VENCEU")
+    var headline = I18n.t(solo ? "GAME OVER" : (tie ? "TIE" : "WINNER"))
     var name = solo ? "%(points)" : winners.map {|side| Stakes.name(teams, side) }.join("  ")
     var x = 256 - (slides_ - slide) * 170
     sky_(screen, 192)
@@ -326,7 +326,7 @@ class Tv {
     faixa_(screen, 150)
     center_(screen, __title, headline, 256, 4, soft)
     chrome_(screen, name, x, 34, 112)
-    var foot = solo ? "PONTOS" : "%(points) PONTOS"
+    var foot = solo ? I18n.t("POINTS") : I18n.t("{0} POINTS", [points])
     var span = __title.width(foot).ceil + 32
     screen.rect(256 - (span / 2).floor, 150, span, 36, back)
     center_(screen, __title, foot, 256, middle_(__title, 150, 36), tie || solo ? soft : Palette.of(winners[0]))
@@ -383,47 +383,148 @@ class Tv {
   static center_(screen, font, text, x, y, color) { screen.text(font, text, (x - font.width(text) / 2).floor, y, color) }
   static middle_(font, y, h) { y + ((h - font.lineHeight) / 2).floor }
 
-  static button_(screen, font, label, x, y, w, h, focused, idle, ink) {
-    screen.rect(x, y, w, h, focused ? neon : line)
-    screen.rect(x + 2, y + 2, w - 4, h - 4, focused ? Vec4.new(0.5, 0.02, 0.6, 1) : idle)
-    center_(screen, font, label, x + w / 2, middle_(font, y, h), ink)
-  }
-
   static logo_(screen, y, scale, grow, color) {
     for (r in Logo.rects) screen.rect(256 + (r[0] - 160) * scale - grow, y + (r[1] - 100) * scale - grow, r[2] * scale + grow * 2, r[3] * scale + grow * 2, color)
   }
 
-  static menu_(screen, view) {
-    var focus = view["focus"]
-    var teams = view["teams"]
-    var players = view["players"]
-    var quality = view["quality"]
-    sky_(screen, 192)
-    sun_(screen, 192, 186, 0.85)
-    logo_(screen, 24, 0.42, 3, back)
-    logo_(screen, 24, 0.42, 0, soft)
-    var items = ["JOGAR", "MODO    %(Teams.label(teams))", "JOGADORES    %(players)", "GRÁFICOS    %(quality)"]
-    for (i in 0...items.count) {
-      var text = focus == i && i > 0 ? "<  %(items[i])  >" : items[i]
-      button_(screen, __row, text, 66, 48 + i * 36, 380, 33, focus == i, Vec4.new(0.035, 0.02, 0.05, 0.86), soft)
+  static setting_(screen, horizon, radius) {
+    var y = horizon - radius
+    while (y < horizon) {
+      var drop = horizon - y
+      var half = (radius * radius - drop * drop).max(0).sqrt.floor
+      var t = 1 - drop / radius
+      var gap = (t > 0.64 && t < 0.68) || (t > 0.77 && t < 0.83) || (t > 0.9 && t < 0.95)
+      if (!gap) screen.rect(256 - half, y, half * 2, 3, Vec4.new(1, 0.74 - 0.56 * t, 0.2 + 0.5 * t, 1))
+      y = y + 3
     }
   }
 
-  static names_(screen, teams, players) {
-    var parts = []
-    for (side in 0...(teams == 0 ? players : teams)) {
-      var names = Teams.tag(side, 0)
-      if (teams > 0) names = "%(Teams.name(side)): " + Teams.members(players, teams, side).map {|i| Teams.tag(i, 0) }.join(" ")
-      parts.add(names)
+  static palm_(screen, x, base, reach, lean) { palm_(screen, x, base, reach, lean, Vec4.new(0.035, 0.008, 0.07, 1)) }
+
+  static palm_(screen, x, base, reach, lean, color) {
+    for (i in 0...reach) {
+      if (i % 3 == 0) {
+        var k = i / reach
+        screen.rect(x + (lean * k * k).floor - 3, base - i - 3, (8 - 3 * k).floor, 3, color)
+      }
     }
-    var gap = teams == 0 ? 22 : 36
-    var span = -gap
-    for (part in parts) span = span + __sum.width(part) + gap
-    var x = 256 - (span / 2).floor
-    screen.rect(x - 14, 24, span + 28, 30, back)
-    for (side in 0...parts.count) {
-      left_(screen, __sum, parts[side], x, middle_(__sum, 24, 30), Palette.of(side))
-      x = x + __sum.width(parts[side]) + gap
+    var cx = x + lean
+    var cy = base - reach
+    for (frond in [[-46, 10], [-36, -12], [-12, -24], [16, -22], [40, -8], [46, 14]]) {
+      for (i in 0...18) {
+        var k = i / 17
+        var size = (7 - 5 * k).floor
+        screen.rect(cx + (frond[0] * k).floor, cy + (frond[1] * k + 14 * k * k).floor, size + 2, size, color)
+      }
+    }
+  }
+
+  static menu(view) {
+    __shake = 0
+    var root = view["title"] == null
+    var mode = root ? "low" : "full"
+    var changed = __menuKey != view["key"] || __mode != mode
+    var moved = root && (changed || __drawn != view["frame"])
+    if (changed) page_(canvas, view)
+    if (moved) {
+      grid_(__low, view["frame"])
+      items_(__low, view["items"], 192)
+    }
+    __menuKey = view["key"]
+    __mode = mode
+    __drawn = view["frame"]
+  }
+
+  static page_(screen, view) {
+    var title = view["title"]
+    if (title == null) {
+      sky_(screen, 192)
+      setting_(screen, 192, 130)
+      palm_(screen, 44, 192, 118, 18)
+      palm_(screen, 468, 192, 118, -18)
+      palm_(screen, 96, 192, 66, -10)
+      palm_(screen, 416, 192, 66, 10)
+      logo_(screen, 62, 0.8, 5, back)
+      logo_(screen, 62, 0.8, 0, soft)
+      items_(screen, view["items"], 0)
+      return
+    }
+    screen.clear(night)
+    sun_(screen, 256, 150, 0.3)
+    var shade = Vec4.new(0.3, 0.07, 0.42, 1)
+    palm_(screen, 40, 256, 150, 18, shade)
+    palm_(screen, 472, 256, 150, -18, shade)
+    palm_(screen, 100, 256, 86, -10, shade)
+    palm_(screen, 412, 256, 86, 10, shade)
+    screen.rect(0, 0, width, 38, Vec4.new(0.094, 0.031, 0.157, 1))
+    left_(screen, __title, title, 14, middle_(__title, 0, 38), Vec4.white)
+    var status = view["status"]
+    if (status != null) {
+      var font = __title.width(title) + __sum.width(status) > 460 ? __small : __sum
+      right_(screen, font, status, 498, middle_(font, 0, 38), faint)
+    }
+    stripes_(screen, 38)
+    var notes = view["notes"]
+    if (notes != null) {
+      var y = 62
+      for (text in notes) {
+        var font = __row.width(text) > 492 ? __sum : __row
+        center_(screen, font, text, 256, middle_(font, y, 30), soft)
+        y = y + 30
+      }
+    }
+    var table = view["table"]
+    if (table != null) table_(screen, table)
+    items_(screen, view["items"], 0)
+  }
+
+  static table_(screen, table) {
+    for (head in table[0]) {
+      var r = head[2]
+      screen.rect(r[0], r[1] + 17, r[2], 2, Palette.of(head[1]))
+      center_(screen, __sum, head[0], r[0] + r[2] / 2, middle_(__sum, r[1], 18), Palette.of(head[1]))
+    }
+    for (cell in table[1]) {
+      var r = cell[6]
+      var x = r[0]
+      var y = r[1]
+      var w = r[2]
+      var h = r[3]
+      var base = Vec4.new(0.102, 0.043, 0.165, 1)
+      round_(screen, x, y, w, h, 5, cell[4] ? pink : (cell[7] ? cyan : base))
+      if (cell[7] && !cell[4]) round_(screen, x + 2, y + 2, w - 4, h - 4, 3, base)
+      round_(screen, x + 4, y + 2, 34, h - 4, 4, Palette.of(cell[1]))
+      center_(screen, __sum, cell[0], x + 21, middle_(__sum, y, h), ink)
+      left_(screen, __sum, cell[2], x + 46, middle_(__sum, y, h), cell[4] ? Vec4.white : soft)
+      if (cell[3] != "") right_(screen, __small, cell[3], x + w - 6, middle_(__small, y, h), cell[4] ? Vec4.white : (cell[5] || cell[7] ? cyan : faint))
+    }
+  }
+
+  static items_(screen, items, drop) {
+    for (item in items) {
+      var label = item[0]
+      if (label == null) continue
+      var x = item[1]
+      var y = item[2] - drop
+      var w = item[3]
+      var h = item[4]
+      var focused = item[5]
+      var off = item[6]
+      var radius = (h / 2).floor - 1
+      var edge = focused ? pink : Vec4.new(0.43, 0.235, 0.59, 1)
+      if (off) edge = focused ? faint : Vec4.new(0.22, 0.16, 0.28, 1)
+      round_(screen, x, y, w, h, radius, edge)
+      if (!focused || off) round_(screen, x + 2, y + 2, w - 4, h - 4, radius - 2, Vec4.new(0.094, 0.031, 0.157, 1))
+      var color = off ? Vec4.new(0.42, 0.37, 0.48, 1) : (focused ? Vec4.white : soft)
+      var font = __row
+      var room = item[7] ? w - 56 : w - 16
+      if (font.width(label) > room) font = __sum
+      if (font.width(label) > room) font = __small
+      center_(screen, font, label, x + w / 2, middle_(font, y, h), color)
+      if (item[7]) {
+        center_(screen, __row, "<", x + 18, middle_(__row, y, h), color)
+        center_(screen, __row, ">", x + w - 18, middle_(__row, y, h), color)
+      }
     }
   }
 
@@ -470,12 +571,12 @@ class Tv {
     if (asking) {
       screen.rect(0, 176, 512, 80, back)
       screen.rect(0, 176, 512, 2, neon)
-      center_(screen, __title, "ABANDONAR A PARTIDA?", 256, middle_(__title, 180, 36), soft)
+      center_(screen, __title, I18n.t("GIVE UP THE MATCH?"), 256, middle_(__title, 180, 36), soft)
     }
-    var go = following == null ? "CONTINUAR" : "CONTINUAR · %(following)"
-    var labels = asking ? ["SIM, SAIR", "NÃO"] : ["MENU", go]
+    var go = following == null ? I18n.t("CONTINUE") : I18n.t("CONTINUE · {0}", [following])
+    var labels = asking ? [I18n.t("YES, GIVE UP"), I18n.t("NO")] : [I18n.t("GIVE UP"), go]
     var chosen = choice == Prompt.go || choice == Prompt.stay ? 1 : 0
-    for (i in 0...2) pill_(screen, labels[i], 62 + i * 208, chosen == i)
+    for (i in 0...2) pill_(screen, labels[i], pillAt(i)[0], chosen == i)
   }
 
   static party_(screen, text, over, tint, slide, big, note, lit, bottom) {
@@ -524,6 +625,8 @@ class Tv {
     }
   }
 
+  static pillAt(index) { [62 + index * 208, 218, 180, 32] }
+
   static pill_(screen, label, x, focused) {
     round_(screen, x, 218, 180, 32, 15, focused ? pink : Vec4.new(0.43, 0.235, 0.59, 1))
     if (!focused) round_(screen, x + 2, 220, 176, 28, 13, Vec4.new(0.094, 0.031, 0.157, 1))
@@ -538,11 +641,11 @@ class Tv {
   static header_(screen, result, player, rolls, teams) {
     var over = result == "over"
     screen.rect(0, 0, width, 38, Vec4.new(0.094, 0.031, 0.157, 1))
-    var title = "PLACAR"
+    var title = I18n.t("SCORES")
     if (over) {
       var winners = Teams.winners(rolls, teams)
-      title = "FIM DE JOGO"
-      if (rolls.count > 1) title = winners.count > 1 ? "EMPATE" : "%(Stakes.name(teams, winners[0])) VENCEU!"
+      title = I18n.t("GAME OVER")
+      if (rolls.count > 1) title = winners.count > 1 ? I18n.t("TIE") : I18n.t("{0} WINS!", [Stakes.name(teams, winners[0])])
     }
     left_(screen, __title, title, 14, middle_(__title, 0, 38), Vec4.white)
     if (teams > 0) {
@@ -554,14 +657,14 @@ class Tv {
         x = x - __row.width(text).ceil - 22
       }
     } else {
-      var right = over ? "FIM DE JOGO" : "FRAME %(Score.shownFrame(rolls[player], true)) de 10"
+      var right = over ? I18n.t("GAME OVER") : I18n.t("FRAME {0} of 10", [Score.shownFrame(rolls[player], true)])
       if (over && rolls.count == 1) right = ""
       right_(screen, __small, right, 498, middle_(__small, 0, 38), faint)
     }
     stripes_(screen, 38)
   }
 
-  static board_(screen, result, player, rolls, teams, focus) {
+  static board_(screen, result, player, rolls, teams, focus, online) {
     var over = result == "over"
     screen.clear(night)
     header_(screen, result, player, rolls, teams)
@@ -606,9 +709,12 @@ class Tv {
       y = y + 25
     }
     if (over && focus >= 0) {
-      var labels = ["JOGAR DE NOVO", "MENU"]
-      pill_(screen, labels[1], 62, focus == 1)
-      pill_(screen, labels[0], 270, focus == 0)
+      if (online) {
+        pill_(screen, I18n.t("BACK TO ROOM"), pillAt(1)[0], true)
+      } else {
+        pill_(screen, I18n.t("MENU"), pillAt(0)[0], focus == 1)
+        pill_(screen, I18n.t("PLAY AGAIN"), pillAt(1)[0], focus == 0)
+      }
     }
   }
 }

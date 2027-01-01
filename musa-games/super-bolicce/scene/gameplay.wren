@@ -18,6 +18,13 @@ import "logic/prompt" for Prompt
 import "models/glow" for Glow
 import "config/palette" for Palette
 import "config/dimensions" for Dimensions
+import "config/lang" for Lang
+import "scene/pointer" for Pointer
+import "scene/menu" for Menu
+import "scene/net" for Net
+import "scene/flight" for Flight
+import "config/style" for Style
+import "models/tv" for Tv
 
 class GameplayScene is Scene {
   construct new() {
@@ -25,12 +32,20 @@ class GameplayScene is Scene {
   }
 
   setup() {
+    Lang.load()
     Settings.apply()
     Music.start()
-    if (!Models.ready || Models.high != Settings.high) Models.load(Settings.high)
+    Models.sync()
     _table = Table.new()
     _match = Match.new(_table, params.containsKey("players") ? params["players"] : 1, params.containsKey("teams") ? params["teams"] : 0)
-    _ports = Multiplayer.online ? Math.clamp(Multiplayer.playerCount, 1, Tuning.ports) : Math.min(_match.players, Tuning.ports)
+    _seats = params.containsKey("seats") ? params["seats"] : null
+    Teams.numbers = params.containsKey("numbers") ? params["numbers"] : null
+    Palette.colors = params.containsKey("colors") ? params["colors"] : null
+    _ports = _seats != null ? 1 : Math.min(_match.players, Tuning.ports)
+    _leaving = false
+    _asking = false
+    _cam = null
+    _flight = null
     _paused = false
     _focus = 0
     _choice = Prompt.go
@@ -68,15 +83,19 @@ class GameplayScene is Scene {
     return false
   }
 
+  online { _seats != null }
+  remote { online && _seats[_match.player] != Multiplayer.playerId }
+
   turn_(button) {
-    var port = _match.player % _ports
-    if (Multiplayer.online) return Input.pressed(port, button)
+    if (online) return !remote && Input.pressed(0, button)
+    var port = Teams.number(_match.player) % _ports
     return Input.pressed(0, button) || Input.pressed(port, button)
   }
 
   update(dt) {
     Music.paused(_paused)
     Music.tick(_match)
+    if (_leaving || (online && network_())) return
     if (_paused) {
       pause_()
       return
@@ -89,18 +108,32 @@ class GameplayScene is Scene {
     var pausing = any_(Button.start)
     var accept = !pausing && turn_(Button.a)
     var back = !pausing && turn_(Button.b)
-    if (!_match.prompting) {
+    var far = remote
+    _match.remote = far
+    if (far) {
+      var order = order_()
+      accept = order[0]
+      back = order[1]
+      _choice = Prompt.go
+    } else if (!_match.prompting) {
       _choice = Prompt.go
     } else if (!pausing) {
+      var pill = Pointer.pill()
+      if (pill != null && (Pointer.moved || Pointer.click)) {
+        _choice = Prompt.asking(_choice) ? [Prompt.quit, Prompt.stay][pill] : [Prompt.menu, Prompt.go][pill]
+        if (Pointer.click) accept = true
+      }
+      if (Pointer.back) back = true
       accept = prompt_(accept, back)
       if (accept == null) return
     }
-    for (event in _match.update(accept, back, dt)) play_(event)
+    var state = _match.state
+    var step = _match.aiming ? _match.step : 0
+    var events = _match.update(accept, back, dt)
+    for (event in events) play_(event)
+    if (online && !far) report_(state, step, events)
     if (pausing) {
-      _paused = true
-      _focus = 0
-      BolicceAudio.confirm()
-      BolicceAudio.quiet()
+      pausing_()
       return
     }
     var ball = _table.ball
@@ -115,21 +148,157 @@ class GameplayScene is Scene {
     follow_()
   }
 
-  leaveToTitle_() { Scene.goTo("scene/title.wren:TitleScene", {"players": _match.players, "teams": _match.teams, "flight": true}) }
+  report_(before, step, events) {
+    if (before >= Turn.position && before <= Turn.spin) {
+      if (events.contains("confirm")) Net.game("a %(step) %(_match.locked(step))")
+      if (events.contains("cancel")) Net.game("b")
+    } else if (before == Turn.settling && _match.state == Turn.scoring) {
+      Net.game("r %(_match.standingMask) %(_match.gutter) %(_match.fieldGoal ? 1 : 0)")
+    } else if (before == Turn.scoring && events.contains("confirm")) {
+      Net.game("n")
+    }
+  }
+
+  order_() {
+    var message = Net.peek()
+    if (message == null || message[1][0] != "g") return [false, false]
+    var parts = message[1]
+    var type = parts[3]
+    var accept = false
+    var back = false
+    if (type == "a") {
+      if (!_match.aiming || _match.step != Num.fromString(parts[4])) return [false, false]
+      _match.feed(Num.fromString(parts[5]))
+      accept = true
+    } else if (type == "b") {
+      if (!_match.aiming) return [false, false]
+      back = true
+    } else if (type == "r") {
+      if (_match.state != Turn.rolling && _match.state != Turn.settling) return [false, false]
+      _match.verdict = [Num.fromString(parts[4]), Num.fromString(parts[5]), Num.fromString(parts[6])]
+    } else if (type == "n") {
+      if (!_match.ready) return [false, false]
+      accept = true
+    }
+    Net.drop()
+    return [accept, back]
+  }
+
+  network_() {
+    if (!Multiplayer.online) {
+      _leaving = true
+      Net.reset()
+      Scene.goTo("scene/title.wren:TitleScene", {"flight": true, "note": "Connection lost"})
+      return true
+    }
+    if (Multiplayer.isHost) {
+      var clients = Net.clients
+      if (!_seats.all {|client| clients.contains(client) }) {
+        Net.game("q A player left the match")
+        toRoom_("A player left the match")
+        return true
+      }
+    }
+    var message = Net.peek()
+    while (message != null) {
+      var parts = message[1]
+      var current = parts[0] == "g" && Num.fromString(parts[1]) == Net.match && Num.fromString(parts[2]) != Multiplayer.playerId
+      if (current && parts[3] == "q") {
+        Net.drop()
+        toRoom_(parts.count > 4 ? parts[4..-1].join(" ") : null)
+        return true
+      }
+      if (current) return false
+      Net.drop()
+      message = Net.peek()
+    }
+    return false
+  }
+
+  toRoom_(note) {
+    _leaving = true
+    var out = {"room": true, "flight": true}
+    if (note != null) out["note"] = note
+    Scene.goTo("scene/title.wren:TitleScene", out)
+  }
+
+  giveUp_() {
+    if (!online) {
+      _leaving = true
+      Scene.goTo("scene/title.wren:TitleScene", {"flight": true})
+      return
+    }
+    Net.game("q A player gave up")
+    toRoom_("A player gave up")
+  }
+
+  leaveToTitle_() {
+    _leaving = true
+    Scene.goTo("scene/title.wren:TitleScene", {"players": _match.players, "teams": _match.teams, "flight": true})
+  }
+
+  pausing_() {
+    _paused = true
+    _asking = false
+    _focus = 0
+    _cam = Camera.state
+    _flight = Flight.new(Tv.eye, Tv.look, Tuning.fov, 14)
+    BolicceAudio.confirm()
+    BolicceAudio.quiet()
+  }
+
+  resume_() {
+    _paused = false
+    _flight = null
+    Camera.state = _cam
+  }
+
+  pauseItems_() {
+    if (_asking) return Menu.pair(Menu.item("yes", I18n.t("YES, GIVE UP")), Menu.item("back", I18n.t("NO")), 140)
+    return Menu.stack([Menu.item("continue", I18n.t("CONTINUE")), Menu.stepper("graphics", I18n.t("GRAPHICS    {0}", [Settings.label])),
+      Menu.stepper("language", I18n.t("LANGUAGE    {0}", [Lang.label])), Menu.item("giveup", I18n.t("GIVE UP"))], 340)
+  }
 
   pause_() {
     BolicceAudio.quiet()
-    _focus = Ui.move(_focus, 2, (any_(Button.down) ? 1 : 0) - (any_(Button.up) ? 1 : 0))
-    if (any_(Button.b) || any_(Button.start)) {
+    if (_flight != null) {
+      _flight.step()
+      if (_flight.done) _flight = null
+      return
+    }
+    if (any_(Button.start)) {
       BolicceAudio.cancel()
-      _paused = false
-    } else if (any_(Button.a)) {
-      BolicceAudio.confirm()
-      if (_focus == 0) {
-        _paused = false
+      resume_()
+      return
+    }
+    var items = pauseItems_()
+    var step = Menu.input(items, _focus, Fn.new {|button| any_(button) })
+    _focus = step[0]
+    var action = step[1]
+    if (action == null) return
+    if (action == "back") {
+      BolicceAudio.cancel()
+      if (_asking) {
+        _asking = false
+        _focus = 3
       } else {
-        leaveToTitle_()
+        resume_()
       }
+      return
+    }
+    BolicceAudio.confirm()
+    if (action == "continue") {
+      resume_()
+    } else if (action == "graphics") {
+      Settings.step(step[2])
+    } else if (action == "language") {
+      Lang.step(step[2])
+      _streakKey = null
+    } else if (action == "giveup") {
+      _asking = true
+      _focus = 1
+    } else if (action == "yes") {
+      giveUp_()
     }
   }
 
@@ -141,21 +310,35 @@ class GameplayScene is Scene {
     if (step[1] == "cancel") BolicceAudio.cancel()
     if (step[1] != "leave") return step[1] == "advance"
     BolicceAudio.confirm()
-    leaveToTitle_()
+    giveUp_()
     return null
   }
 
   over_(dt) {
     BolicceAudio.update(0)
-    var accept = turn_(Button.a)
+    var accept = online ? Input.pressed(0, Button.a) : turn_(Button.a)
     var celebrating = _match.celebrating
     _match.update(accept, false, dt)
     if (celebrating || !_match.finished) {
       follow_()
       return
     }
+    var pill = Pointer.pill()
+    if (online) {
+      if (accept || (pill == 1 && Pointer.click)) {
+        BolicceAudio.confirm()
+        if (Multiplayer.isHost) Net.game("q")
+        toRoom_(null)
+      }
+      follow_()
+      return
+    }
     var step = (turn_(Button.right) || turn_(Button.down) ? 1 : 0) - (turn_(Button.left) || turn_(Button.up) ? 1 : 0)
     _focus = Ui.move(_focus, 2, step)
+    if (pill != null && (Pointer.moved || Pointer.click)) {
+      _focus = 1 - pill
+      if (Pointer.click) accept = true
+    }
     if (accept) {
       BolicceAudio.confirm()
       if (_focus == 0) {
@@ -261,6 +444,7 @@ class GameplayScene is Scene {
     Glow.swell = Music.pulse
     Glow.count = Music.mark
     Glow.strong = Music.strong
+    Models.sync()
     Models.scenery()
     var side = Teams.of(_match.player, _match.teams)
     Palette.current = _match.state == Turn.over ? 0 : side
@@ -270,7 +454,7 @@ class GameplayScene is Scene {
       if (pin.mask != 0) Models.pin(pin.position, pin.rotation, i)
     }
     var ball = _table.ball
-    if (ball.mask != 0) Models.ball(ball.position, ball.rotation, side)
+    if (ball.mask != 0) Models.ball(ball.position, ball.rotation, side, Style.ball)
     var shown = _match.state == Turn.scoring ? _match.result : (_match.state == Turn.over ? "over" : null)
     _tick = _match.state == Turn.scoring || _match.state == Turn.over ? _match.partyTick : 0
     _shown = shown
@@ -278,7 +462,7 @@ class GameplayScene is Scene {
     _board["teams"] = _match.teams
     _board["focus"] = _match.finished && !_match.celebrating ? _focus : -1
     _board["gutter"] = _match.gutter != 0
-    _board["frame"] = (_clock / Tuning.screenTicks).floor
+    _board["frame"] = (_clock / Settings.screenTicks).floor
     _board["celebrating"] = _match.celebrating
     _board["split"] = _match.split
     _board["leave"] = _match.leave
@@ -289,6 +473,8 @@ class GameplayScene is Scene {
     _board["pulses"] = Music.pulses
     var asking = _match.prompting && !_paused
     var following = asking ? _match.upcoming : null
+    asking = asking && !remote
+    _board["online"] = online
     _board["choice"] = asking ? _choice : null
     _board["next"] = following == null || following == _match.player ? null : Teams.tag(following, _match.teams)
     var waiting = _match.waiting
@@ -306,16 +492,23 @@ class GameplayScene is Scene {
     Glow.streak = _streak
     var lit = diagram_()
     _board["pins"] = lit
-    Models.screen(shown, _tick, _match.player, _board)
+    if (_paused) {
+      var items = pauseItems_()
+      var title = I18n.t(_asking ? "GIVE UP THE MATCH?" : "PAUSE")
+      var view = Menu.view(items, _focus.min(items.count - 1), {"title": title, "status": null, "notes": null, "table": null})
+      view["frame"] = 0
+      Models.menu(view)
+    } else {
+      Models.screen(shown, _tick, _match.player, _board)
+    }
     Models.glow(Game.time, !waiting && (shown == "strike" || shown == "spare" || _match.celebrating))
     if (!_paused && _match.state != Turn.scoring && _match.state != Turn.settling && _match.state != Turn.over) {
-      Hud.draw(_match, Multiplayer.online && Multiplayer.playerId != _match.player % _ports)
+      Hud.draw(_match, remote)
     }
     Ui.veil(_clock)
-    if (_paused) Hud.pause(_focus)
   }
 
-  save() { [_paused, _match.save(), _dropped, _pitted, _focus, _ports, _clock, _choice] }
+  save() { [_paused, _match.save(), _dropped, _pitted, _focus, _ports, _clock, _choice, Settings.level, _asking, _cam, Palette.colors, Teams.numbers_] }
 
   load(state) {
     _paused = state[0]
@@ -326,5 +519,11 @@ class GameplayScene is Scene {
     _ports = state[5]
     _clock = state[6]
     _choice = state[7]
+    Settings.restore(state[8])
+    _asking = state[9]
+    Palette.colors = state[11]
+    Teams.numbers = state[12]
+    _cam = state[10]
+    _flight = null
   }
 }

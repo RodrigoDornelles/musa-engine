@@ -24,11 +24,6 @@ class Hud {
     if (__hint == null) __hint = Vec4.new(0.82, 0.8, 0.86, 1)
     return __hint
   }
-  static zone {
-    if (__zone == null) __zone = Vec4.new(0.2, 0.2, 0.26, 1)
-    return __zone
-  }
-
   static draw(match, waiting) {
     var side = Teams.of(match.player, match.teams)
     if (match.aiming) {
@@ -44,11 +39,11 @@ class Hud {
 
   static wait_(match, color) {
     Ui.rect(0.33, 0.875, 0.34, 0.075, panel)
-    Ui.center("AGUARDE %(Teams.tag(match.player, match.teams))", 0.5, 0.882, 0.045, color)
+    Ui.center(I18n.t("WAIT, {0}", [Teams.tag(match.player, match.teams)]), 0.5, 0.882, 0.045, color)
   }
 
   static labels_ {
-    if (__labels == null) __labels = ["POSIÇÃO", "ÂNGULO", "FORÇA", "EFEITO"]
+    if (__labels == null) __labels = ["POSITION", "ANGLE", "POWER", "SPIN"]
     return __labels
   }
 
@@ -58,13 +53,13 @@ class Hud {
     var at = Math.clamp(unit, 0, 1)
     var rolling = match.state == Turn.rolling
     Ui.rect(0.25, 0.852, 0.5, 0.098, panel)
-    Ui.center(labels_[step], 0.5, 0.851, 0.045, white)
+    Ui.center(I18n.t(labels_[step]), 0.5, 0.851, 0.045, white)
     for (i in 0...4) {
       var x = 0.268 + i * 0.022
       Ui.rect(x, 0.871, 0.012, 0.021, i <= step ? (i < step || rolling ? color : white) : line)
     }
     if (!rolling && Score.currentFrame(match.rolls(match.player)) == 0) {
-      Ui.right("A trava  ·  B volta", 0.736, 0.863, 0.037, hint)
+      Ui.right(I18n.t("A locks  ·  B back"), 0.73, 0.861, 0.037, hint)
     }
     var spin = step == 3
     var left = spin ? 0.35 : 0.27
@@ -73,10 +68,10 @@ class Hud {
     if (step == 2) {
       Ui.rect(left, 0.919, span * at, 0.014, color)
     } else if (spin) {
-      var dead = span * Tuning.spinDeadZone
-      Ui.rect(0.5 - dead / 2, 0.91, dead, 0.032, zone)
-      Ui.right("curva", left - 0.014, 0.9, 0.037, hint)
-      Ui.text("curva", left + span + 0.014, 0.9, 0.037, hint)
+      var half = (Bars.unit(3, Bars.dead) - 0.5) * span
+      for (mark in [left, 0.5 - half, 0.5 + half, left + span]) Ui.rect(mark - 0.0015, 0.906, 0.003, 0.04, white)
+      Ui.right(I18n.t("curve"), left - 0.014, 0.9, 0.037, hint)
+      Ui.text(I18n.t("curve"), left + span + 0.014, 0.9, 0.037, hint)
     } else {
       Ui.rect(0.499, 0.913, 0.002, 0.026, line)
     }
@@ -89,14 +84,5 @@ class Hud {
     var x = left + span * at
     Ui.rect(x - 0.006, 0.904, 0.012, 0.044, white)
     Ui.rect(x - 0.004, 0.907, 0.008, 0.038, color)
-    if (spin) Ui.center("reto", 0.5, 0.9, 0.037, white)
-  }
-
-  static pause(focus) {
-    Ui.rect(0.31, 0.27, 0.38, 0.46, Ui.panel)
-    Ui.center("PAUSA", 0.5, 0.29, 0.08, white)
-    Ui.button("CONTINUAR", 0.5, 0.43, 0.28, 0.095, focus == 0)
-    Ui.button("SAIR", 0.5, 0.55, 0.28, 0.095, focus == 1)
-    Ui.center("A confirma     B volta", 0.5, 0.657, 0.037, Ui.light)
   }
 }

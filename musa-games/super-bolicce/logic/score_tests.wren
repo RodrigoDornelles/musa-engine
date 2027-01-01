@@ -1,3 +1,5 @@
+import "logic/room" for Room
+import "config/palette" for Palette
 import "logic/score" for Score
 import "logic/bars" for Bars
 import "logic/aim" for Aim
@@ -110,6 +112,7 @@ class ScoreTests {
     leaves_(failures)
     prompt_(failures)
     party_(failures)
+    room_(failures)
     return failures
   }
 
@@ -291,6 +294,56 @@ class ScoreTests {
     check_(failures, "not yet last ball", Stakes.last(join_(zeros_, [3])), false)
     check_(failures, "fresh after spare", Stakes.fresh(join_(zeros_, [7, 3])), true)
     check_(failures, "not fresh after 10th X4", Stakes.fresh(join_(zeros_, [10, 4])), false)
+  }
+
+  static room_(failures) {
+    var room = Room.new()
+    room.sync([0])
+    room.toggle(0)
+    check_(failures, "one player cannot start", room.canStart, false)
+    room.sync([0, 1])
+    check_(failures, "waits for everyone", room.canStart, false)
+    room.toggle(1)
+    check_(failures, "two ready players start", room.canStart, true)
+    room.teams = 2
+    check_(failures, "changing the mode clears ready", room.ready, false)
+    check_(failures, "teams alternate", [room.size(0), room.size(1)], [1, 1])
+    room.sync([0, 1, 2])
+    room.toggle(0)
+    room.toggle(1)
+    room.toggle(2)
+    check_(failures, "unbalanced teams cannot start", [room.balanced, room.canStart], [false, false])
+    room.sync([0, 1, 2, 3])
+    check_(failures, "newcomers fill the short team", [room.size(0), room.size(1)], [2, 2])
+    check_(failures, "seats alternate teams", room.order.map {|m| m[1] }.toList, [0, 1, 0, 1])
+    room.sync([0, 2])
+    check_(failures, "leaving rebalances the teams", [room.size(0), room.size(1)], [1, 1])
+    check_(failures, "modes follow the player count", [Room.modesFor(1), Room.modesFor(4), Room.modesFor(6)], [[0], [0, 2], [0, 2, 3]])
+    room.sync([0, 1, 2, 3, 4, 5])
+    check_(failures, "a full room is balanced", [room.size(0), room.size(1)], [3, 3])
+    var copy = Room.new()
+    var parts = room.encode().split(" ")
+    copy.decode(parts[0], parts[1])
+    check_(failures, "room survives the wire", copy.encode(), room.encode())
+    room.sync([0, 1])
+    check_(failures, "leavers are removed", room.count, 2)
+    room.sync([0, 1, 2, 3])
+    room.teams = 2
+    check_(failures, "teammates do not trade", room.exchange(0, 2), false)
+    room.exchange(0, 1)
+    check_(failures, "trading keeps teams balanced", [room.balanced, room.find(0)[1]], [true, 1])
+    check_(failures, "seats follow the swap", room.numbers(room.order), [1, 0, 2, 3])
+    room.teams = 0
+    room.exchange(0, 2)
+    check_(failures, "players trade colours", [room.find(0)[1], room.numbers(room.order)], [2, [0, 1, 2, 3]])
+    Palette.colors = room.colors(room.order)
+    var seen = [0, 2, 1].map {|i| "%(Palette.glow(i))" }.toList
+    var trail = [Palette.slot(0), Palette.slot(2), Palette.slot(1)]
+    Palette.colors = null
+    check_(failures, "traded colours reach the match", [trail, seen], [[2, 0, 1], [2, 0, 1].map {|i| "%(Palette.glow(i))" }.toList])
+    Palette.colors = null
+    room.sync([0, 1, 2])
+    check_(failures, "colours close the gap", [room.find(0)[1], room.find(1)[1], room.find(2)[1]], [2, 1, 0])
   }
 
   static zeros_ { repeat_([0], 18) }
