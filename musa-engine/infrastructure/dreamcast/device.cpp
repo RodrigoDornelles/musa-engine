@@ -5,7 +5,6 @@
 #include <cstring>
 
 #include <kos.h>
-#include <dc/fmath_base.h>
 #include <dc/matrix.h>
 
 namespace musa::graphics::dreamcast {
@@ -22,10 +21,6 @@ void load(const math::Mat4& matrix) {
     std::memcpy(&internal, &matrix.columns, sizeof internal);
     mat_load(&internal);
 }
-
-std::uint32_t channel(float value) { return static_cast<std::uint32_t>(math::clamp(value, 0.0f, 1.0f) * 255.0f); }
-
-std::uint32_t packed(float r, float g, float b, float a) { return channel(a) << 24 | channel(r) << 16 | channel(g) << 8 | channel(b); }
 
 std::uint32_t mixed(std::uint32_t from, std::uint32_t to, float t) {
     std::uint32_t out = 0;
@@ -180,34 +175,36 @@ void Device::project(Point& point, float near_plane) const {
     point.depth = near_plane > 0.0f ? inverse : kOverlayDepth;
 }
 
+const std::uint32_t* Device::shaded(const Scene& scene, const assets::MeshData& mesh, const DrawCommand& command) {
+    if (lit_draws_ == shaded_.size()) shaded_.emplace_back();
+    Shaded& entry = shaded_[lit_draws_++];
+    const Material material = material_of(scene, command);
+    const assets::MeshId id = command.transient ? 0 : command.mesh;
+    if (!id || entry.mesh != id || entry.colors.size() != mesh.vertices.size() || std::memcmp(&entry.material, &material, sizeof material) != 0) {
+        shade(mesh, material, entry.colors);
+        entry.mesh = id;
+        entry.material = material;
+    }
+    return entry.colors.data();
+}
+
 void Device::build_points(const Scene& scene, const assets::MeshData& mesh, const DrawCommand& command, const math::Mat4& view_projection) {
     const math::Mat4& model = command.model;
     const bool overlay = screen_space(command);
     const bool shadow = command.shader == assets::kShaderShadow;
     const bool billboard = command.shader == assets::kShaderBillboard;
     const bool batch = command.shader == assets::kShaderBatchBillboard;
-    const bool foliage = command.shader == assets::kShaderCutout;
-    const bool unlit = command.shader != 0 && command.shader < assets::kShaderBuiltinFirst;
     const bool placed = !overlay && !billboard && !batch && !shadow;
-    const bool lit = placed && !unlit;
     const math::Vec4 tint = command.tint;
-    const math::Vec3 toward = -scene.light.direction;
     const float fog_span = scene.fog.end - scene.fog.start;
     const float near_plane = overlay ? 0.0f : scene.camera.near_plane;
 
-    float rows[3][3];
-    for (int row = 0; row < 3; ++row) {
-        for (int column = 0; column < 3; ++column) rows[row][column] = model.columns[column][row];
-    }
-    const float mirror = command.mirrored ? -1.0f : 1.0f;
-    const float toward_x = toward.x(), toward_y = toward.y(), toward_z = toward.z();
-    const math::Vec3 ambient = scene.light.ambient, sun = scene.light.color, ground = scene.light.ground;
-    const math::Vec3 sky = ambient - ground;
     const bool foggy = !overlay && fog_span > 0.0f;
     const float fog_scale = foggy ? 1.0f / fog_span : 0.0f;
     constexpr float kByte = 1.0f / 255.0f;
     constexpr float kUv = 1.0f / assets::kUvScale;
 
+    const std::uint32_t* colors = placed && !shadow ? shaded(scene, mesh, command) : nullptr;
     points_.resize(mesh.vertices.size());
     if (!overlay) load(placed ? view_projection * model : view_projection);
     for (std::size_t i = 0; i < mesh.vertices.size(); ++i) {
@@ -237,41 +234,21 @@ void Device::build_points(const Scene& scene, const assets::MeshData& mesh, cons
         } else {
             cx = p[0], cy = p[1], cz = p[2], w = 1.0f;
             mat_trans_nodiv(cx, cy, cz, w);
-            if (!shadow) r *= tint.x(), g *= tint.y(), b *= tint.z(), a *= tint.w();
-        }
-
-        if (lit) {
-            const float nx = vertex.normal[0], ny = vertex.normal[1], nz = vertex.normal[2];
-            const float x = __fipr(rows[0][0], rows[0][1], rows[0][2], 0.0f, nx, ny, nz, 0.0f);
-            const float y = __fipr(rows[1][0], rows[1][1], rows[1][2], 0.0f, nx, ny, nz, 0.0f) * mirror;
-            const float z = __fipr(rows[2][0], rows[2][1], rows[2][2], 0.0f, nx, ny, nz, 0.0f);
-            const float inverse = __frsqrt(std::max(__fipr_magnitude_sqr(x, y, z, 0.0f), 1e-12f));
-            const float facing = __fipr(x, y, z, 0.0f, toward_x, toward_y, toward_z, 0.0f) * inverse;
-            if (foliage) {
-                const float direct = std::fabs(facing);
-                r *= ambient.x() + sun.x() * direct;
-                g *= ambient.y() + sun.y() * direct;
-                b *= ambient.z() + sun.z() * direct;
-            } else {
-                const float direct = std::max(facing + 0.2f, 0.0f) * 0.8333f;
-                const float up = y * inverse * 0.5f + 0.5f;
-                r *= ground.x() + sky.x() * up + sun.x() * direct;
-                g *= ground.y() + sky.y() * up + sun.y() * direct;
-                b *= ground.z() + sky.z() * up + sun.z() * direct;
-            }
         }
 
         point.oargb = 0;
+        float keep = 1.0f;
         if (foggy && w > scene.fog.start) {
             const float f = math::clamp((w - scene.fog.start) * fog_scale, 0.0f, 1.0f);
             if (shadow) {
                 a *= 1.0f - f;
             } else {
-                r *= 1.0f - f, g *= 1.0f - f, b *= 1.0f - f;
+                keep = 1.0f - f;
                 point.oargb = packed(scene.fog.color.x() * f, scene.fog.color.y() * f, scene.fog.color.z() * f, 0.0f);
             }
         }
-        point.argb = packed(r, g, b, a);
+        if (!colors) point.argb = packed(r * keep, g * keep, b * keep, a);
+        else point.argb = keep < 1.0f ? fogged(colors[i], keep) : colors[i];
         point.clip_x = cx;
         point.clip_y = cy;
         point.w = w;
@@ -393,6 +370,7 @@ void Device::draw(const Scene& scene, const assets::Library& library, const Draw
 void Device::render(const Scene& scene, const assets::Library& library, Target target) {
     stats_ = {};
     submitted_ = 0;
+    lit_draws_ = 0;
     half_width_ = static_cast<float>(target.width) * 0.5f;
     half_height_ = static_cast<float>(target.height) * 0.5f;
     const bool was_full = full_;
@@ -404,6 +382,7 @@ void Device::render(const Scene& scene, const assets::Library& library, Target t
     pvr_wait_ready();
     if (library.uid() != library_uid_) {
         release_textures();
+        shaded_.clear();
         library_uid_ = library.uid();
     }
     pvr_scene_begin();

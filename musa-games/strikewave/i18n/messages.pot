@@ -38,6 +38,9 @@ msgstr ""
 msgid "AUTOMATIC"
 msgstr ""
 
+msgid "VERY LOW"
+msgstr ""
+
 msgid "LOW"
 msgstr ""
 

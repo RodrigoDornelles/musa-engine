@@ -3,6 +3,7 @@
 #include <unordered_map>
 
 #include "musa-engine/backend/graphics/device.hpp"
+#include "musa-engine/infrastructure/dreamcast/shaders.hpp"
 
 namespace musa::graphics::dreamcast {
 
@@ -43,6 +44,13 @@ private:
         bool clamp = false;
     };
 
+    struct Shaded {
+        assets::MeshId mesh = 0;
+        Material material{};
+        std::vector<std::uint32_t> colors;
+    };
+
+    const std::uint32_t* shaded(const Scene& scene, const assets::MeshData& mesh, const DrawCommand& command);
     const Texture& texture_for(assets::TextureId id, const assets::Library& library);
     bool upload(Texture& texture, const assets::TextureData& data);
     void release_textures();
@@ -54,6 +62,8 @@ private:
     void triangle(const Point& a, const Point& b, const Point& c, float near_plane);
 
     std::vector<Point> points_;
+    std::vector<Shaded> shaded_;
+    std::size_t lit_draws_ = 0;
     std::unordered_map<assets::TextureId, Texture> textures_;
     Texture white_;
     std::uint64_t library_uid_ = 0;

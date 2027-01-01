@@ -291,6 +291,8 @@ class GameplayScene is Scene {
       resume_()
     } else if (action == "graphics") {
       Settings.step(step[2])
+      light_(_table.world)
+      light_(_still)
     } else if (action == "language") {
       Lang.step(step[2])
       _streakKey = null

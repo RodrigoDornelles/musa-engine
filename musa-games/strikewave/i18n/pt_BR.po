@@ -40,6 +40,9 @@ msgstr "IDIOMA    {0}"
 msgid "AUTOMATIC"
 msgstr "AUTOMÁTICO"
 
+msgid "VERY LOW"
+msgstr "MUITO BAIXO"
+
 msgid "LOW"
 msgstr "BAIXO"
 

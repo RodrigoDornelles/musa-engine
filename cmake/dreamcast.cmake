@@ -31,6 +31,7 @@ add_executable(musa_dreamcast
     musa-engine/infrastructure/dreamcast/device.cpp
     musa-engine/infrastructure/dreamcast/libc.cpp
     musa-engine/infrastructure/dreamcast/music.cpp
+    musa-engine/infrastructure/dreamcast/shaders.cpp
     musa-engine/frontend/machine/dreamcast/main.cpp
     musa-engine/frontend/machine/dreamcast/romdisk.S)
 target_link_libraries(musa_dreamcast PRIVATE musa_engine)
