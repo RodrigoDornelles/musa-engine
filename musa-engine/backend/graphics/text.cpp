@@ -1,6 +1,6 @@
-#include "musa-engine/backend/render/text.hpp"
+#include "musa-engine/backend/graphics/text.hpp"
 
-namespace musa::render {
+namespace musa::graphics {
 
 namespace {
 

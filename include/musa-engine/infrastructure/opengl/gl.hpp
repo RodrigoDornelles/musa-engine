@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <string>
 
-namespace musa::render::gl {
+namespace musa::graphics::gl {
 
 using GLenum = unsigned int;
 using GLuint = unsigned int;

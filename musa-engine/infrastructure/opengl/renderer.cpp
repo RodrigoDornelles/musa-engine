@@ -1,12 +1,12 @@
-#include "musa-engine/backend/render/renderer.hpp"
+#include "musa-engine/infrastructure/opengl/renderer.hpp"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstddef>
 
-#include "musa-engine/backend/render/shaders/shader_source.hpp"
+#include "musa-engine/infrastructure/opengl/shaders.hpp"
 
-namespace musa::render {
+namespace musa::graphics {
 
 namespace {
 
@@ -357,8 +357,8 @@ void Renderer::draw_pass(const Scene& scene, const assets::Library& library, con
             gl_.BindBuffer(gl::kElementArrayBuffer, stream_indices_);
             gl_.BufferData(gl::kElementArrayBuffer, static_cast<gl::GLsizeiptr>(data.indices.size() * sizeof(std::uint16_t)), data.indices.data(), gl::kStreamDraw);
             count = static_cast<gl::GLsizei>(data.indices.size());
-            streamed_vertices_ += data.vertices.size();
-            streamed_bytes_ += data.vertices.size() * sizeof(assets::Vertex) + data.indices.size() * sizeof(std::uint16_t);
+            stats_.streamed_vertices += data.vertices.size();
+            stats_.streamed_bytes += data.vertices.size() * sizeof(assets::Vertex) + data.indices.size() * sizeof(std::uint16_t);
             bind_vertex_layout();
             last_mesh = 0;
         } else {
@@ -371,11 +371,11 @@ void Renderer::draw_pass(const Scene& scene, const assets::Library& library, con
                 last_mesh = command.mesh;
             }
             count = mesh->count;
-            static_vertices_ += static_cast<std::uint64_t>(mesh->vertex_count);
+            stats_.static_vertices += static_cast<std::uint64_t>(mesh->vertex_count);
         }
         gl_.DrawElements(gl::kTriangles, count, gl::kUnsignedShort, nullptr);
-        triangles_ += static_cast<std::uint64_t>(count) / 3;
-        ++draws_;
+        stats_.triangles += static_cast<std::uint64_t>(count) / 3;
+        ++stats_.draws;
     }
 }
 
@@ -404,11 +404,11 @@ bool Renderer::capture_ppm(const char* path, int width, int height) {
 
 void Renderer::render(const Scene& scene, const assets::Library& library, Target target) {
     ++frame_;
-    triangles_ = 0;
-    draws_ = 0;
-    static_vertices_ = 0;
-    streamed_vertices_ = 0;
-    streamed_bytes_ = 0;
+    stats_.triangles = 0;
+    stats_.draws = 0;
+    stats_.static_vertices = 0;
+    stats_.streamed_vertices = 0;
+    stats_.streamed_bytes = 0;
     if (library.uid() != library_uid_) {
         forget_content();
         library_uid_ = library.uid();

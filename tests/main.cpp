@@ -15,7 +15,7 @@
 #include "musa-engine/backend/assets/text.hpp"
 #include "musa-engine/backend/audio/mixer.hpp"
 #include "musa-engine/backend/formats/audio/midicsv.hpp"
-#include "musa-engine/backend/render/text.hpp"
+#include "musa-engine/backend/graphics/text.hpp"
 #include "musa-engine/common/input/mouse.hpp"
 #include "musa-engine/common/io/files.hpp"
 #include "musa-engine/common/io/source.hpp"
@@ -163,9 +163,9 @@ void text_tests() {
     const auto* page = library.texture(quads.empty() ? 0 : quads[0].texture);
     check(page && page->format == assets::PixelFormat::Alpha8 && page->updates.size() == 1, "atlas records one upload per glyph");
 
-    render::Scene scene;
-    render::append_text(scene, quads, {1, 1, 1, 1});
-    render::append_text(scene, quads, {1, 0, 0, 1});
+    graphics::Scene scene;
+    graphics::append_text(scene, quads, {1, 1, 1, 1});
+    graphics::append_text(scene, quads, {1, 0, 0, 1});
     check(scene.commands.size() == 1 && scene.transients.size() == 1 && scene.transients[0].vertices.size() == 24, "text on the same page is one draw call");
 
     std::string every;

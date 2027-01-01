@@ -33,7 +33,7 @@ float luma(Vec3 c) { return 0.3f * c.x() + 0.55f * c.y() + 0.15f * c.z(); }
 
 }
 
-ShadowBatch::ShadowBatch(const Terrain* terrain, const render::Light& light, Vec3 eye) : terrain_(terrain), eye_(eye) {
+ShadowBatch::ShadowBatch(const Terrain* terrain, const graphics::Light& light, Vec3 eye) : terrain_(terrain), eye_(eye) {
     direction_ = light.direction;
     if (direction_.y() > -kMinDrop) {
         direction_ = math::normalized(Vec3{direction_.x(), -kMinDrop, direction_.z()});
@@ -151,11 +151,11 @@ void ShadowBatch::silhouette(const assets::MeshData& mesh, const math::Mat4& mod
     }
 }
 
-void ShadowBatch::flush(render::Scene& scene) {
+void ShadowBatch::flush(graphics::Scene& scene) {
     if (mesh_.indices.empty()) return scene.give_back(std::move(mesh_));
     scene.transients.push_back(std::move(mesh_));
     mesh_ = {};
-    render::DrawCommand command;
+    graphics::DrawCommand command;
     command.transient = static_cast<std::uint32_t>(scene.transients.size());
     command.shader = assets::kShaderShadow;
     command.blend = true;

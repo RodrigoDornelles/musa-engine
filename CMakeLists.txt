@@ -27,8 +27,8 @@ target_compile_options(musa_meshopt PRIVATE -w -O2 -fno-exceptions -fno-rtti ${M
 
 file(GLOB_RECURSE MUSA_ENGINE_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/musa-engine/*.cpp")
 set(MUSA_LIBRETRO_SOURCES ${MUSA_ENGINE_SOURCES})
-list(FILTER MUSA_ENGINE_SOURCES EXCLUDE REGEX "/musa-engine/frontend/machine/libretro/")
-list(FILTER MUSA_LIBRETRO_SOURCES INCLUDE REGEX "/musa-engine/frontend/machine/libretro/")
+list(FILTER MUSA_ENGINE_SOURCES EXCLUDE REGEX "/musa-engine/(infrastructure|frontend/machine)/")
+list(FILTER MUSA_LIBRETRO_SOURCES INCLUDE REGEX "/musa-engine/(infrastructure/(libretro|opengl)|frontend/machine/libretro)/")
 
 if(DEFINED TARGET)
     set(MUSA_HOST_CXX "${CMAKE_BINARY_DIR}/zig-cxx-host")
@@ -122,7 +122,7 @@ else()
     add_library(musa_libretro SHARED ${MUSA_LIBRETRO_SOURCES})
 endif()
 set_target_properties(musa_libretro PROPERTIES PREFIX "" OUTPUT_NAME "musa_libretro" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
-target_include_directories(musa_libretro PRIVATE "${CMAKE_SOURCE_DIR}/include")
+target_include_directories(musa_libretro PRIVATE "${CMAKE_SOURCE_DIR}/include" "${MUSA_GENERATED}")
 target_include_directories(musa_libretro SYSTEM PRIVATE "${LIBRETRO_DIR}")
 target_link_libraries(musa_libretro PRIVATE musa_engine m ${CMAKE_DL_LIBS})
 target_compile_options(musa_libretro PRIVATE

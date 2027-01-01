@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cstring>
 
-#include "musa-engine/backend/render/text.hpp"
+#include "musa-engine/backend/graphics/text.hpp"
 #include "musa-engine/common/io/files.hpp"
 #include "musa-engine/common/io/source.hpp"
 
@@ -36,7 +36,7 @@ struct Runtime::Instance {
         : host{library, scene, session, std::move(root), std::move(log), {}, {}, math::Random{}} {}
 
     assets::Library library;
-    render::Scene scene;
+    graphics::Scene scene;
     script::Host host;
     std::unique_ptr<script::Vm> vm;
 };
@@ -140,7 +140,7 @@ void Runtime::overlay(std::string_view text) {
     for (const auto& [offset, color] : {std::pair{2, math::Vec4{0, 0, 0, 1}}, std::pair{0, math::Vec4{1, 1, 0.4f, 1}}}) {
         quads.clear();
         fonts.layout(i.library, id, text, i.scene.width / 20 + offset, size + offset, quads);
-        render::append_text(i.scene, quads, color);
+        graphics::append_text(i.scene, quads, color);
     }
 }
 
@@ -148,7 +148,7 @@ void Runtime::set_audible(bool audible) { instance_->host.audio.set_audible(audi
 
 void Runtime::render_audio(std::span<std::int16_t> stereo) { instance_->host.audio.render(stereo); }
 
-const render::Scene& Runtime::scene() const { return instance_->scene; }
+const graphics::Scene& Runtime::scene() const { return instance_->scene; }
 
 const assets::Library& Runtime::library() const { return instance_->library; }
 

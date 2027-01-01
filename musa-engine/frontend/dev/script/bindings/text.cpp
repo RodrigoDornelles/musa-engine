@@ -2,7 +2,7 @@
 
 #include <cmath>
 
-#include "musa-engine/backend/render/text.hpp"
+#include "musa-engine/backend/graphics/text.hpp"
 
 namespace musa::script {
 
@@ -92,7 +92,7 @@ void draw_text(WrenVM* vm) {
     Host& host = vm_of(vm).host();
     std::vector<assets::GlyphQuad> quads;
     host.fonts.layout(host.library, id, text, static_cast<int>(std::floor(x)), static_cast<int>(std::floor(y)), quads);
-    render::append_text(host.scene, quads, color);
+    graphics::append_text(host.scene, quads, color);
 }
 
 void screen_high(WrenVM* vm) { wrenSetSlotBool(vm, 0, vm_of(vm).host().high_quality); }

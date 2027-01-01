@@ -5,35 +5,24 @@
 #include <unordered_map>
 #include <vector>
 
+#include "musa-engine/backend/graphics/device.hpp"
 #include "musa-engine/common/result/result.hpp"
-#include "musa-engine/backend/render/ctx/gl.hpp"
-#include "musa-engine/backend/render/scene/scene.hpp"
+#include "musa-engine/infrastructure/opengl/gl.hpp"
 
-namespace musa::render {
+namespace musa::graphics {
 
-struct Target {
-    unsigned framebuffer = 0;
-    int width = 0;
-    int height = 0;
-    enum class Filter { Bilinear, Nearest } filter = Filter::Bilinear;
-};
-
-class Renderer {
+class Renderer final : public Device {
 public:
     static Result<std::unique_ptr<Renderer>> create(gl::GetProc get_proc);
-    ~Renderer();
+    ~Renderer() override;
     Renderer(const Renderer&) = delete;
     Renderer& operator=(const Renderer&) = delete;
 
-    void render(const Scene& scene, const assets::Library& library, Target target);
-    std::vector<std::string> take_errors();
+    void render(const Scene& scene, const assets::Library& library, Target target) override;
+    std::vector<std::string> take_errors() override;
     bool capture_ppm(const char* path, int width, int height);
     const std::string& framebuffer_format() const { return format_; }
-    std::uint64_t last_triangles() const { return triangles_; }
-    std::uint32_t last_draws() const { return draws_; }
-    std::uint64_t last_static_vertices() const { return static_vertices_; }
-    std::uint64_t last_streamed_vertices() const { return streamed_vertices_; }
-    std::uint64_t last_streamed_bytes() const { return streamed_bytes_; }
+    const Stats& stats() const override { return stats_; }
 
 private:
     struct GpuMesh {
@@ -81,11 +70,7 @@ private:
     gl::GLuint host_texture_ = 0;
     int host_filter_ = -1;
     std::uint64_t frame_ = 0;
-    std::uint64_t triangles_ = 0;
-    std::uint32_t draws_ = 0;
-    std::uint64_t static_vertices_ = 0;
-    std::uint64_t streamed_vertices_ = 0;
-    std::uint64_t streamed_bytes_ = 0;
+    Stats stats_;
     std::uint64_t library_uid_ = 0;
     gl::GLuint bound_program_ = 0;
     gl::GLuint bound_texture_ = 0;

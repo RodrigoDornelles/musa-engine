@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "musa-engine/backend/render/scene/scene.hpp"
+#include "musa-engine/backend/graphics/scene.hpp"
 
 namespace musa::world {
 
@@ -14,12 +14,12 @@ struct Terrain {
     std::uint64_t seed = 1;
     float step = 0.0f;
 
-    render::TerrainState state() const;
+    graphics::TerrainState state() const;
     float height(float x, float z) const;
     float exact(float x, float z) const;
 
 private:
-    mutable render::TerrainState cached;
+    mutable graphics::TerrainState cached;
     mutable std::uint64_t cached_seed = ~0ull;
     mutable float cached_wavelength = -1.0f;
     mutable float cached_amplitude = -1.0f;

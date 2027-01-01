@@ -3,7 +3,7 @@
 #include "musa-engine/backend/assets/mesh.hpp"
 #include "musa-engine/common/math/mat4.hpp"
 #include "musa-engine/common/math/vec.hpp"
-#include "musa-engine/backend/render/scene/scene.hpp"
+#include "musa-engine/backend/graphics/scene.hpp"
 #include "musa-engine/domain/world/terrain.hpp"
 
 namespace musa::world {
@@ -12,7 +12,7 @@ class ShadowBatch {
 public:
     void contact(math::Vec3 ground, float radius, float alpha);
     void set_lift(float base, float per_meter) { lift_base_ = base, lift_slope_ = per_meter; }
-    ShadowBatch(const Terrain* terrain, const render::Light& light, math::Vec3 eye);
+    ShadowBatch(const Terrain* terrain, const graphics::Light& light, math::Vec3 eye);
 
     math::Vec3 project(math::Vec3 point) const;
     void caster(math::Vec3 base, float height, float canopy, float trunk, float alpha);
@@ -23,7 +23,7 @@ public:
     bool empty() const { return mesh_.indices.empty(); }
     float strength() const { return strength_; }
     void reuse(assets::MeshData&& buffer) { mesh_ = std::move(buffer); }
-    void flush(render::Scene& scene);
+    void flush(graphics::Scene& scene);
 
 private:
     float ground_at(float x, float z, float lift_distance) const;

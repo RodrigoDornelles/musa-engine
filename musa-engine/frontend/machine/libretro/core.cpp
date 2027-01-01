@@ -11,8 +11,8 @@
 #include "musa-engine/frontend/dev/content.hpp"
 #include "musa-engine/frontend/dev/manifest.hpp"
 #include "musa-engine/frontend/dev/runtime.hpp"
-#include "musa-engine/frontend/machine/libretro/rooms_session.hpp"
-#include "musa-engine/backend/render/renderer.hpp"
+#include "musa-engine/infrastructure/libretro/rooms_session.hpp"
+#include "musa-engine/infrastructure/opengl/renderer.hpp"
 
 namespace {
 
@@ -39,7 +39,7 @@ struct Core {
 
     std::unique_ptr<libretro::RoomsSession> session;
     std::unique_ptr<game::Runtime> runtime;
-    std::unique_ptr<render::Renderer> renderer;
+    std::unique_ptr<graphics::Renderer> renderer;
     std::string content;
     std::string game_name;
     unsigned frame = 0;
@@ -50,7 +50,7 @@ struct Core {
     bool filter_forced = false;
     bool metrics = false;
     bool metrics_forced = false;
-    render::Target::Filter filter = render::Target::Filter::Bilinear;
+    graphics::Target::Filter filter = graphics::Target::Filter::Bilinear;
     std::size_t state_size = 0;
     MouseTracker mouse;
 };
@@ -88,14 +88,14 @@ void refresh_options() {
     if (!core->filter_forced) {
         retro_variable variable{"musa-filter", nullptr};
         if (environment && environment(RETRO_ENVIRONMENT_GET_VARIABLE, &variable) && variable.value) {
-            core->filter = std::strcmp(variable.value, "nearest") == 0 ? render::Target::Filter::Nearest : render::Target::Filter::Bilinear;
+            core->filter = std::strcmp(variable.value, "nearest") == 0 ? graphics::Target::Filter::Nearest : graphics::Target::Filter::Bilinear;
         }
     }
 }
 
 void RETRO_CALLCONV context_reset() {
     if (!core) return;
-    auto renderer = render::Renderer::create(hardware.get_proc_address);
+    auto renderer = graphics::Renderer::create(hardware.get_proc_address);
     if (!renderer) {
         log(RETRO_LOG_ERROR, renderer.error());
         return;
@@ -279,7 +279,7 @@ RETRO_API bool retro_load_game(const retro_game_info* game) {
     fresh->width = manifest->width;
     fresh->height = manifest->height;
     fresh->filter_forced = manifest->core_options.contains("musa-filter");
-    fresh->filter = manifest->filter == "nearest" ? render::Target::Filter::Nearest : render::Target::Filter::Bilinear;
+    fresh->filter = manifest->filter == "nearest" ? graphics::Target::Filter::Nearest : graphics::Target::Filter::Bilinear;
     fresh->metrics_forced = manifest->core_options.contains("musa-metrics");
     fresh->metrics = fresh->metrics_forced && manifest->core_options.at("musa-metrics") == "enabled";
     fresh->hot_reload = manifest->hot_reload;
@@ -458,9 +458,9 @@ RETRO_API void retro_run() {
         video_refresh(RETRO_HW_FRAME_BUFFER_VALID, core->width, core->height, 0);
         metrics.gl = Perf::ms(t2, Clock::now());
         perf.gl += metrics.gl;
-        const render::Scene& scene = core->runtime->scene();
-        const render::Renderer& r = *core->renderer;
-        perf.report({scene.commands.size(), r.last_triangles(), r.last_static_vertices(), r.last_streamed_vertices(), r.last_streamed_bytes(), scene.instances, scene.impostors});
+        const graphics::Scene& scene = core->runtime->scene();
+        const graphics::Renderer& r = *core->renderer;
+        perf.report({scene.commands.size(), r.stats().triangles, r.stats().static_vertices, r.stats().streamed_vertices, r.stats().streamed_bytes, scene.instances, scene.impostors});
     } else {
         video_refresh(nullptr, core->width, core->height, 0);
     }

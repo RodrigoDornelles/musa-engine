@@ -1,10 +1,10 @@
-#include "musa-engine/backend/render/ctx/gl.hpp"
+#include "musa-engine/infrastructure/opengl/gl.hpp"
 
 #ifndef __EMSCRIPTEN__
 #include <dlfcn.h>
 #endif
 
-namespace musa::render::gl {
+namespace musa::graphics::gl {
 
 namespace {
 

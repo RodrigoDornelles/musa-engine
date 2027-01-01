@@ -5,7 +5,7 @@
 #include "musa-engine/backend/assets/library.hpp"
 #include "musa-engine/common/math/mat4.hpp"
 
-namespace musa::render {
+namespace musa::graphics {
 
 struct DrawCommand {
     assets::MeshId mesh = 0;

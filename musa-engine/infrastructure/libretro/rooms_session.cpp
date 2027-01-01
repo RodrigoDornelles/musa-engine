@@ -1,9 +1,9 @@
-#include "musa-engine/frontend/machine/libretro/rooms_session.hpp"
+#include "musa-engine/infrastructure/libretro/rooms_session.hpp"
 
 #include <algorithm>
 #include <cctype>
 
-#include "musa-engine/frontend/machine/libretro/dopo_netplay.h"
+#include "musa-engine/infrastructure/libretro/dopo_netplay.h"
 
 namespace musa::libretro {
 

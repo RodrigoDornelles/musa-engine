@@ -150,10 +150,10 @@ std::optional<Instance> Scatter::compute_raw(std::int64_t cell_x, std::int64_t c
     return instance;
 }
 
-void Scatter::draw(float range, float cone_cosine, float inner, render::Scene& scene) const {
+void Scatter::draw(float range, float cone_cosine, float inner, graphics::Scene& scene) const {
     if (kinds_.empty()) return;
-    const render::CameraState& camera = scene.camera;
-    std::vector<render::DrawCommand>& out = scene.commands;
+    const graphics::CameraState& camera = scene.camera;
+    std::vector<graphics::DrawCommand>& out = scene.commands;
     assets::MeshData batch = scene.borrow();
     const Vec3 forward = math::normalized(camera.target - camera.eye);
     const auto lo_x = static_cast<std::int64_t>(std::floor((camera.eye.x() - range) / settings.cell));
@@ -194,7 +194,7 @@ void Scatter::draw(float range, float cone_cosine, float inner, render::Scene& s
                 if (distance > bound && math::dot(offset, forward) < cone_cosine * distance - bound) continue;
 
                 ++scene.instances;
-                render::DrawCommand command;
+                graphics::DrawCommand command;
                 const Vec3 scale{instance->scale, instance->scale, instance->scale};
                 const bool ahead = distance > 1e-3f && math::dot(offset, forward) > kAheadCosine * distance;
                 const float lod_far = ahead ? settings.lod_far * kAheadBoost : settings.lod_far;
@@ -235,13 +235,13 @@ void Scatter::draw(float range, float cone_cosine, float inner, render::Scene& s
     }
     if (!batch.indices.empty() && atlas) {
         scene.transients.push_back(std::move(batch));
-        render::DrawCommand command;
+        graphics::DrawCommand command;
         command.transient = static_cast<std::uint32_t>(scene.transients.size());
         command.texture = atlas;
         command.shader = assets::kShaderBatchBillboard;
         command.distance = settings.lod_far * settings.lod_far;
         if (baked) {
-            const render::Light& now = scene.light;
+            const graphics::Light& now = scene.light;
             for (int k = 0; k < 3; ++k) {
                 const float then = baked_light.ambient[k] + baked_light.color[k] * 0.6f;
                 command.tint.at(k) = then > 1e-3f ? std::clamp((now.ambient[k] + now.color[k] * 0.6f) / then, 0.25f, 2.5f) : 1.0f;

@@ -13,7 +13,7 @@ constexpr std::uint32_t kSide = 64;
 
 }
 
-render::TerrainState Terrain::state() const {
+graphics::TerrainState Terrain::state() const {
     const auto phase = [this](std::uint64_t n) { return math::Random::to_unit(math::Random::hash64(seed, n)) * math::kTau; };
     return {amplitude, math::kTau / wavelength, phase(1), phase(2), phase(3)};
 }
@@ -50,7 +50,7 @@ float Terrain::exact(float x, float z) const {
         cached_seed = seed;
         cached_wavelength = wavelength;
     }
-    const render::TerrainState& s = cached;
+    const graphics::TerrainState& s = cached;
     const float k = s.frequency;
     return s.amplitude * (0.6f * math::sin(x * k + s.phase_a) * math::sin(z * k * 0.8f + s.phase_b) + 0.4f * math::sin((x + z) * k * 0.45f + s.phase_c));
 }

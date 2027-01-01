@@ -12,7 +12,7 @@ void shader_load(WrenVM* vm) {
     if (!path) return fail(vm, path.error());
     auto text = read_text(*path);
     if (!text) return fail(vm, text.error());
-    auto data = render::split_shader(*text);
+    auto data = graphics::split_shader(*text);
     if (!data) return fail(vm, relative + ": " + data.error());
     wrenSetSlotDouble(vm, 0, host.library.add(std::move(*data)));
 }

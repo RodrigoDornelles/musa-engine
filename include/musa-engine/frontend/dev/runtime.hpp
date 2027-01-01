@@ -9,7 +9,7 @@
 #include "musa-engine/backend/assets/library.hpp"
 #include "musa-engine/common/input/input.hpp"
 #include "musa-engine/core/net/session.hpp"
-#include "musa-engine/backend/render/scene/scene.hpp"
+#include "musa-engine/backend/graphics/scene.hpp"
 #include "musa-engine/frontend/dev/script/vm.hpp"
 
 namespace musa::game {
@@ -45,7 +45,7 @@ public:
 
     void set_audible(bool audible);
     void render_audio(std::span<std::int16_t> stereo);
-    const render::Scene& scene() const;
+    const graphics::Scene& scene() const;
     const assets::Library& library() const;
     bool faulted() const { return faulted_; }
     bool quit_requested() const;
