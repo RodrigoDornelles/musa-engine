@@ -177,8 +177,7 @@ bool read_vec(WrenVM* vm, int slot, int& lanes, f32x4& out) {
 
 void make_vec(WrenVM* vm, int destination, int scratch, int lanes, f32x4 value) {
     wrenEnsureSlots(vm, std::max(destination, scratch) + 1);
-    static constexpr const char* kNames[] = {"Vec2", "Vec3", "Vec4"};
-    wrenGetVariable(vm, "musa", kNames[lanes - 2], scratch);
+    wrenSetSlotHandle(vm, scratch, vm_of(vm).vec_class(lanes));
     auto* box = static_cast<VecBox*>(wrenSetSlotNewForeign(vm, destination, scratch, sizeof(VecBox)));
     box->magic = kVecMagic;
     box->lanes = static_cast<std::uint32_t>(lanes);

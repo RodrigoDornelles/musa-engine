@@ -1,0 +1,37 @@
+cmake_minimum_required(VERSION 3.20)
+
+set(CMAKE_SYSTEM_NAME Generic)
+set(CMAKE_SYSTEM_PROCESSOR sh4)
+set(DREAMCAST TRUE)
+
+set(MUSA_DREAMCAST_SDK "${CMAKE_CURRENT_LIST_DIR}/../../vendor/dreamcast" CACHE PATH "kallistios and sh-elf install")
+list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES MUSA_DREAMCAST_SDK)
+get_filename_component(DREAMCAST_SDK "${MUSA_DREAMCAST_SDK}" ABSOLUTE)
+set(KOS_BASE "${DREAMCAST_SDK}/kos")
+
+if(NOT EXISTS "${KOS_BASE}/lib/dreamcast/libkallisti.a")
+    message(FATAL_ERROR "no dreamcast sdk in ${DREAMCAST_SDK}; run: cmake --preset dreamcast && cmake --build --preset dreamcast")
+endif()
+
+set(CMAKE_C_COMPILER "${DREAMCAST_SDK}/sh-elf/bin/sh-elf-gcc")
+set(CMAKE_CXX_COMPILER "${DREAMCAST_SDK}/sh-elf/bin/sh-elf-g++")
+set(CMAKE_ASM_COMPILER "${CMAKE_C_COMPILER}")
+set(CMAKE_AR "${DREAMCAST_SDK}/sh-elf/bin/sh-elf-gcc-ar" CACHE FILEPATH "")
+set(CMAKE_RANLIB "${DREAMCAST_SDK}/sh-elf/bin/sh-elf-gcc-ranlib" CACHE FILEPATH "")
+set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+
+set(cpu "-ml -m4-single -matomic-model=soft-imask -ftls-model=local-exec")
+set(common "${cpu} -mfsrra -mfsca -ffunction-sections -fdata-sections -fomit-frame-pointer -D_arch_dreamcast -D_arch_sub_pristine -D__DREAMCAST__")
+foreach(dir "${KOS_BASE}/include" "${KOS_BASE}/kernel/arch/dreamcast/include" "${KOS_BASE}/addons/include")
+    string(APPEND common " -isystem ${dir}")
+endforeach()
+set(CMAKE_C_FLAGS_INIT "${common}")
+set(CMAKE_CXX_FLAGS_INIT "${common}")
+set(CMAKE_EXE_LINKER_FLAGS_INIT "${cpu} -T${KOS_BASE}/utils/ldscripts/shlelf.xc -nodefaultlibs -Wl,--gc-sections -L${KOS_BASE}/lib/dreamcast -L${KOS_BASE}/addons/lib/dreamcast")
+set(CMAKE_C_STANDARD_LIBRARIES "-Wl,--start-group -lkallisti -lm -lc -lgcc -Wl,--end-group")
+set(CMAKE_CXX_STANDARD_LIBRARIES "-Wl,--start-group -lstdc++ -lkallisti -lm -lc -lgcc -Wl,--end-group")
+set(CMAKE_EXECUTABLE_SUFFIX ".elf")
+set(CMAKE_EXECUTABLE_SUFFIX_C ".elf")
+set(CMAKE_EXECUTABLE_SUFFIX_CXX ".elf")
+
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)

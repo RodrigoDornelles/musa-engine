@@ -35,17 +35,42 @@ void TextureData::blend(int x, int y, int w, int h, unsigned r, unsigned g, unsi
     const int left = std::max(x, 0), top = std::max(y, 0);
     const int right = static_cast<int>(std::min<long long>(static_cast<long long>(x) + w, width));
     const int bottom = static_cast<int>(std::min<long long>(static_cast<long long>(y) + h, height));
-    for (int row = top; row < bottom; ++row) {
-        for (int column = left; column < right; ++column) {
-            if (a >= 255) {
-                put(column, row, r, g, b);
-                continue;
+    if (left >= right || top >= bottom) return;
+    const int span = right - left;
+    auto* line = reinterpret_cast<std::uint16_t*>(bytes.data()) + static_cast<std::size_t>(top) * static_cast<std::size_t>(width) + left;
+    if (a >= 255) {
+        const std::uint16_t value = pack_rgb565(r, g, b);
+        for (int row = top; row < bottom; ++row, line += width) std::fill_n(line, span, value);
+        return;
+    }
+    const auto mix = [&](unsigned over, unsigned under) { return (over * a + under * (255 - a) + 127) / 255; };
+    const auto red = [&](unsigned old) { return mix(r, (old << 3) | (old >> 2)); };
+    const auto green = [&](unsigned old) { return mix(g, (old << 2) | (old >> 4)); };
+    const auto blue = [&](unsigned old) { return mix(b, (old << 3) | (old >> 2)); };
+    if (static_cast<long long>(span) * (bottom - top) < 256) {
+        constexpr std::uint32_t lanes = 0x07E0F81Fu;
+        const std::uint32_t weight = (a * 32 + 127) / 255;
+        const std::uint32_t colour = pack_rgb565(r, g, b);
+        const std::uint32_t over = ((colour | colour << 16) & lanes) * weight + 0x02008010u;
+        for (int row = top; row < bottom; ++row, line += width) {
+            for (int column = 0; column < span; ++column) {
+                const std::uint32_t old = line[column];
+                const std::uint32_t mixed = ((((old | old << 16) & lanes) * (32 - weight) + over) >> 5) & lanes;
+                line[column] = static_cast<std::uint16_t>(mixed | mixed >> 16);
             }
-            std::uint16_t old = 0;
-            std::memcpy(&old, &bytes[(static_cast<std::size_t>(row) * static_cast<std::size_t>(width) + static_cast<std::size_t>(column)) * 2], 2);
-            const auto mix = [&](unsigned over, unsigned under) { return (over * a + under * (255 - a) + 127) / 255; };
-            const unsigned red = old >> 11, green = (old >> 5) & 63u, blue = old & 31u;
-            put(column, row, mix(r, (red << 3) | (red >> 2)), mix(g, (green << 2) | (green >> 4)), mix(b, (blue << 3) | (blue >> 2)));
+        }
+        return;
+    }
+    std::uint16_t reds[32], greens[64], blues[32];
+    for (unsigned old = 0; old < 32; ++old) {
+        reds[old] = pack_rgb565(red(old), 0, 0);
+        blues[old] = pack_rgb565(0, 0, blue(old));
+    }
+    for (unsigned old = 0; old < 64; ++old) greens[old] = pack_rgb565(0, green(old), 0);
+    for (int row = top; row < bottom; ++row, line += width) {
+        for (int column = 0; column < span; ++column) {
+            const unsigned old = line[column];
+            line[column] = static_cast<std::uint16_t>(reds[old >> 11] | greens[(old >> 5) & 63u] | blues[old & 31u]);
         }
     }
 }

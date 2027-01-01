@@ -3,6 +3,7 @@ import "models/logo" for Logo
 import "models/lane" for Lane
 import "models/tv" for Tv
 import "config/tuning" for Tuning
+import "config/settings" for Settings
 import "models/neon" for Neon
 
 class Venue {
@@ -16,9 +17,9 @@ class Venue {
 
   static light(world) {
     world.sunDirection = Sun.direction(160, 55)
-    world.sunColor = Vec3.new(0.54, 0.52, 0.49)
-    world.ambient = Vec3.new(0.56, 0.56, 0.58)
-    world.bounce = Vec3.new(0.32, 0.3, 0.29)
+    world.sunColor = Settings.flat ? Vec3.zero : Vec3.new(0.54, 0.52, 0.49)
+    world.ambient = Settings.flat ? Vec3.new(0.85, 0.85, 0.86) : Vec3.new(0.56, 0.56, 0.58)
+    world.bounce = Settings.flat ? Vec3.new(0.85, 0.85, 0.86) : Vec3.new(0.32, 0.3, 0.29)
     world.clear = clear
     var range = Tuning.hazeRanges[Tuning.haze]
     if (range != null) {

@@ -25,6 +25,7 @@ Library::Library() : uid_{next_uid.fetch_add(1)} {}
 MeshId Library::add(MeshData mesh) {
     meshes_.push_back(std::move(mesh));
     alive_.push_back(true);
+    mesh_revisions_.push_back(0);
     return static_cast<MeshId>(meshes_.size());
 }
 
@@ -43,6 +44,7 @@ ShaderId Library::add(ShaderData shader) {
 MeshId Library::reserve_mesh() {
     meshes_.emplace_back();
     alive_.push_back(false);
+    mesh_revisions_.push_back(0);
     return static_cast<MeshId>(meshes_.size());
 }
 
@@ -62,6 +64,7 @@ void Library::fill(MeshId id, MeshData mesh) {
     if (id < 1 || id > meshes_.size()) return;
     meshes_[id - 1] = std::move(mesh);
     alive_[id - 1] = true;
+    touch(id);
 }
 
 void Library::fill(TextureId id, TextureData texture) {
@@ -82,7 +85,14 @@ void Library::release(MeshId id) {
     MeshData{}.vertices.swap(meshes_[id - 1].vertices);
     MeshData{}.indices.swap(meshes_[id - 1].indices);
     retired_.push_back(id);
+    touch(id);
 }
+
+void Library::touch(MeshId id) {
+    if (id >= 1 && id <= mesh_revisions_.size()) ++mesh_revisions_[id - 1];
+}
+
+std::uint32_t Library::revision(MeshId id) const { return id >= 1 && id <= mesh_revisions_.size() ? mesh_revisions_[id - 1] : 0; }
 
 const MeshData* Library::mesh(MeshId id) const { return id >= 1 && id <= meshes_.size() && alive_[id - 1] ? &meshes_[id - 1] : nullptr; }
 

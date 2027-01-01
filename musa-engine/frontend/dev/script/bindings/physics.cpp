@@ -5,9 +5,11 @@ namespace musa::script {
 namespace {
 
 constexpr unsigned kWorldSlots = 64;
+constexpr unsigned kGenerations = 1u << 12;
+constexpr unsigned kEpochs = 1u << 6;
 
 std::uint64_t handle_of(const Host& host, std::size_t index) {
-    return (static_cast<std::uint64_t>(host.physics_epoch) << 32) + static_cast<std::uint64_t>(host.physics_generations[index]) * kWorldSlots + index;
+    return static_cast<std::uint64_t>((host.physics_epoch % kEpochs * kGenerations + host.physics_generations[index]) * kWorldSlots + index);
 }
 
 physics::World* world_at(WrenVM* vm, int slot, bool required = true) {
@@ -30,7 +32,21 @@ bool require_id(WrenVM* vm, int slot, std::uint32_t& out) {
     return true;
 }
 
-std::uint32_t word_of(double value) { return value >= 0 && value <= 4294967295.0 ? static_cast<std::uint32_t>(value) : 0u; }
+constexpr double kWordLimit = 4294967296.0;
+
+bool is_word(double value) { return value >= -kWordLimit / 2 && value <= kWordLimit; }
+
+std::uint32_t word_of(double value) {
+    if (!is_word(value)) return 0u;
+    if (value == kWordLimit) return UINT32_MAX;
+    return static_cast<std::uint32_t>(static_cast<std::int64_t>(value));
+}
+
+double number_of(std::uint32_t word) {
+    const auto exact = [](double value) { return static_cast<double>(static_cast<float>(value)) == value; };
+    const double negative = static_cast<std::int32_t>(word);
+    return word == UINT32_MAX || exact(word) || !exact(negative) ? word : negative;
+}
 
 bool require_values(WrenVM* vm, int slot, std::vector<double>& out, std::size_t first_word = 0, std::size_t words = 0) {
     wrenEnsureSlots(vm, slot + 2);
@@ -38,8 +54,8 @@ bool require_values(WrenVM* vm, int slot, std::vector<double>& out, std::size_t 
     for (std::size_t i = 0; i < out.size(); ++i) {
         const double v = out[i];
         const bool word = i >= first_word && i < first_word + words;
-        if (word ? !(v >= 0 && v <= 4294967295.0) : !(v > -1.0e7 && v < 1.0e7)) {
-            fail(vm, word ? "category and mask need 0 to 0xffffffff" : "physics values must be finite");
+        if (word ? !is_word(v) : !(v > -1.0e7 && v < 1.0e7)) {
+            fail(vm, word ? "category and mask need a 32 bit word" : "physics values must be finite");
             return false;
         }
     }
@@ -80,7 +96,7 @@ void physics_create(WrenVM* vm) {
     if (index == host.physics.size()) host.physics.push_back(std::move(*world));
     else host.physics[index] = std::move(*world);
     host.physics_generations.resize(std::max(host.physics_generations.size(), host.physics.size()));
-    host.physics_generations[index] = (host.physics_generations[index] + 1) % (1u << 20);
+    host.physics_generations[index] = (host.physics_generations[index] + 1) % kGenerations;
     wrenSetSlotDouble(vm, 0, static_cast<double>(handle_of(host, index)));
 }
 
@@ -140,8 +156,8 @@ void physics_get(WrenVM* vm) {
         case 4: return wrenSetSlotDouble(vm, 0, d.dynamic ? d.mass : 0.0);
         case 5: return set_vector(vm, *world, world->up(id));
         case 6: return wrenSetSlotBool(vm, 0, world->sleeping(id));
-        case 7: return wrenSetSlotDouble(vm, 0, d.category);
-        case 8: return wrenSetSlotDouble(vm, 0, d.mask);
+        case 7: return wrenSetSlotDouble(vm, 0, number_of(d.category));
+        case 8: return wrenSetSlotDouble(vm, 0, number_of(d.mask));
         default: return wrenSetSlotBool(vm, 0, d.dynamic != 0);
     }
 }

@@ -1,12 +1,14 @@
 #include "common.hpp"
 
+#include "musa-engine/frontend/dev/splash.hpp"
+
 namespace musa::script {
 
 namespace {
 
 void draw_hud(WrenVM* vm) {
     constexpr unsigned kDigits[10] = {0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF};
-    render::Scene& scene = vm_of(vm).host().scene;
+    graphics::Scene& scene = vm_of(vm).host().scene;
     assets::MeshData mesh = scene.borrow();
     const float cx = 0.0075f, cy = 0.0133f;
     const auto number = [&](unsigned value, float right, float y, Vec4 color) {
@@ -30,7 +32,7 @@ void draw_hud(WrenVM* vm) {
     };
     number(scene.instances, 0.9f, 0.96f, Vec4{0.3f, 0.95f, 1.0f, 1});
     scene.transients.push_back(std::move(mesh));
-    render::DrawCommand command;
+    graphics::DrawCommand command;
     command.transient = static_cast<std::uint32_t>(scene.transients.size());
     command.blend = true;
     command.shader = assets::kShaderHud;
@@ -50,9 +52,9 @@ void draw_bar(WrenVM* vm) {
     };
     quad(-0.4f, 0.4f, -0.62f, -0.54f, Vec4{0.1f, 0.12f, 0.1f, 1.0f});
     quad(-0.39f, -0.39f + 0.78f * static_cast<float>(fraction), -0.61f, -0.55f, Vec4{0.45f, 0.85f, 0.35f, 1.0f});
-    render::Scene& scene = vm_of(vm).host().scene;
+    graphics::Scene& scene = vm_of(vm).host().scene;
     scene.transients.push_back(std::move(mesh));
-    render::DrawCommand command;
+    graphics::DrawCommand command;
     command.transient = static_cast<std::uint32_t>(scene.transients.size());
     command.blend = true;
     command.shader = assets::kShaderHud;
@@ -79,9 +81,9 @@ void draw_vignette(WrenVM* vm) {
             for (std::uint16_t k : {at(ring, i), at(ring + 1, i), at(ring + 1, j), at(ring, i), at(ring + 1, j), at(ring, j)}) mesh.indices.push_back(k);
         }
     }
-    render::Scene& scene = vm_of(vm).host().scene;
+    graphics::Scene& scene = vm_of(vm).host().scene;
     scene.transients.push_back(std::move(mesh));
-    render::DrawCommand command;
+    graphics::DrawCommand command;
     command.transient = static_cast<std::uint32_t>(scene.transients.size());
     command.blend = true;
     command.shader = assets::kShaderHud;
@@ -103,7 +105,7 @@ void draw_wind(WrenVM* vm) {
 }
 
 
-bool read_model(WrenVM* vm, render::DrawCommand& command) {
+bool read_model(WrenVM* vm, graphics::DrawCommand& command) {
     double mesh = 0, texture = 0, shader = 0;
     Vec3 position, rotation, scale;
     Vec4 tint;
@@ -123,19 +125,19 @@ bool read_model(WrenVM* vm, render::DrawCommand& command) {
 }
 
 void draw_model(WrenVM* vm) {
-    render::DrawCommand command;
+    graphics::DrawCommand command;
     if (read_model(vm, command)) vm_of(vm).host().scene.commands.push_back(command);
 }
 
 void draw_blend(WrenVM* vm) {
-    render::DrawCommand command;
+    graphics::DrawCommand command;
     if (!read_model(vm, command)) return;
     command.blend = true;
     vm_of(vm).host().scene.commands.push_back(command);
 }
 
 void draw_reflection(WrenVM* vm) {
-    render::DrawCommand command;
+    graphics::DrawCommand command;
     double plane = 0;
     if (!read_model(vm, command) || !require_number(vm, 10, plane)) return;
     command.model = math::Mat4::translation({0.0f, 2.0f * static_cast<float>(plane), 0.0f}) * math::Mat4::scaling({1.0f, -1.0f, 1.0f}) * command.model;
@@ -148,20 +150,10 @@ void draw_rect(WrenVM* vm) {
     Vec4 color;
     if (!require_number(vm, 1, x) || !require_number(vm, 2, y) || !require_number(vm, 3, width) || !require_number(vm, 4, height) || !require_color(vm, 5, color)) return;
     if (!(std::abs(x) < 100000.0 && std::abs(y) < 100000.0 && width > 0 && width < 100000.0 && height > 0 && height < 100000.0)) return;
-    render::Scene& scene = vm_of(vm).host().scene;
-    assets::MeshData mesh = scene.borrow();
-    const float left = static_cast<float>(x / scene.width * 2.0 - 1.0), right = static_cast<float>((x + width) / scene.width * 2.0 - 1.0);
-    const float top = static_cast<float>(1.0 - y / scene.height * 2.0), bottom = static_cast<float>(1.0 - (y + height) / scene.height * 2.0);
-    const float xs[4] = {left, right, right, left}, ys[4] = {top, top, bottom, bottom};
-    for (int i = 0; i < 4; ++i) mesh.vertices.push_back(assets::make_vertex({xs[i], ys[i], 0}, {0, 1, 0}, 0, 0, color));
-    for (std::uint16_t k : {0, 1, 2, 0, 2, 3}) mesh.indices.push_back(k);
-    scene.transients.push_back(std::move(mesh));
-    render::DrawCommand command;
-    command.transient = static_cast<std::uint32_t>(scene.transients.size());
-    command.blend = true;
-    command.shader = assets::kShaderHud;
-    scene.commands.push_back(command);
+    game::hud_rect(vm_of(vm).host().scene, x, y, width, height, color);
 }
+
+void draw_splash(WrenVM* vm) { game::draw_splash(vm_of(vm).host().scene); }
 
 void draw_clear(WrenVM* vm) {
     Vec4 color;
@@ -270,6 +262,7 @@ void register_draw(Table& table) {
         table.add(true, "Draw", "clear_(_)", draw_clear);
         table.add(true, "Draw", "light_(_,_,_)", draw_light);
         table.add(true, "Draw", "bounce_(_)", draw_bounce);
+        table.add(true, "Musa", "drawSplash()", draw_splash);
         table.add(true, "Draw", "shadowModel_(_,_,_,_,_)", draw_shadow_model);
         table.add(true, "Draw", "shadow_(_,_,_)", draw_shadow);
         table.add(true, "Draw", "shadow_(_,_,_,_)", draw_shadow_lifted);

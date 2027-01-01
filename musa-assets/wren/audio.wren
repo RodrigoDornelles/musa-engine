@@ -116,6 +116,8 @@ class Audio {
   }
 
   foreign static midi(csv)
+  foreign static midi(type, channel, value)
+  foreign static midi(type, channel, first, second)
   foreign static load_(path, stream)
   foreign static synth_(parts)
   foreign static play_(id, group, volume, pan, pitch, loop, limit)

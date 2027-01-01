@@ -111,7 +111,7 @@ class Music {
     __paused = false
     cut_()
     __matches = __matches + 1
-    __seed = (__time * 7 + __matches * 131) % 65537
+    __seed = (__time * 7 + __matches * 131 + Math.random(0, 65536)) % 65537
     __game = song_(__game == null ? __menuSong : __game)
     __queued = __game
   }
@@ -235,7 +235,7 @@ class Music {
     __time = __time + 1
     var out = __out
     out.clear()
-    if (__time % 3 == 0) wow_(out)
+    if (__time % 3 == 0) wow_()
     for (entry in __late) {
       entry[0] = entry[0] - 1
       if (entry[0] == 0) out.add(entry[1])
@@ -271,11 +271,12 @@ class Music {
     Audio.setChannel("midi", "volume", value)
   }
 
-  static wow_(out) {
+  static wow_() {
     var seconds = __time / 60
     var drift = 4 * (0.7 * (3.4558 * seconds).sin + 0.3 * (1.4451 * seconds + 1).sin)
     for (voice in __voices) {
-      out.add("Pitch_bend_c, %(voice[0]), %((8192 + (voice[6] + drift * voice[7]) * 40.96).round)")
+      var bend = (8192 + (voice[6] + drift * voice[7]) * 40.96).round
+      Audio.midi("Pitch_bend_c", voice[0], bend)
     }
   }
 

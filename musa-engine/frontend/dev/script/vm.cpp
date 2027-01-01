@@ -15,8 +15,27 @@ namespace {
 constexpr int kSlots = 64;
 constexpr const char* kEngineModule = "musa";
 constexpr const char* kEngineImports =
-    "import \"musa\" for Math, Vec2, Vec3, Vec4, Random, Rng, Engine, Button, Axis, MouseButton, Input, I18n, Multiplayer, PixelFormat, Texture, Model, Voxels, Actor, Draw, Camera, Game, Scatter, Collision, Layer, Hit, Shader, Wind, Particles, Grass, Terrain, Sun, Load, Scheduler, Task, Scene, World, Font, Screen, Audio, Physics, Canvas\n";
+    "import \"musa\" for Math, Vec2, Vec3, Vec4, Random, Rng, Engine, Button, Axis, MouseButton, Input, I18n, Multiplayer, PixelFormat, Texture, Model, Voxels, Actor, Draw, Camera, Game, Scatter, Collision, Layer, Hit, Shader, Wind, Particles, Grass, Terrain, Sun, Load, Scheduler, Task, Scene, World, Font, Screen, Audio, Physics, Canvas, Musa\n";
 constexpr int kMaxDepth = 40;
+
+#if !defined(MUSA_WREN_ARENA)
+void* counted_reallocate(void* memory, std::size_t size, void* user) {
+    constexpr std::size_t kHeader = alignof(std::max_align_t);
+    Host& host = static_cast<Vm*>(user)->host();
+    auto* block = memory ? static_cast<unsigned char*>(memory) - kHeader : nullptr;
+    const std::size_t before = block ? *reinterpret_cast<std::size_t*>(block) : 0;
+    if (!size) {
+        host.vm_used -= before;
+        std::free(block);
+        return nullptr;
+    }
+    auto* grown = static_cast<unsigned char*>(std::realloc(block, size + kHeader));
+    if (!grown) return nullptr;
+    *reinterpret_cast<std::size_t*>(grown) = size;
+    host.vm_used += size - before;
+    return grown + kHeader;
+}
+#endif
 
 Vm& self(WrenVM* vm) { return *static_cast<Vm*>(wrenGetUserData(vm)); }
 
@@ -138,6 +157,9 @@ Vm::~Vm() {
     for (WrenHandle* handle : {game_class_, start_, update_, draw_, save_, load_, ready_, take_, leave_, spec_, spec_of_, prepare_}) {
         if (handle) wrenReleaseHandle(vm_, handle);
     }
+    for (WrenHandle* handle : vec_classes_) {
+        if (handle) wrenReleaseHandle(vm_, handle);
+    }
     wrenFreeVM(vm_);
 }
 
@@ -155,6 +177,9 @@ Result<std::unique_ptr<Vm>> Vm::create(Host& host, std::string_view game_source)
     config.initialHeapSize = 2u << 20;
     config.minHeapSize = 512u << 10;
     config.userData = vm.get();
+#if !defined(MUSA_WREN_ARENA)
+    config.reallocateFn = counted_reallocate;
+#endif
     vm->vm_ = wrenNewVM(&config);
 
     if (auto ok = vm->interpret(kEngineModule, engine_source()); !ok) return failure("musa.wren: " + ok.error());
@@ -210,6 +235,19 @@ Result<void> Vm::update(double dt) {
     wrenSetSlotDouble(vm_, 1, dt);
     if (auto ok = call(update_); !ok) return ok;
     return apply_transitions();
+}
+
+WrenHandle* Vm::vec_class(int lanes) {
+    static constexpr const char* kNames[] = {"Vec2", "Vec3", "Vec4"};
+    WrenHandle*& handle = vec_classes_[lanes - 2];
+    if (!handle) {
+        wrenEnsureSlots(vm_, 1);
+        const int slots = wrenGetSlotCount(vm_);
+        wrenEnsureSlots(vm_, slots + 1);
+        wrenGetVariable(vm_, kEngineModule, kNames[lanes - 2], slots);
+        handle = wrenGetSlotHandle(vm_, slots);
+    }
+    return handle;
 }
 
 Result<void> Vm::run_setups() {

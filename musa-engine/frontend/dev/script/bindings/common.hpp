@@ -17,7 +17,7 @@
 #include "musa-engine/common/math/mat4.hpp"
 #include "musa-engine/common/math/random.hpp"
 #include "musa-engine/common/math/trig.hpp"
-#include "musa-engine/backend/render/shaders/shader_source.hpp"
+#include "musa-engine/backend/graphics/shader_source.hpp"
 #include "musa-engine/frontend/dev/script/vm.hpp"
 #include "musa-engine/domain/world/particles.hpp"
 #include "musa-engine/domain/world/shadow.hpp"

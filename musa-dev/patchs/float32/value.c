@@ -5,7 +5,11 @@
  */
 typedef uint32_t Value;
 
+#ifdef MUSA_WREN_ARENA_DYNAMIC
+extern uint8_t* wrenArena __attribute__((visibility("hidden")));
+#else
 extern uint8_t wrenArena[] __attribute__((visibility("hidden")));
+#endif
 /* @endpatch */
 /**
  * @patch src/vm/wren_value.h 553-556

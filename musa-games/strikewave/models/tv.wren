@@ -371,15 +371,18 @@ class Tv {
   static chrome_(screen, text, x, font, y, h) {
     var left = (x - font.width(text) / 2).floor
     var top = middle_(font, y, h)
-    var edge = Vec4.new(0.12, 0, 0.2, 1)
-    for (dx in [-5, 5]) {
-      screen.text(font, text, left + dx, top - 4, edge)
-      screen.text(font, text, left + dx, top + 7, edge)
+    screen.text(styled_(font), text, left, top, Vec4.new(0.96, 0.97, 1, 1))
+  }
+
+  static styled_(font) {
+    if (__styled == null) __styled = {}
+    if (!__styled.containsKey(font.id)) {
+      var edge = Vec4.new(0.12, 0, 0.2, 1)
+      var styled = font.shadow(-5, -4, edge).shadow(-5, 7, edge).shadow(5, -4, edge).shadow(5, 7, edge)
+      styled = styled.shadow(0, 4, Vec4.new(1, 0.3, 0.85, 1)).shadow(0, 2, Vec4.new(0.25, 0.35, 1, 1))
+      __styled[font.id] = styled.shadow(0, -2, Vec4.new(0.45, 0.85, 1, 1))
     }
-    screen.text(font, text, left, top + 4, Vec4.new(1, 0.3, 0.85, 1))
-    screen.text(font, text, left, top + 2, Vec4.new(0.25, 0.35, 1, 1))
-    screen.text(font, text, left, top - 2, Vec4.new(0.45, 0.85, 1, 1))
-    screen.text(font, text, left, top, Vec4.new(0.96, 0.97, 1, 1))
+    return __styled[font.id]
   }
 
   static left_(screen, font, text, x, y, color) { screen.text(font, text, x, y, color) }

@@ -173,6 +173,7 @@ void model_paint(WrenVM* vm) {
         vertex.color[2] = to_byte(color.z());
         ++painted;
     }
+    vm_of(vm).host().library.touch(static_cast<assets::MeshId>(id));
     wrenSetSlotDouble(vm, 0, static_cast<double>(painted));
 }
 
@@ -183,6 +184,7 @@ void model_facet(WrenVM* vm) {
     if (!mesh) return fail(vm, "facet needs a loaded model");
     assets::orient_outward(*mesh);
     if (mesh->indices.size() <= assets::kMaxVertices) *mesh = assets::flatten(*mesh);
+    vm_of(vm).host().library.touch(static_cast<assets::MeshId>(id));
     wrenSetSlotDouble(vm, 0, static_cast<double>(mesh->vertices.size()));
 }
 
@@ -192,6 +194,7 @@ void model_shade(WrenVM* vm) {
     assets::MeshData* mesh = vm_of(vm).host().library.mesh(static_cast<assets::MeshId>(id));
     if (!mesh) return fail(vm, "shade needs a loaded model");
     assets::bake_height_shade(*mesh, static_cast<float>(floor));
+    vm_of(vm).host().library.touch(static_cast<assets::MeshId>(id));
 }
 
 void model_tuft(WrenVM* vm) {

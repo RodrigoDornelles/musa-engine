@@ -1,7 +1,9 @@
 [musa.options]
 i18n="assets/i18n"
 scene="scene/gameplay.wren:GameplayScene"
-capacity=1024
+
+[memory]
+state-size="1KB"
 
 [core.options]
 musa-resolution="1280x720"

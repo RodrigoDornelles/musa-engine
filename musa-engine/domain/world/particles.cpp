@@ -17,7 +17,7 @@ struct View {
     Vec3 eye, right, up;
 };
 
-View view_of(const render::CameraState& camera) {
+View view_of(const graphics::CameraState& camera) {
     const Vec3 forward = math::normalized(camera.target - camera.eye);
     const Vec3 right = math::normalized(math::cross(forward, camera.up));
     return {camera.eye, right, math::cross(right, forward)};
@@ -49,7 +49,7 @@ void particle(assets::MeshData& mesh, const EmitterSettings& s, const View& view
     quad(mesh, position, (view.right * c + view.up * sn) * (size * flip), (view.up * c - view.right * sn) * size, color);
 }
 
-void drift(const EmitterSettings& s, const render::CameraState& camera, const View& view, double time, assets::MeshData& mesh) {
+void drift(const EmitterSettings& s, const graphics::CameraState& camera, const View& view, double time, assets::MeshData& mesh) {
     const Vec3 forward = math::normalized(camera.target - camera.eye);
     Vec3 center = camera.eye + Vec3{forward.x(), 0.0f, forward.z()} * (s.box.z() * s.ahead);
     if (s.grounded) center = Vec3{center.x(), s.box.y() * 0.5f, center.z()};
@@ -78,7 +78,7 @@ void drift(const EmitterSettings& s, const render::CameraState& camera, const Vi
     }
 }
 
-void swirl(const EmitterSettings& s, const Wind& wind, const render::CameraState& camera, const View& view, double time, assets::MeshData& mesh) {
+void swirl(const EmitterSettings& s, const Wind& wind, const graphics::CameraState& camera, const View& view, double time, assets::MeshData& mesh) {
     wind.each_vortex(camera.eye, s.range, [&](const Vortex& v) {
         for (unsigned j = 0; j < s.per_vortex; ++j) {
             const std::uint64_t h = Random::hash64(v.id, j);
@@ -97,7 +97,7 @@ void swirl(const EmitterSettings& s, const Wind& wind, const render::CameraState
 
 }
 
-void emit_particles(const EmitterSettings& s, const Wind* wind, const render::CameraState& camera, double time, render::Scene& scene) {
+void emit_particles(const EmitterSettings& s, const Wind* wind, const graphics::CameraState& camera, double time, graphics::Scene& scene) {
     assets::MeshData mesh = scene.borrow();
     mesh.vertices.reserve(static_cast<std::size_t>(s.count) * 4);
     mesh.indices.reserve(static_cast<std::size_t>(s.count) * 6);
@@ -107,7 +107,7 @@ void emit_particles(const EmitterSettings& s, const Wind* wind, const render::Ca
     if (mesh.indices.empty()) return scene.give_back(std::move(mesh));
 
     scene.transients.push_back(std::move(mesh));
-    render::DrawCommand command;
+    graphics::DrawCommand command;
     command.transient = static_cast<std::uint32_t>(scene.transients.size());
     command.texture = s.texture;
     command.shader = s.shader;

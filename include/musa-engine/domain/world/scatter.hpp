@@ -4,7 +4,7 @@
 #include <optional>
 #include <vector>
 
-#include "musa-engine/backend/render/scene/scene.hpp"
+#include "musa-engine/backend/graphics/scene.hpp"
 #include "musa-engine/domain/world/terrain.hpp"
 #include "musa-engine/domain/world/shape.hpp"
 
@@ -89,7 +89,7 @@ public:
     const Terrain* ground = nullptr;
     assets::TextureId atlas = 0;
     unsigned atlas_rows = 0;
-    render::Light baked_light;
+    graphics::Light baked_light;
     bool baked = false;
 
     unsigned add_kind(Kind kind);
@@ -103,7 +103,7 @@ public:
     const Kind& kind(unsigned index) const { return kinds_[index]; }
 
     std::optional<Instance> generate(std::int64_t cell_x, std::int64_t cell_z, unsigned slot) const;
-    void draw(float range, float cone_cosine, float inner, render::Scene& scene) const;
+    void draw(float range, float cone_cosine, float inner, graphics::Scene& scene) const;
     std::optional<Hit> hit(math::Vec3 center, float radius) const;
 
 private:

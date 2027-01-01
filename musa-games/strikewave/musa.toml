@@ -1,8 +1,11 @@
 [musa.options]
 name="strikewave"
-scene="scene/title.wren:TitleScene"
-capacity="64k"
+scene="scene/splash.wren:SplashScene"
 audio_use_fm=false
+
+[memory]
+arena-wren="5MB"
+state-size="64KB"
 
 [core.options]
 musa-resolution="1280x720"

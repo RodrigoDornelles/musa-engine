@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <cstring>
 #include <memory>
 
 #include "musa-engine/common/io/files.hpp"
@@ -129,6 +131,21 @@ void normalize(MeshData& mesh, float height) {
     }
 }
 
+cgltf_result read_gltf_file(const cgltf_memory_options*, const cgltf_file_options*, const char* path, cgltf_size* size, void** data) {
+    const auto bytes = read_file(path);
+    if (!bytes) return cgltf_result_file_not_found;
+    const std::size_t wanted = *size ? static_cast<std::size_t>(*size) : bytes->size();
+    if (wanted > bytes->size()) return cgltf_result_io_error;
+    void* copy = std::malloc(wanted ? wanted : 1);
+    if (!copy) return cgltf_result_out_of_memory;
+    std::memcpy(copy, bytes->data(), wanted);
+    *size = wanted;
+    *data = copy;
+    return cgltf_result_success;
+}
+
+void release_gltf_file(const cgltf_memory_options*, const cgltf_file_options*, void* data) { std::free(data); }
+
 }
 
 Result<TextureData> decode_image(std::span<const std::uint8_t> bytes, PixelFormat format) {
@@ -140,6 +157,8 @@ Result<TextureData> decode_image(std::span<const std::uint8_t> bytes, PixelForma
 
 Result<Model> load_model(const std::filesystem::path& file, const ModelRequest& request) {
     cgltf_options options{};
+    options.file.read = read_gltf_file;
+    options.file.release = release_gltf_file;
     cgltf_data* raw = nullptr;
     if (cgltf_parse_file(&options, file.c_str(), &raw) != cgltf_result_success) return failure("not a valid glTF: " + file.string());
     const std::unique_ptr<cgltf_data, GltfDeleter> data{raw};

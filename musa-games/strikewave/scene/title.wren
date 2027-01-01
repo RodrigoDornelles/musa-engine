@@ -376,6 +376,7 @@ class TitleScene is Scene {
       Style.ball = Style.ball + move
     } else if (id == "graphics") {
       Settings.step(move)
+      Venue.light(_look)
     } else if (id == "language") {
       Lang.step(move)
     }

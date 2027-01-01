@@ -190,6 +190,22 @@ void audio_volume(WrenVM* vm) {
     if (require_text(vm, 1, group) && require_finite(vm, 2, volume)) mixer_of(vm).volume(group, static_cast<float>(volume / 100.0));
 }
 
+template <int Count>
+void midi_fields(WrenVM* vm) {
+    std::string type;
+    double channel = 0;
+    std::array<double, Count> given{};
+    if (!require_text(vm, 1, type) || !require_finite(vm, 2, channel)) return;
+    std::array<int, Count> values{};
+    for (int i = 0; i < Count; ++i) {
+        if (!require_finite(vm, 3 + i, given[i])) return;
+        values[i] = static_cast<int>(std::clamp(given[i], -1.0, 65536.0));
+    }
+    auto message = assets::midi_record(type, static_cast<int>(std::clamp(channel, -1.0, 16.0)), values);
+    if (!message) return fail(vm, "midi: " + message.error());
+    if (auto ok = mixer_of(vm).midi({message->bytes.data(), message->size}); !ok) return fail(vm, ok.error());
+}
+
 void midi_csv(WrenVM* vm) {
     std::string text;
     if (!require_text(vm, 1, text)) return;
@@ -213,6 +229,8 @@ void register_audio(Table& table) {
     table.add(true, "Audio", "loop_(_,_)", audio_loop);
     table.add(true, "Audio", "volume_(_,_)", audio_volume);
     table.add(true, "Audio", "midi(_)", midi_csv);
+    table.add(true, "Audio", "midi(_,_,_)", midi_fields<1>);
+    table.add(true, "Audio", "midi(_,_,_,_)", midi_fields<2>);
 }
 
 }

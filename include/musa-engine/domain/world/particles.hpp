@@ -1,6 +1,6 @@
 #pragma once
 
-#include "musa-engine/backend/render/scene/scene.hpp"
+#include "musa-engine/backend/graphics/scene.hpp"
 #include "musa-engine/domain/world/wind.hpp"
 
 namespace musa::world {
@@ -31,6 +31,6 @@ struct EmitterSettings {
     assets::TextureId texture = 0;
 };
 
-void emit_particles(const EmitterSettings& settings, const Wind* wind, const render::CameraState& camera, double time, render::Scene& scene);
+void emit_particles(const EmitterSettings& settings, const Wind* wind, const graphics::CameraState& camera, double time, graphics::Scene& scene);
 
 }

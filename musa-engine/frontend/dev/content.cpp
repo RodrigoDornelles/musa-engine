@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <chrono>
 #include <string>
 
 #include "musa-engine/backend/formats/archive/zip.hpp"
@@ -56,11 +55,10 @@ Result<std::filesystem::path> find_manifest(const std::filesystem::path& dir) {
 }
 
 Content::~Content() {
-    std::error_code ignored;
-    for (const auto& dir : unpacked_) std::filesystem::remove_all(dir, ignored);
+    for (const auto& volume : mounted_) unmount(volume.get());
 }
 
-Result<Content> open_content(const std::filesystem::path& input, const std::filesystem::path& scratch) {
+Result<Content> open_content(const std::filesystem::path& input) {
     Content content;
     const std::string kind = extension_of(input);
     if (kind != ".zip" && kind != ".txt") {
@@ -88,19 +86,16 @@ Result<Content> open_content(const std::filesystem::path& input, const std::file
         }
         const std::filesystem::path target = current / step;
         const std::string extension = extension_of(target);
-        std::error_code error;
-        if (std::filesystem::is_directory(target, error)) {
+        if (directory_exists(target)) {
             current = target;
-        } else if (!std::filesystem::is_regular_file(target, error)) {
+        } else if (!file_exists(target)) {
             return failure("not found: " + steps[i]);
         } else if (extension == ".zip") {
-            const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-            const std::filesystem::path unpacked = scratch / (std::to_string(stamp) + "-" + std::to_string(i));
-            content.unpacked_.push_back(unpacked);
-            current = unpacked / target.stem();
-            std::filesystem::create_directories(current, error);
-            if (error) return failure("cannot create " + current.string());
-            if (auto ok = assets::extract_zip(target, current); !ok) return std::unexpected{ok.error()};
+            auto archive = assets::ZipArchive::load(target);
+            if (!archive) return std::unexpected{archive.error()};
+            current = target / target.stem();
+            mount(current, *archive);
+            content.mounted_.push_back(std::move(*archive));
             inside_zip = true;
         } else if (extension == ".toml" || extension == ".wren") {
             if (i + 1 != steps.size()) return failure("nothing can come after " + steps[i]);

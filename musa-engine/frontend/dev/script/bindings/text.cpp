@@ -2,11 +2,13 @@
 
 #include <cmath>
 
-#include "musa-engine/backend/render/text.hpp"
+#include "musa-engine/backend/graphics/text.hpp"
 
 namespace musa::script {
 
 namespace {
+
+constexpr int kMaxShadowOffset = 64;
 
 bool require_font(WrenVM* vm, int slot, assets::FontId& out) {
     double id = 0;
@@ -62,6 +64,19 @@ void font_load(WrenVM* vm) {
     wrenSetSlotDouble(vm, 0, *added);
 }
 
+void font_shadow(WrenVM* vm) {
+    assets::FontId id = 0;
+    double dx = 0, dy = 0;
+    Vec4 color;
+    if (!require_font(vm, 1, id) || !require_number(vm, 2, dx) || !require_number(vm, 3, dy) || !require_color(vm, 4, color)) return;
+    if (!(std::abs(dx) <= kMaxShadowOffset && std::abs(dy) <= kMaxShadowOffset)) return fail(vm, "shadow offset must be within " + std::to_string(kMaxShadowOffset) + " pixels");
+    assets::TextLayer layer{static_cast<int>(std::floor(dx)), static_cast<int>(std::floor(dy)), {}};
+    for (int i = 0; i < 4; ++i) layer.color[static_cast<std::size_t>(i)] = static_cast<std::uint8_t>(math::clamp(color[i], 0.0f, 1.0f) * 255.0f + 0.5f);
+    auto styled = vm_of(vm).host().fonts.shadow(id, layer);
+    if (!styled) return fail(vm, styled.error());
+    wrenSetSlotDouble(vm, 0, *styled);
+}
+
 void font_width(WrenVM* vm) {
     assets::FontId id = 0;
     std::string text;
@@ -92,7 +107,16 @@ void draw_text(WrenVM* vm) {
     Host& host = vm_of(vm).host();
     std::vector<assets::GlyphQuad> quads;
     host.fonts.layout(host.library, id, text, static_cast<int>(std::floor(x)), static_cast<int>(std::floor(y)), quads);
-    render::append_text(host.scene, quads, color);
+    for (const assets::TextLayer& layer : host.fonts.layers(id)) {
+        std::vector<assets::GlyphQuad> shifted = quads;
+        for (assets::GlyphQuad& quad : shifted) {
+            quad.x += static_cast<float>(layer.dx);
+            quad.y += static_cast<float>(layer.dy);
+        }
+        constexpr float kUnit = 1.0f / 255.0f;
+        graphics::append_text(host.scene, shifted, Vec4{layer.color[0] * kUnit, layer.color[1] * kUnit, layer.color[2] * kUnit, layer.color[3] * kUnit});
+    }
+    graphics::append_text(host.scene, quads, color);
 }
 
 void screen_high(WrenVM* vm) { wrenSetSlotBool(vm, 0, vm_of(vm).host().high_quality); }
@@ -111,6 +135,7 @@ void screen_height(WrenVM* vm) { wrenSetSlotDouble(vm, 0, vm_of(vm).host().scene
 void register_text(Table& table) {
         table.add(true, "Font", "default_(_)", font_default);
         table.add(true, "Font", "load_(_,_)", font_load);
+        table.add(true, "Font", "shadow_(_,_,_,_)", font_shadow);
         table.add(true, "Font", "width_(_,_)", font_width);
         table.add(true, "Font", "height_(_,_)", font_height);
         table.add(true, "Font", "lineHeight_(_)", font_line_height);

@@ -74,7 +74,7 @@ void load_shader(WrenVM* vm) {
     Host* owner = &host;
     host.loader->submit([owner, file = *path, relative, id]() -> Loader::Commit {
         auto result = std::make_shared<Result<assets::ShaderData>>(failure("unreadable"));
-        if (auto text = read_text(file)) *result = render::split_shader(*text);
+        if (auto text = read_text(file)) *result = graphics::split_shader(*text);
         else *result = failure(text.error());
         return [owner, result, relative, id] {
             if (!*result) {

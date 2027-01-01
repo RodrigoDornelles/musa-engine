@@ -27,11 +27,15 @@ bool parse_resolution(const std::string& text, unsigned& width, unsigned& height
     return true;
 }
 
+constexpr std::size_t kMinWrenMemory = 1024 * 1024;
+constexpr std::size_t kMaxWrenMemory = 32 * 1024 * 1024;
+
 bool parse_size(const std::string& text, std::size_t& out) {
     std::string digits = text;
     std::size_t scale = 1;
-    if (!digits.empty() && (digits.back() == 'k' || digits.back() == 'K')) {
-        scale = 1024;
+    if (digits.size() > 1 && (digits.back() == 'b' || digits.back() == 'B')) digits.pop_back();
+    if (!digits.empty() && (digits.back() == 'k' || digits.back() == 'K' || digits.back() == 'm' || digits.back() == 'M')) {
+        scale = digits.back() == 'k' || digits.back() == 'K' ? 1024 : 1024 * 1024;
         digits.pop_back();
     }
     std::size_t value = 0;
@@ -67,11 +71,17 @@ Result<Manifest> load_manifest(const std::filesystem::path& entry) {
     for (const TomlEntry& item : parse_toml(*text)) {
         if (item.table == "musa.options" && item.key == "game") game = item.value;
         else if (item.table == "musa.options" && item.key == "scene") scene = item.value;
-        else if (item.table == "musa.options" && item.key == "capacity") capacity = item.value, has_capacity = true;
+        else if (item.table == "musa.options" && item.key == "capacity") return failure(entry.string() + ": capacity is now [memory] state-size");
+        else if (item.table == "memory" && item.key == "state-size") capacity = item.value, has_capacity = true;
         else if (item.table == "musa.options" && item.key == "name") manifest.name = item.value;
         else if (item.table == "musa.options" && item.key == "audio_use_fm") use_fm = item.value;
         else if (item.table == "musa.options" && item.key == "soundfont") soundfont = item.value;
         else if (item.table == "core.options") manifest.core_options[item.key] = item.value;
+        else if (item.table == "memory" && item.key == "arena-wren") {
+            if (!parse_size(item.value, manifest.wren_memory) || manifest.wren_memory < kMinWrenMemory || manifest.wren_memory > kMaxWrenMemory) {
+                return failure(entry.string() + ": memory arena-wren must be between 1MB and 32MB (e.g. \"5MB\" or \"8192KB\")");
+            }
+        }
     }
     if (!scene.empty()) {
         const std::size_t colon = scene.rfind(':');
@@ -99,7 +109,7 @@ Result<Manifest> load_manifest(const std::filesystem::path& entry) {
     }
 
     if (has_capacity) {
-        if (!parse_size(capacity, manifest.capacity)) return failure(entry.string() + ": capacity must be a positive size in bytes (e.g. 4096 or 64k)");
+        if (!parse_size(capacity, manifest.capacity)) return failure(entry.string() + ": memory state-size must be a positive size (e.g. 4096 or \"64KB\")");
     }
     if (const auto found = manifest.core_options.find("musa-resolution"); found != manifest.core_options.end()) {
         if (!parse_resolution(found->second, manifest.width, manifest.height)) {
@@ -125,6 +135,10 @@ Result<Manifest> load_manifest(const std::filesystem::path& entry) {
         manifest.workers = count;
     }
     if (const auto found = manifest.core_options.find("musa-hot-reload"); found != manifest.core_options.end()) manifest.hot_reload = found->second == "enabled" || found->second == "true";
+    if (const auto found = manifest.core_options.find("musa-environment"); found != manifest.core_options.end()) {
+        if (found->second != "production" && found->second != "development") return failure(entry.string() + ": musa-environment must be production or development");
+        manifest.development = found->second == "development";
+    }
     return manifest;
 }
 

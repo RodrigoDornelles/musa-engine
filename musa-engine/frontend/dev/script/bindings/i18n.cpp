@@ -1,5 +1,7 @@
 #include "common.hpp"
 
+#include "musa-engine/common/io/source.hpp"
+
 namespace musa::script {
 
 namespace {
@@ -13,12 +15,10 @@ void i18n_load(WrenVM* vm) {
     auto path = resolve(host, relative);
     if (!path) return fail(vm, path.error());
     host.translations.clear();
-    std::error_code error;
-    std::filesystem::directory_iterator it{*path, error};
     double count = 0;
-    for (; !error && it != std::filesystem::directory_iterator{}; it.increment(error)) {
-        const std::filesystem::path file = it->path();
-        if (file.extension() != ".po") continue;
+    for (const std::filesystem::path& name : DirSource{*path}.list({}, ".po")) {
+        if (name.has_parent_path()) continue;
+        const std::filesystem::path file = *path / name;
         auto text = read_text(file);
         if (!text) return fail(vm, text.error());
         host.translations.add(file.stem().string(), parse_po(*text));

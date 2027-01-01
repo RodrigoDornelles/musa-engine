@@ -1,8 +1,10 @@
 #pragma once
 
 #include <filesystem>
+#include <memory>
 #include <vector>
 
+#include "musa-engine/common/io/files.hpp"
 #include "musa-engine/common/result/result.hpp"
 
 namespace musa::game {
@@ -17,12 +19,12 @@ public:
     const std::filesystem::path& entry() const { return entry_; }
 
 private:
-    friend Result<Content> open_content(const std::filesystem::path& input, const std::filesystem::path& scratch);
+    friend Result<Content> open_content(const std::filesystem::path& input);
 
     std::filesystem::path entry_;
-    std::vector<std::filesystem::path> unpacked_;
+    std::vector<std::shared_ptr<const Volume>> mounted_;
 };
 
-Result<Content> open_content(const std::filesystem::path& input, const std::filesystem::path& scratch);
+Result<Content> open_content(const std::filesystem::path& input);
 
 }

@@ -8,7 +8,13 @@ namespace {
 
 constexpr unsigned kRampFrames = kSampleRate / 100;
 
-double rate_of(float pitch) { return std::clamp(pitch, 0.05f, 8.0f); }
+#if defined(MUSA_SOUND_DIVISOR)
+constexpr std::size_t kStoreDivisor = MUSA_SOUND_DIVISOR;
+#else
+constexpr std::size_t kStoreDivisor = 1;
+#endif
+
+double rate_of(float pitch) { return static_cast<double>(std::clamp(pitch, 0.05f, 8.0f)) / kStoreDivisor; }
 
 std::pair<float, float> balance(float volume, float pan) {
     const float level = std::clamp(volume, 0.0f, 1.0f);
@@ -45,12 +51,29 @@ Result<SoundId> Mixer::keep(const std::string& key, Clip clip) {
     if (clips_.size() >= kMaxSounds) return failure("too many sounds, create them once in setup()");
     clips_.push_back(std::move(clip));
     const auto id = static_cast<SoundId>(clips_.size());
+    Clip& kept = clips_.back();
+    if (sounds_ && kept.samples && sounds_->store(id, *kept.samples, static_cast<unsigned>(kSampleRate / kStoreDivisor))) {
+        kept.samples.reset();
+        kept.routed = true;
+    }
     if (!key.empty()) keys_.emplace(key, id);
     return id;
 }
 
 Result<SoundId> Mixer::add(std::vector<std::int16_t> stereo) {
     Clip clip;
+    if constexpr (kStoreDivisor > 1) {
+        const std::size_t frames = stereo.size() / 2 / kStoreDivisor;
+        for (std::size_t i = 0; i < frames; ++i) {
+            for (std::size_t side = 0; side < 2; ++side) {
+                int sum = 0;
+                for (std::size_t k = 0; k < kStoreDivisor; ++k) sum += stereo[(i * kStoreDivisor + k) * 2 + side];
+                stereo[i * 2 + side] = static_cast<std::int16_t>(sum / static_cast<int>(kStoreDivisor));
+            }
+        }
+        stereo.resize(frames * 2);
+    }
+    stereo.shrink_to_fit();
     clip.samples = std::make_shared<const std::vector<std::int16_t>>(std::move(stereo));
     return keep({}, std::move(clip));
 }
@@ -76,7 +99,7 @@ Result<SoundId> Mixer::load(const std::string& key, std::vector<std::uint8_t> by
         }
         const std::size_t length = source.size() / 2;
         if (!length) return failure("empty audio file");
-        const double step = rate / kSampleRate;
+        const double step = rate * kStoreDivisor / kSampleRate;
         const auto frames = static_cast<std::size_t>(static_cast<double>(length) / step);
         std::vector<std::int16_t> out(frames * 2);
         for (std::size_t i = 0; i < frames; ++i) {
@@ -94,7 +117,9 @@ Result<SoundId> Mixer::load(const std::string& key, std::vector<std::uint8_t> by
 }
 
 void Mixer::play(SoundId id, const Play& how) {
-    if (!audible_ || !valid(id) || !clips_[id - 1].samples || !how.limit) return;
+    if (!audible_ || !valid(id) || !how.limit) return;
+    if (routed(id)) return sounds_->play(id, how.group, how.volume, how.pan, how.pitch, how.loop, how.limit);
+    if (!clips_[id - 1].samples) return;
     const auto in_group = [&](const Voice& voice) { return voice.group == how.group; };
     while (static_cast<std::size_t>(std::count_if(voices_.begin(), voices_.end(), in_group)) >= how.limit) {
         voices_.erase(std::find_if(voices_.begin(), voices_.end(), in_group));
@@ -138,6 +163,7 @@ void Mixer::stop_music() {
 }
 
 void Mixer::adjust(SoundId id, float volume, float pan, float pitch) {
+    if (routed(id)) return sounds_->adjust(id, volume, pan, pitch);
     const auto [left, right] = balance(volume, pan);
     for (Voice& voice : voices_) {
         if (voice.id != id) continue;
@@ -149,11 +175,13 @@ void Mixer::adjust(SoundId id, float volume, float pan, float pitch) {
 }
 
 void Mixer::stop(SoundId id) {
+    if (routed(id)) return sounds_->stop(id);
     std::erase_if(voices_, [&](const Voice& voice) { return voice.id == id; });
     if (music_ == id) stop_music();
 }
 
 void Mixer::pause(SoundId id, bool paused) {
+    if (routed(id)) return sounds_->pause(id, paused);
     for (Voice& voice : voices_) {
         if (voice.id == id) voice.paused = paused;
     }
@@ -161,6 +189,7 @@ void Mixer::pause(SoundId id, bool paused) {
 }
 
 void Mixer::loop(SoundId id, bool value) {
+    if (routed(id)) return sounds_->loop(id, value);
     for (Voice& voice : voices_) {
         if (voice.id == id) voice.loop = value;
     }
@@ -174,10 +203,20 @@ float Mixer::gain(const std::string& group) const {
     return found == volumes_.end() ? 1.0f : found->second;
 }
 
-void Mixer::volume(const std::string& group, float value) { volumes_[group] = std::clamp(value, 0.0f, 1.0f); }
+void Mixer::volume(const std::string& group, float value) {
+    volumes_[group] = std::clamp(value, 0.0f, 1.0f);
+    if (sounds_) sounds_->level(group, volumes_[group]);
+}
 
 Result<void> Mixer::midi(std::span<const std::uint8_t> message) {
     if (!audible_) return {};
+    if (sink_) {
+        sink_->send(message);
+        return {};
+    }
+#if defined(MUSA_NO_SYNTH)
+    return {};
+#endif
     auto ready = live();
     if (!ready) return std::unexpected{ready.error()};
     (*ready)->send(message);
@@ -207,6 +246,7 @@ void Mixer::render(std::span<std::int16_t> stereo) {
     const float master = gain("master");
     const float music = master * gain("music") * music_volume_;
     accumulator_.assign(frames * 2, 0);
+    if (sink_) sink_->level(master * gain("midi"));
     if (live_) live_->mix(accumulator_.data(), frames, master * gain("midi"));
     if (music_ && !music_paused_ && song_ && clips_[music_ - 1].midi) song_->mix(accumulator_.data(), frames, music);
     if (stream_.decoder && !music_paused_) {

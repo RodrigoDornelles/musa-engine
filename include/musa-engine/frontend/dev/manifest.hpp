@@ -20,8 +20,10 @@ struct Manifest {
     std::string filter = "bilinear";
     std::string color = "32bpp";
     bool hot_reload = false;
+    bool development = false;
     unsigned workers = 2;
     std::size_t capacity = 0;
+    std::size_t wren_memory = 0;
     bool audio_use_fm = false;
     std::filesystem::path soundfont;
     std::map<std::string, std::string> core_options;

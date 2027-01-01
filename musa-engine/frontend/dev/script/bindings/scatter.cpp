@@ -105,7 +105,7 @@ void scatter_add_with(WrenVM* vm, bool deferred) {
     wrenSetSlotDouble(vm, 0, index);
     if (v[6] == 0.0 || !scatter->settings.impostor || scatter->atlas_rows >= world::kImpostorRows) return;
 
-    const render::Light& light = host.scene.light;
+    const graphics::Light& light = host.scene.light;
     const assets::BakeLight bake_light{-math::normalized(light.direction), light.color, light.ambient, light.ground, true};
     scatter->baked_light = light;
     scatter->baked = true;

@@ -679,14 +679,30 @@ class Font {
   id { _id }
   foreign static default_(size)
   foreign static load_(path, size)
+  foreign static shadow_(id, dx, dy, color)
   foreign static width_(id, text)
   foreign static height_(id, text)
   foreign static lineHeight_(id)
   static default(size) { Font.new_(default_(size)) }
   static load(path, size) { Font.new_(load_(path, size)) }
+  shadow(dx, dy, color) { Font.new_(Font.shadow_(_id, dx, dy, color)) }
   width(text) { Font.width_(_id, text.toString) }
   height(text) { Font.height_(_id, text.toString) }
   lineHeight { Font.lineHeight_(_id) }
+}
+
+class CoreOption {
+  foreign static [name]
+  foreign static [name]=(value)
+}
+
+class Musa {
+  static coreOption { CoreOption }
+  foreign static deviceName
+  foreign static drawSplash()
+  foreign static totalVmMemory
+  foreign static usedVmMemory
+  foreign static freeVmMemory
 }
 
 class Screen {

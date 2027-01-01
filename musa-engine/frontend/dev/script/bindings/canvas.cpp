@@ -77,27 +77,14 @@ void canvas_text(WrenVM* vm) {
     Host& host = vm_of(vm).host();
     if (!(font >= 1 && font <= 0xFFFFFF) || !host.fonts.valid(static_cast<assets::FontId>(font))) return fail(vm, "no such font");
     if (!require_number(vm, 1, canvas)) return;
-    std::vector<assets::GlyphQuad> quads;
-    host.fonts.layout(host.library, static_cast<assets::FontId>(font), text, x, y, quads);
     assets::TextureData* texture = require_canvas(vm, 1);
     if (!texture) return;
     unsigned c[4];
     require_channels(color, c);
-    for (const assets::GlyphQuad& quad : quads) {
-        const assets::TextureData* atlas = host.library.texture(quad.texture);
-        if (!atlas) continue;
-        const int u = static_cast<int>(std::lround(quad.u0 * assets::kAtlasSize)), v = static_cast<int>(std::lround(quad.v0 * assets::kAtlasSize));
-        const int width = static_cast<int>(std::lround((quad.u1 - quad.u0) * assets::kAtlasSize)), height = static_cast<int>(std::lround((quad.v1 - quad.v0) * assets::kAtlasSize));
-        if (width <= 0 || height <= 0) continue;
-        const int scale = std::max(1, static_cast<int>(std::lround(quad.width / static_cast<float>(width))));
-        const int left = static_cast<int>(quad.x), top = static_cast<int>(quad.y);
-        for (int row = 0; row < height; ++row) {
-            for (int column = 0; column < width; ++column) {
-                const unsigned coverage = atlas->bytes[static_cast<std::size_t>(v + row) * assets::kAtlasSize + static_cast<std::size_t>(u + column)];
-                if (coverage) texture->blend(left + column * scale, top + row * scale, scale, scale, c[0], c[1], c[2], (coverage * c[3] + 127) / 255);
-            }
-        }
-    }
+    const assets::TextColor ink{static_cast<std::uint8_t>(c[0]), static_cast<std::uint8_t>(c[1]), static_cast<std::uint8_t>(c[2]), static_cast<std::uint8_t>(c[3])};
+    host.fonts.paint(host.library, static_cast<assets::TextureId>(canvas), static_cast<assets::FontId>(font), text, x, y, ink);
+    texture = require_canvas(vm, 1);
+    if (!texture) return;
     ++texture->revision;
 }
 

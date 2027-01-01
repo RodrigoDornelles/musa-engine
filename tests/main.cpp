@@ -9,13 +9,18 @@
 #include <thread>
 #include <vector>
 
+#include <zlib.h>
+
 #include "musa-engine/backend/audio/effects.hpp"
 #include "musa-engine/frontend/dev/content.hpp"
 #include "musa-engine/backend/assets/procedural.hpp"
+#include "musa-engine/backend/assets/strip.hpp"
 #include "musa-engine/backend/assets/text.hpp"
 #include "musa-engine/backend/audio/mixer.hpp"
+#include "musa-engine/backend/formats/archive/zip.hpp"
 #include "musa-engine/backend/formats/audio/midicsv.hpp"
-#include "musa-engine/backend/render/text.hpp"
+#include "musa-engine/backend/formats/models/glb.hpp"
+#include "musa-engine/backend/graphics/text.hpp"
 #include "musa-engine/common/input/mouse.hpp"
 #include "musa-engine/common/io/files.hpp"
 #include "musa-engine/common/io/source.hpp"
@@ -101,6 +106,71 @@ void procedural_tests() {
     check(texture.bytes.size() == 8 * 8 * 2, "RGB565 texture is 2 bytes per pixel");
 }
 
+int worst_rgb565_step(const musa::assets::TextureData& a, const musa::assets::TextureData& b) {
+    int worst = 0;
+    for (std::size_t i = 0; i + 1 < a.bytes.size(); i += 2) {
+        std::uint16_t p = 0, q = 0;
+        std::memcpy(&p, &a.bytes[i], 2);
+        std::memcpy(&q, &b.bytes[i], 2);
+        worst = std::max({worst, std::abs((p >> 11) - (q >> 11)), std::abs(((p >> 5) & 63) - ((q >> 5) & 63)) / 2, std::abs((p & 31) - (q & 31))});
+    }
+    return worst;
+}
+
+void text_effect_tests() {
+    using namespace musa;
+    assets::Library library;
+    assets::Fonts fonts;
+    const auto bytes = assets::default_font_bytes();
+    const auto added = fonts.add("", 48, {bytes.begin(), bytes.end()}, ".ttf");
+    check(added.has_value(), "effect font loads");
+    if (!added) return;
+    const assets::FontId plain = *added;
+    const std::vector<assets::TextLayer> layers{
+        {-5, -4, {31, 0, 51, 255}}, {-5, 7, {31, 0, 51, 255}}, {5, -4, {31, 0, 51, 255}}, {5, 7, {31, 0, 51, 255}},
+        {0, 4, {255, 77, 217, 255}}, {0, 2, {64, 89, 255, 128}}, {0, -2, {115, 217, 255, 255}}};
+    assets::FontId styled = plain;
+    for (const auto& layer : layers) styled = fonts.shadow(styled, layer).value_or(0);
+    check(fonts.valid(styled) && fonts.layers(styled).size() == layers.size() && fonts.layers(plain).empty(), "shadows chain into a new font");
+    check(fonts.shadow(plain, layers[0]).value_or(0) == fonts.shadow(plain, layers[0]).value_or(0), "equal shadows share a font");
+
+    const auto canvas = [&] {
+        auto texture = assets::make_texture(256, 128, assets::PixelFormat::Rgb565);
+        for (int y = 0; y < 128; y += 8) texture.blend(0, y, 256, 8, static_cast<unsigned>(y * 2), 40, static_cast<unsigned>(255 - y), 255);
+        return library.add(std::move(texture));
+    };
+    const assets::TextureId composed = canvas(), layered = canvas(), background = canvas();
+    const std::string text = "AVTO!\nyg";
+    const assets::TextColor ink{245, 247, 255, 230};
+    const auto one_by_one = [&](int x, int y) {
+        for (const auto& layer : layers) fonts.paint(library, layered, plain, text, x + layer.dx, y + layer.dy, layer.color);
+        fonts.paint(library, layered, plain, text, x, y, ink);
+    };
+    const auto same = [&] { return worst_rgb565_step(*library.texture(composed), *library.texture(layered)); };
+    const auto reset = [&] {
+        library.texture(composed)->bytes = library.texture(background)->bytes;
+        library.texture(layered)->bytes = library.texture(background)->bytes;
+    };
+    for (const auto& [x, y] : {std::pair{40, 20}, std::pair{-30, -25}, std::pair{200, 90}}) {
+        reset();
+        fonts.paint(library, composed, styled, text, x, y, ink);
+        one_by_one(x, y);
+        check(same() <= 2, "composed text matches the layered draw");
+        check(library.texture(composed)->bytes != library.texture(background)->bytes, "composed text leaves ink");
+    }
+    check(fonts.cached_texts() == 1 && fonts.cached_bytes() > 0, "moving a styled string reuses its composition");
+    for (int i = 0; i < 20; ++i) fonts.paint(library, composed, styled, std::to_string(i), 0, 0, ink);
+    check(fonts.cached_texts() == assets::kTextCacheEntries, "the composition cache is bounded");
+    const assets::FontId wide = fonts.shadow(plain, {2, 2, {0, 0, 0, 255}}).value_or(0);
+    const std::string huge(2000, 'W');
+    const std::size_t before = fonts.cached_bytes();
+    reset();
+    fonts.paint(library, composed, wide, huge, 0, 0, ink);
+    fonts.paint(library, layered, plain, huge, 2, 2, {0, 0, 0, 255});
+    fonts.paint(library, layered, plain, huge, 0, 0, ink);
+    check(same() == 0 && fonts.cached_bytes() == before, "oversized text is drawn layer by layer");
+}
+
 void text_tests() {
     using namespace musa;
     const std::filesystem::path dir{MUSA_FIXTURES_DIR};
@@ -163,9 +233,9 @@ void text_tests() {
     const auto* page = library.texture(quads.empty() ? 0 : quads[0].texture);
     check(page && page->format == assets::PixelFormat::Alpha8 && page->updates.size() == 1, "atlas records one upload per glyph");
 
-    render::Scene scene;
-    render::append_text(scene, quads, {1, 1, 1, 1});
-    render::append_text(scene, quads, {1, 0, 0, 1});
+    graphics::Scene scene;
+    graphics::append_text(scene, quads, {1, 1, 1, 1});
+    graphics::append_text(scene, quads, {1, 0, 0, 1});
     check(scene.commands.size() == 1 && scene.transients.size() == 1 && scene.transients[0].vertices.size() == 24, "text on the same page is one draw call");
 
     std::string every;
@@ -386,6 +456,40 @@ void scene_tests() {
     auto er = musa::game::Runtime::open(em->root, em->script, session, [](std::string_view) {}, {.workers = 0, .scene_module = em->scene_module, .scene_class = em->scene_class, .capacity = em->capacity});
     check(!er && er.error().find("m/boom.Boom.setup()") != std::string::npos, "setup error names Module.Class.setup()");
 
+    auto broken = musa::game::Runtime::open(em->root, em->script, session, [](std::string_view) {}, {.workers = 0, .scene_module = em->scene_module, .scene_class = em->scene_class, .capacity = em->capacity, .development = true});
+    check(broken.has_value() && (*broken)->faulted(), "development opens a broken game stopped");
+    if (broken) {
+        (*broken)->update({});
+        (*broken)->draw();
+        check(!(*broken)->scene().commands.empty(), "development draws the error on screen");
+    }
+    write_file(dir / "env" / "musa.toml", "[musa.options]\nscene=\"s/m.wren:M\"\n[core.options]\nmusa-environment=\"development\"\n");
+    auto env = musa::game::load_manifest(dir / "env" / "musa.toml");
+    check(env && env->development && !em->development, "musa-environment selects development");
+
+    write_file(dir / "musa_class" / "musa.toml", "[musa.options]\nscene=\"scene/main.wren:Main\"\n[memory]\narena-wren=\"8MB\"\n");
+    write_file(dir / "musa_class" / "scene" / "main.wren", "class Main is Scene {\n  construct new() {}\n  setup() {\n    Engine.log(\"device=%(Musa.deviceName)\")\n    Engine.log(\"memory=%(Musa.usedVmMemory > 0 && Musa.freeVmMemory > 0 && Musa.usedVmMemory + Musa.freeVmMemory <= Musa.totalVmMemory + 1024)\")\n  }\n}\n");
+    {
+        auto mm = musa::game::load_manifest(dir / "musa_class" / "musa.toml");
+        check(mm && mm->wren_memory == 8u * 1024 * 1024, "memory arena-wren reads megabytes");
+        write_file(dir / "big" / "musa.toml", "[musa.options]\nscene=\"scene/main.wren:Main\"\n[memory]\narena-wren=\"33MB\"\n");
+        const auto big = musa::game::load_manifest(dir / "big" / "musa.toml");
+        check(!big && big.error().find("between 1MB and 32MB") != std::string::npos, "memory arena-wren above 32MB fails");
+        std::vector<std::string> out;
+        auto mr = musa::game::Runtime::open(mm->root, mm->script, session, [&](std::string_view line) { out.emplace_back(line); }, {.workers = 0, .scene_module = mm->scene_module, .scene_class = mm->scene_class, .device = "retroarch", .wren_memory = mm->wren_memory});
+        check(mr.has_value() && has_log(out, "device=retroarch"), "Musa.deviceName names the host");
+        check(has_log(out, "memory=true"), "Musa reports the vm memory");
+    }
+
+    write_file(dir / "skip" / "musa.toml", "[musa.options]\nscene=\"scene/main.wren:Main\"\n");
+    write_file(dir / "skip" / "scene" / "main.wren", "class Main is Scene {\n  construct new() {}\n  setup() {\n    Engine.log(\"before=%(Musa.coreOption[\"musa-frameskip\"])\")\n    Musa.coreOption[\"musa-frameskip\"] = 1\n    Engine.log(\"after=%(Musa.coreOption[\"musa-frameskip\"])\")\n  }\n}\n");
+    {
+        auto sm = musa::game::load_manifest(dir / "skip" / "musa.toml");
+        std::vector<std::string> out;
+        auto sr = musa::game::Runtime::open(sm->root, sm->script, session, [&](std::string_view line) { out.emplace_back(line); }, {.workers = 0, .scene_module = sm->scene_module, .scene_class = sm->scene_class});
+        check(sr.has_value() && !has_log(out, "before=1") && has_log(out, "after=1") && (*sr)->frameskip() == 1u, "Musa.coreOption sets the frameskip");
+    }
+
     auto order_of = [&](const std::string& name, const std::vector<std::pair<std::string, std::string>>& files, const std::string& main_body) {
         const std::filesystem::path root = dir / name;
         write_file(root / "musa.toml", "[musa.options]\nscene=\"scene/main.wren:Main\"\n");
@@ -474,13 +578,13 @@ void scene_tests() {
     auto cap_open = [&](const musa::Result<musa::game::Manifest>& m) {
         return musa::game::Runtime::open(m->root, m->script, session, [](std::string_view) {}, {.workers = 0, .scene_module = m->scene_module, .scene_class = m->scene_class, .capacity = m->capacity});
     };
-    auto c4 = cap_game("cap4", "capacity=4096\n", "", "");
-    auto c64 = cap_game("cap64", "capacity=64k\n", "", "");
-    auto c64u = cap_game("cap64u", "capacity=64K\n", "", "");
+    auto c4 = cap_game("cap4", "[memory]\nstate-size=4096\n", "", "");
+    auto c64 = cap_game("cap64", "[memory]\nstate-size=\"64KB\"\n", "", "");
+    auto c64u = cap_game("cap64u", "[memory]\nstate-size=64K\n", "", "");
     check(c4 && c4->capacity == 4096 && c64 && c64->capacity == 65536 && c64u && c64u->capacity == 65536, "manifest reads capacity in bytes and with k suffix");
     for (const char* bad : {"abc", "0", "-5", "k", "12x"}) {
-        auto bm2 = cap_game("capbad", std::string{"capacity="} + bad + "\n", "", "");
-        check(!bm2 && bm2.error().find("musa.toml: capacity must be a positive size in bytes (e.g. 4096 or 64k)") != std::string::npos, "invalid capacity is rejected with a clear error");
+        auto bm2 = cap_game("capbad", std::string{"[memory]\nstate-size="} + bad + "\n", "", "");
+        check(!bm2 && bm2.error().find("musa.toml: memory state-size must be a positive size") != std::string::npos, "invalid capacity is rejected with a clear error");
     }
     auto base = cap_game("capnone", "", "", "");
     auto base_run = cap_open(base);
@@ -488,16 +592,18 @@ void scene_tests() {
     auto legacy_run = cap_open(cap_game("caplegacy", "", "Game.capacity = 128\n", ""));
     check(base && base->capacity == 0 && base_run && toml_run, "capacity games open");
     check(!legacy_run, "script Game.capacity= no longer exists");
+    const auto moved = cap_game("capmoved", "capacity=64\n", "", "");
+    check(!moved && moved.error().find("[memory] state-size") != std::string::npos, "old capacity key points to state-size");
     if (base_run && toml_run) {
         const std::size_t fixed = (*base_run)->state_size() - 16384;
         check(fixed + 4096 == (*toml_run)->state_size(), "toml capacity sets the state size");
     }
-    auto big = cap_open(cap_game("capbig", "capacity=64\n", "", "  save() { \"0123456789012345678901234567890123456789012345678901234567890123456789\" }\n"));
+    auto big = cap_open(cap_game("capbig", "[memory]\nstate-size=64\n", "", "  save() { \"0123456789012345678901234567890123456789012345678901234567890123456789\" }\n"));
     check(big.has_value(), "small capacity game opens");
     if (big) {
         std::vector<std::uint8_t> out((*big)->state_size());
         auto saved = (*big)->save(out);
-        check(!saved && saved.error().find("capacity is 64") != std::string::npos && saved.error().find("state needs") != std::string::npos, "state larger than capacity fails with a clear message");
+        check(!saved && saved.error().find("state-size is 64") != std::string::npos && saved.error().find("state needs") != std::string::npos, "state larger than capacity fails with a clear message");
         if (!saved) std::printf("     %s\n", saved.error().c_str());
     }
     const auto paper = musa::game::load_manifest(std::string{MUSA_GAMES_DIR} + "/paper-plane/musa.toml");
@@ -741,7 +847,7 @@ void physics_tests() {
     const std::filesystem::path dir = std::filesystem::temp_directory_path() / "musa_physics_tests";
     std::filesystem::remove_all(dir);
     FakeSession session;
-    const std::string toml = "[musa.options]\nscene=\"scene/main.wren:Main\"\ncapacity=\"64k\"\n";
+    const std::string toml = "[musa.options]\nscene=\"scene/main.wren:Main\"\n[memory]\nstate-size=\"64k\"\n";
     for (const auto& [name, script] : {std::pair{std::string{"bowling"}, bowling_script()}, std::pair{std::string{"mixed"}, physics_script()}}) {
         write_file(dir / name / "musa.toml", toml);
         write_file(dir / name / "scene" / "main.wren", script);
@@ -836,6 +942,9 @@ class Main is Scene {
     _floor = _w.body({"type": "static", "size": [10, 1, 10], "position": [0, -0.5, 0]})
     var masked = _w.body({"position": [3, 0.5, 0], "mask": 0xffffff & ~2, "category": 0xffffffff})
     Engine.log("mask=%(masked.mask == 0xfffffd && masked.category == 0xffffffff)")
+    masked.mask = 0xffffffff & ~2
+    Engine.log("wide=%(masked.mask == ~2 && masked.mask & 2 == 0 && masked.mask & 0xffff == 0xfffd && ~0 == 0xffffffff)")
+    masked.mask = 0xfffffd
     _sleeper = _w.body({"position": [-3, 0.5, 0]})
     _ball = _w.body({"shape": "sphere", "radius": 0.5, "position": [0, 3, 0]})
     _ball.on("collision") {|other, contact| Engine.log("landed") }
@@ -869,6 +978,7 @@ class Main is Scene {
             const auto count = [&](std::string_view text) { return std::count_if(logs.begin(), logs.end(), [&](const std::string& l) { return l.find(text) != std::string::npos; }); };
             check(count("handles=true") == 1, "a destroyed world handle stays dead");
             check(count("mask=true") == 1, "full width category and mask bits");
+            check(count("wide=true") == 1, "high mask bits survive float32 words");
             check(count("asleep=true") == 2 && count("fell=true") == 2, "changing a static mask wakes what rests on it");
             check(count("landed") == 2, "a body handler survives a rollback past its destruction");
         }
@@ -912,6 +1022,41 @@ class Main is Scene {
                 check((at(63, 31) >> 11) > 12 && (at(63, 31) & 31u) > 12, "canvas rect blends alpha");
                 check(inked > 10, "canvas text leaves ink");
             }
+        }
+    }
+    {
+        write_file(dir / "canvas" / "scene" / "main.wren", R"WREN(
+class Main is Scene {
+  construct new() {
+    super()
+  }
+  setup() {
+    var plain = Font.default(24)
+    var shade = Vec4.new(0.5, 0, 0.2, 1)
+    var styled = plain.shadow(-3, 2, shade).shadow(3, 2, Vec4.new(0, 0.5, 1, 1))
+    if (plain.shadow(-3, 2, shade).id != plain.shadow(-3, 2, shade).id) Fiber.abort("styled fonts must be shared")
+    if (styled.id == plain.id || styled.width("AV") != plain.width("AV")) Fiber.abort("styled font")
+    var a = Canvas.new(128, 64)
+    var b = Canvas.new(128, 64)
+    a.text(styled, "AV", 20, 10, Vec4.white)
+    b.text(plain, "AV", 17, 12, shade)
+    b.text(plain, "AV", 23, 12, Vec4.new(0, 0.5, 1, 1))
+    b.text(plain, "AV", 20, 10, Vec4.white)
+    Draw.text(styled, "AV", 0, 0, Vec4.white)
+  }
+}
+)WREN");
+        const auto manifest = musa::game::load_manifest(dir / "canvas" / "musa.toml");
+        std::vector<std::string> logs;
+        auto a = musa::game::Runtime::open(manifest->root, manifest->script, session, [&logs](std::string_view line) { logs.emplace_back(line); }, {.workers = 0, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity});
+        check(a.has_value(), "styled font scene opens");
+        if (a) {
+            std::vector<const musa::assets::TextureData*> canvases;
+            for (musa::assets::TextureId id = 1; id < 64; ++id) {
+                const auto* t = (*a)->library().texture(id);
+                if (t && t->revision) canvases.push_back(t);
+            }
+            check(canvases.size() == 2 && worst_rgb565_step(*canvases[0], *canvases[1]) <= 2, "styled canvas text matches its layers drawn one by one");
         }
     }
     std::filesystem::remove_all(dir);
@@ -1140,21 +1285,30 @@ void put_le(std::string& out, std::uint32_t value, int bytes) {
     for (int i = 0; i < bytes; ++i) out += static_cast<char>((value >> (8 * i)) & 0xff);
 }
 
+std::string raw_deflate(const std::string& text) {
+    z_stream stream{};
+    if (deflateInit2(&stream, 6, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY) != Z_OK) return {};
+    std::string out(deflateBound(&stream, static_cast<unsigned long>(text.size())), '\0');
+    stream.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(text.data()));
+    stream.avail_in = static_cast<std::uint32_t>(text.size());
+    stream.next_out = reinterpret_cast<std::uint8_t*>(out.data());
+    stream.avail_out = static_cast<std::uint32_t>(out.size());
+    deflate(&stream, Z_FINISH);
+    out.resize(stream.total_out);
+    deflateEnd(&stream);
+    return out;
+}
+
 void write_zip(const std::filesystem::path& path, const std::vector<std::pair<std::string, std::string>>& files, bool deflate) {
     std::string body, directory;
     for (const auto& [name, text] : files) {
-        std::string data = text;
-        if (deflate) {
-            data = "\x01";
-            put_le(data, static_cast<std::uint32_t>(text.size()), 2);
-            put_le(data, static_cast<std::uint32_t>(~text.size()), 2);
-            data += text;
-        }
+        const std::string data = deflate ? raw_deflate(text) : text;
+        const std::uint32_t crc = crc32(0, reinterpret_cast<const std::uint8_t*>(text.data()), static_cast<std::uint32_t>(text.size()));
         const auto offset = static_cast<std::uint32_t>(body.size());
         auto sizes = [&](std::string& out) {
             put_le(out, deflate ? 8 : 0, 2);
             put_le(out, 0, 4);
-            put_le(out, 0, 4);
+            put_le(out, crc, 4);
             put_le(out, static_cast<std::uint32_t>(data.size()), 4);
             put_le(out, static_cast<std::uint32_t>(text.size()), 4);
             put_le(out, static_cast<std::uint32_t>(name.size()), 2);
@@ -1279,6 +1433,32 @@ void audio_tests() {
         check(!assets::parse_midicsv(line), (std::string{"midi csv rejects "} + line).c_str());
     }
 
+    struct Chip final : audio::SoundSink {
+        std::string calls;
+        bool store(std::uint32_t id, std::span<const std::int16_t>, unsigned) override { return id == 1; }
+        void play(std::uint32_t, const std::string& group, float, float, float, bool, std::size_t) override { calls += "play " + group + ";"; }
+        void adjust(std::uint32_t, float, float, float) override { calls += "adjust;"; }
+        void stop(std::uint32_t) override { calls += "stop;"; }
+        void pause(std::uint32_t, bool) override { calls += "pause;"; }
+        void loop(std::uint32_t, bool) override { calls += "loop;"; }
+        void level(const std::string& group, float) override { calls += "level " + group + ";"; }
+    } chip;
+    audio::Mixer routed;
+    routed.route_sounds(&chip);
+    const auto taken = routed.add(std::vector<std::int16_t>(64, 8000));
+    const auto refused = routed.add(std::vector<std::int16_t>(64, 8000));
+    routed.play(*taken, {});
+    routed.adjust(*taken, 1.0f, 0.0f, 1.0f);
+    routed.pause(*taken, true);
+    routed.loop(*taken, true);
+    routed.stop(*taken);
+    routed.volume("sfx", 0.5f);
+    check(chip.calls == "play sfx;adjust;pause;loop;stop;level sfx;", "a routed sound is handed to the sound chip");
+    std::vector<std::int16_t> silent(64);
+    routed.play(*refused, {});
+    routed.render(silent);
+    check(silent[0] != 0, "a sound the chip refuses is still mixed in software");
+
     audio::Mixer broken;
     check(!broken.configure(false, std::vector<std::uint8_t>(64, 7)).has_value(), "a bad soundfont is reported");
 
@@ -1297,6 +1477,10 @@ void audio_tests() {
         "    Audio.setChannel(\"sfx\", \"limit\", 4)\n"
         "    Audio.midi(\"Program_c, 0, 80\\nNote_on_c, 0, 61, 100\\nNote_on_c, 9, 36, 127\")\n"
         "    Audio.midi(\"1, 0, Pitch_bend_c, 0, 12288\\nControl_c, 0, 7, 100\\nNote_off_c, 9, 36, 0\")\n"
+        "    Audio.midi(\"Note_on_c\", 0, 62, 90)\n"
+        "    Audio.midi(\"pitch_bend_c\", 0, 8192)\n"
+        "    Audio.midi(\"Program_c\", 1, 12)\n"
+        "    Engine.log(\"fields %(Fiber.new { Audio.midi(\"Note_on_c\", 0, 200, 1) }.try() != null) %(Fiber.new { Audio.midi(\"Program_c\", 0, 1, 2) }.try() != null)\")\n"
         "    _jump.play(100, 0.5)\n"
         "    Audio.new(\"tone.ogg\", \"music\").play(100, 1)\n"
         "    var rng = Math.random({\"seed\": 7, \"min\": 1, \"max\": 2})\n"
@@ -1375,6 +1559,7 @@ void audio_tests() {
     check(roughness(500, 0) < roughness(0, 0) * 0.5, "lowpass softens noise");
     check(roughness(0, 4000) > roughness(0, 0), "highpass keeps the sharp part");
     check(has_log(logs, "looped=true"), "a synth map can ask to loop");
+    check(has_log(logs, "fields true true"), "midi takes fields and rejects bad ones");
     check(has_log(logs, "modal ready"), "a synth map accepts modes, alone or chained");
     check(has_log(logs, "adjust ready"), "a playing sound can be adjusted from a script");
     {
@@ -1436,9 +1621,8 @@ void content_tests() {
     const std::filesystem::path dir = std::filesystem::temp_directory_path() / "musa_content";
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir / "foo");
-    const std::filesystem::path scratch = dir / "scratch";
     const std::string toml = "[musa.options]\nscene=\"scene/main.wren:Main\"\n";
-    auto open = [&](const std::filesystem::path& input) { return musa::game::open_content(input, scratch); };
+    auto open = [&](const std::filesystem::path& input) { return musa::game::open_content(input); };
 
     for (const bool deflate : {false, true}) {
         write_zip(dir / "foo" / "bar.zip", {{"zag/musa.toml", toml}, {"zag/scene/main.wren", "x"}, {"zig/musa.toml", toml}}, deflate);
@@ -1449,10 +1633,10 @@ void content_tests() {
             check(picked.has_value(), "txt picks a game inside a zip");
             if (picked) {
                 entry = picked->entry();
-                check(entry.parent_path().filename() == "zag" && read_text(entry) == toml && read_text(entry.parent_path() / "scene" / "main.wren") == "x", "zip is unpacked next to the chosen musa.toml");
+                check(entry.parent_path().filename() == "zag" && musa::read_text(entry) == toml && musa::read_text(entry.parent_path() / "scene" / "main.wren") == "x", "zip entries are readable next to the chosen musa.toml");
             }
         }
-        check(!entry.empty() && !std::filesystem::exists(entry), "unpacked files are removed on close");
+        check(!entry.empty() && !std::filesystem::exists(entry) && !musa::file_exists(entry), "nothing is unpacked and the mount ends on close");
     }
 
     write_file(dir / "folder.txt", "foo/bar.zip\nzig\n");
@@ -1469,14 +1653,198 @@ void content_tests() {
     write_zip(dir / "outer.zip", {{"deep/one.zip", read_text(dir / "one.zip")}}, false);
     write_file(dir / "nested.txt", "outer.zip\ndeep/one.zip\n");
     check(open(dir / "nested.txt").has_value(), "zip inside zip");
+    write_zip(dir / "outer-deflated.zip", {{"deep/one.zip", read_text(dir / "one.zip")}}, true);
+    write_file(dir / "nested-deflated.txt", "outer-deflated.zip\ndeep/one.zip\n");
+    {
+        auto nested = open(dir / "nested-deflated.txt");
+        check(nested && musa::read_text(nested->entry()) == toml, "deflated zip inside zip");
+    }
 
     write_zip(dir / "evil.zip", {{"../evil.txt", "x"}}, false);
-    check(!open(dir / "evil.zip") && !std::filesystem::exists(scratch / "evil.txt"), "zip entries cannot escape");
+    check(!open(dir / "evil.zip") && !std::filesystem::exists(dir / "evil.txt"), "zip entries cannot escape");
+    write_zip(dir / "rooted.zip", {{"/tmp/musa.toml", toml}}, false);
+    check(!musa::assets::ZipArchive::load(dir / "rooted.zip"), "zip entries cannot be absolute");
     write_file(dir / "escape.txt", "one.zip\n../../../musa.toml\n");
     check(!open(dir / "escape.txt"), "txt cannot leave the zip");
     write_file(dir / "plain.txt", "foo/missing.toml\n");
     check(!open(dir / "plain.txt"), "missing path fails");
-    check(std::filesystem::is_empty(scratch), "nothing is left in the scratch folder");
+}
+
+std::string sample_text(std::size_t size) {
+    std::string text;
+    text.reserve(size);
+    musa::math::Random random{5};
+    while (text.size() < size) text += "line " + std::to_string(random.next() % 1000) + "\n";
+    text.resize(size);
+    return text;
+}
+
+std::string read_chunk(musa::Stream& stream, std::size_t size) {
+    std::string out(size, '\0');
+    const auto read = stream.read({reinterpret_cast<std::uint8_t*>(out.data()), out.size()});
+    out.resize(read ? *read : 0);
+    return out;
+}
+
+void archive_tests() {
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "musa_archive";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    const std::string big = sample_text(300000);
+    const std::filesystem::path path = dir / "a.zip";
+
+    for (const bool deflate : {false, true}) {
+        write_zip(path, {{"data/big.txt", big}, {"empty", ""}}, deflate);
+        auto archive = musa::assets::ZipArchive::load(path);
+        check(archive.has_value(), deflate ? "deflate zip opens" : "stored zip opens");
+        if (!archive) continue;
+        const auto whole = (*archive)->read("data/big.txt");
+        const auto empty = (*archive)->read("empty");
+        check(whole && std::string{whole->begin(), whole->end()} == big && empty && empty->empty(), "whole entries read back");
+        auto stream = (*archive)->open("data/big.txt");
+        check(stream.has_value() && (*stream)->size() == big.size(), "entry stream knows its size");
+        if (!stream) continue;
+        std::string joined;
+        while (true) {
+            const std::string chunk = read_chunk(**stream, 777);
+            if (chunk.empty()) break;
+            joined += chunk;
+        }
+        check(joined == big, "entry streams in chunks");
+        const bool forward = (*stream)->seek(1000).has_value() && read_chunk(**stream, 50) == big.substr(1000, 50);
+        const bool ahead = (*stream)->seek(250000).has_value() && read_chunk(**stream, 50) == big.substr(250000, 50);
+        const bool back = (*stream)->seek(3).has_value() && read_chunk(**stream, 50) == big.substr(3, 50);
+        check(forward && ahead && back && (*stream)->tell() == 53 && !(*stream)->seek(big.size() + 1), "entry stream seeks both ways");
+        check(!(*archive)->read("missing") && !(*archive)->open("missing"), "missing entry fails");
+
+        musa::mount(dir / "a", *archive);
+        const auto listed = musa::DirSource{dir / "a"}.list({}, ".txt");
+        const auto file = musa::open_file(dir / "a" / "data" / "big.txt");
+        check(listed.size() == 1 && listed.front() == "data/big.txt" && file && musa::directory_exists(dir / "a" / "data") && !musa::file_exists(dir / "a" / "data"), "mounted zip lists and opens like a folder");
+        musa::unmount(archive->get());
+    }
+
+    write_zip(path, {{"file", "hello world"}}, false);
+    const std::string stored = read_text(path);
+    write_zip(path, {{"file", big}}, true);
+    const std::string deflated = read_text(path);
+    auto reads = [&](const std::string& bytes, const char* name) {
+        write_file(path, bytes);
+        auto archive = musa::assets::ZipArchive::load(path);
+        return archive && (*archive)->read(name).has_value();
+    };
+    auto patched = [](std::string bytes, std::size_t at, std::uint32_t value, int count) {
+        std::string patch;
+        put_le(patch, value, count);
+        bytes.replace(at, patch.size(), patch);
+        return bytes;
+    };
+    const std::size_t central = stored.find("PK\x01\x02");
+    const std::size_t deflated_central = deflated.find("PK\x01\x02");
+    check(reads(stored, "file") && reads(deflated, "file"), "untouched zips read");
+    check(!reads(patched(stored, 34, 'j', 1), "file"), "flipped stored byte fails the checksum");
+    check(!reads(patched(deflated, 34, 0xffffffffu, 4), "file"), "broken deflate data fails");
+    check(!reads(patched(deflated, deflated_central + 24, 400000, 4), "file"), "deflate shorter than declared fails");
+    check(!reads(patched(stored, central, 0, 4), "file"), "broken central signature fails");
+    check(!reads(patched(stored, 0, 0, 4), "file"), "broken local header fails");
+    check(!reads(patched(stored, central + 10, 12, 2), "file"), "unknown compression fails");
+    check(!reads(patched(stored, central + 20, 1000, 4), "file"), "entry past the data fails");
+    check(!reads(patched(stored, central + 42, 0x7fffffff, 4), "file"), "entry offset outside the file fails");
+    check(!reads(patched(stored, stored.size() - 6, 0x7fffffff, 4), "file"), "directory outside the file fails");
+    check(!reads(stored.substr(0, stored.size() - 10), "file") && !reads("PK", "file"), "truncated zip fails");
+    write_zip(path, {{"bomb", std::string(4u << 20, '\0')}}, true);
+    check(!musa::assets::ZipArchive::load(path), "entries expanding too far are refused");
+
+    std::string buffer;
+    for (const float value : {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f}) buffer.append(reinterpret_cast<const char*>(&value), sizeof value);
+    buffer.append({'\0', '\0', '\1', '\0', '\2', '\0'});
+    const std::string gltf = R"({"asset":{"version":"2.0"},"buffers":[{"uri":"tri.bin","byteLength":42}],"bufferViews":[{"buffer":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":6}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]},{"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1}]}],"nodes":[{"mesh":0}]})";
+    write_zip(path, {{"models/tri.gltf", gltf}, {"models/tri.bin", buffer}}, true);
+    if (auto archive = musa::assets::ZipArchive::load(path)) {
+        musa::mount(dir / "a", *archive);
+        const auto model = musa::assets::load_model(dir / "a" / "models" / "tri.gltf", {});
+        if (!model) std::printf("     %s\n", model.error().c_str());
+        check(model && model->mesh.indices.size() == 3, "glTF with an external buffer loads from a zip");
+        musa::unmount(archive->get());
+    }
+
+    FakeSession session;
+    for (const auto& game : std::filesystem::directory_iterator{MUSA_GAMES_DIR}) {
+        std::vector<std::pair<std::string, std::string>> files;
+        for (const auto& file : std::filesystem::recursive_directory_iterator{game.path()}) {
+            if (file.is_regular_file()) files.emplace_back(std::filesystem::relative(file.path(), game.path()).generic_string(), read_text(file.path()));
+        }
+        auto play = [&](const std::filesystem::path& input) {
+            std::vector<std::uint8_t> state;
+            const auto content = musa::game::open_content(input);
+            if (!content) return state;
+            const auto manifest = musa::game::load_manifest(content->entry());
+            if (!manifest) return state;
+            auto runtime = musa::game::Runtime::open(manifest->root, manifest->script, session, [](std::string_view) {}, {.workers = 2, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity, .soundfont = manifest->soundfont, .wren_memory = manifest->wren_memory, .core_options = manifest->core_options});
+            if (!runtime) return state;
+            for (int frame = 0; frame < 240; ++frame) {
+                (*runtime)->update(scripted_input(frame));
+                (*runtime)->draw();
+            }
+            state.resize((*runtime)->state_size());
+            if ((*runtime)->faulted() || !(*runtime)->save(state)) state.clear();
+            return state;
+        };
+        const auto plain = play(game.path() / "musa.toml");
+        bool same = !plain.empty();
+        for (const bool deflate : {false, true}) {
+            write_zip(path, files, deflate);
+            same = same && play(path) == plain;
+        }
+        check(same, ("zipped game plays like the folder: " + game.path().filename().string()).c_str());
+    }
+}
+
+bool strips_cover(const std::vector<std::uint16_t>& indices, const musa::assets::Strips& strips) {
+    std::size_t vertex = 0, triangle = 0;
+    for (const std::uint16_t length : strips.lengths) {
+        if (!length || vertex + length + 2 > strips.indices.size() || (triangle + length) * 3 > indices.size()) return false;
+        for (std::size_t i = 0; i < length; ++i, ++triangle) {
+            std::array<std::uint16_t, 3> got{strips.indices[vertex + i], strips.indices[vertex + i + 1], strips.indices[vertex + i + 2]};
+            std::array<std::uint16_t, 3> want{indices[triangle * 3], indices[triangle * 3 + 1], indices[triangle * 3 + 2]};
+            std::sort(got.begin(), got.end());
+            std::sort(want.begin(), want.end());
+            if (got != want) return false;
+        }
+        vertex += length + 2;
+    }
+    return vertex == strips.indices.size() && triangle == indices.size() / 3;
+}
+
+void strip_tests() {
+    using namespace musa::assets;
+    Strips strips;
+    const std::vector<std::uint16_t> quad{0, 1, 2, 0, 2, 3};
+    stripify(quad, strips);
+    check(strips_cover(quad, strips) && strips.indices.size() == 4, "a quad becomes a strip of 4 vertices");
+
+    const MeshData sphere = *build_sphere(8, 12, 1.0f, {1, 1, 1, 1});
+    const auto welded = welded_indices(sphere);
+    stripify(welded, strips);
+    check(strips_cover(welded, strips) && strips.indices.size() < welded.size() * 2 / 3, "sphere strips cover the same triangles in order");
+    bool identical = welded.size() == sphere.indices.size();
+    for (std::size_t i = 0; identical && i < welded.size(); ++i) identical = std::memcmp(&sphere.vertices[welded[i]], &sphere.vertices[sphere.indices[i]], sizeof(Vertex)) == 0;
+    check(identical, "welding only joins identical vertices");
+
+    const MeshData faceted = flatten(*build_cube({1, 1, 1}, {1, 1, 1, 1}));
+    const auto joined = welded_indices(faceted);
+    stripify(joined, strips);
+    check(strips_cover(joined, strips) && strips.indices.size() == 24, "a faceted cube welds back into one strip per face");
+
+    musa::math::Random random{7};
+    bool covered = true;
+    for (int round = 0; round < 200; ++round) {
+        std::vector<std::uint16_t> soup((round % 40) * 3);
+        for (auto& index : soup) index = static_cast<std::uint16_t>(random.next() % 7);
+        stripify(soup, strips);
+        covered &= strips_cover(soup, strips);
+    }
+    check(covered, "random and degenerate triangle lists keep every triangle");
 }
 
 void spaceshipper_flow_tests() {
@@ -1599,16 +1967,19 @@ int main() {
     math_tests();
     loader_tests();
     procedural_tests();
+    strip_tests();
     lobby_tests();
     mouse_tests();
     i18n_tests();
     text_tests();
+    text_effect_tests();
     runtime_tests();
     scene_tests();
     transition_tests();
     physics_tests();
     spaceshipper_flow_tests();
     content_tests();
+    archive_tests();
     audio_tests();
     std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;
