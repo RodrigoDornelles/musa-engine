@@ -19,6 +19,20 @@ constexpr unsigned kChorusThreshold = 64;
 constexpr float kChorusCents = 9.0f;
 constexpr int kChorusSpread = 48;
 constexpr float kChorusShare = 0.75f;
+
+constexpr std::uint32_t lfo(unsigned rate, unsigned pitch, unsigned amplitude) {
+    constexpr unsigned kTriangle = 2;
+    return rate << 10 | kTriangle << 8 | pitch << 5 | kTriangle << 3 | amplitude;
+}
+
+constexpr std::uint32_t kLeadLfo = lfo(19, 1, 0);
+constexpr std::uint32_t kPadLfo = lfo(15, 1, 1);
+
+std::uint32_t lfo_of(unsigned program) {
+    if (program >= 80 && program < 88) return kLeadLfo;
+    if ((program >= 48 && program < 56) || (program >= 88 && program < 96)) return kPadLfo;
+    return 0;
+}
 constexpr unsigned kDrumChannel = 9;
 constexpr std::uint16_t kLooped = 0x0001;
 constexpr std::uint16_t kNoise = 0x0002;
@@ -231,6 +245,7 @@ void Music::start(Voice& voice, const Region& region, unsigned channel, unsigned
     data.loop = looped;
     data.loopstart = looped ? region.loop_start : 0;
     data.loopend = looped ? region.loop_end : 0;
+    set_lfo(voice.chip, channel == kDrumChannel ? 0 : lfo_of(channels_[channel].program));
     snd_sfx_play_ex(&data);
 }
 
