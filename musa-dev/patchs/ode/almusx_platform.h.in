@@ -1,4 +1,6 @@
 #elif defined(__EMSCRIPTEN__)
 #define ODE_PLATFORM_EMSCRIPTEN
+#elif defined(__DREAMCAST__)
+#define ODE_PLATFORM_DREAMCAST
 #else
 #error "Need some help identifying the platform!"

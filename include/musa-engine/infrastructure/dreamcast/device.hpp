@@ -1,5 +1,7 @@
 #pragma once
 
+#include <unordered_map>
+
 #include "musa-engine/backend/graphics/device.hpp"
 
 namespace musa::graphics::dreamcast {
@@ -19,11 +21,38 @@ private:
     struct Point {
         math::Vec4 clip;
         math::Vec4 color;
+        math::Vec4 offset;
+        float u = 0.0f;
+        float v = 0.0f;
     };
 
-    void triangle(const Point& a, const Point& b, const Point& c, const Target& target, float near_plane, bool mirrored);
+    struct Texture {
+        void* data = nullptr;
+        int width = 0;
+        int height = 0;
+        std::uint32_t format = 0;
+        std::size_t updates = 0;
+        std::uint32_t revision = 0;
+        bool smooth = false;
+        bool clamp = false;
+    };
+
+    const Texture& texture_for(assets::TextureId id, const assets::Library& library);
+    bool upload(Texture& texture, const assets::TextureData& data);
+    void release_textures();
+    void draw(const Scene& scene, const assets::Library& library, const DrawCommand& command, const math::Mat4& view_projection, int list, Target target);
+    void build_points(const Scene& scene, const assets::MeshData& mesh, const DrawCommand& command, const math::Mat4& view_projection);
+    void triangle(const Point& a, const Point& b, const Point& c, const Target& target, float near_plane);
 
     std::vector<Point> points_;
+    std::vector<std::uint16_t> pixels_;
+    std::unordered_map<assets::TextureId, Texture> textures_;
+    Texture white_;
+    std::uint64_t library_uid_ = 0;
+    std::size_t submitted_ = 0;
+    const void* header_ = nullptr;
+    bool header_sent_ = false;
+    bool full_ = false;
     std::vector<std::string> errors_;
     Stats stats_;
 };

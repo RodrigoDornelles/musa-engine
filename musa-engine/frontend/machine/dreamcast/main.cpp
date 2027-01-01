@@ -1,13 +1,20 @@
+#include <algorithm>
 #include <cstdio>
+#include <memory>
+#include <string>
 
 #include <kos.h>
+#include <malloc.h>
 
-#include "musa-engine/backend/assets/library.hpp"
-#include "musa-engine/backend/assets/mesh.hpp"
-#include "musa-engine/backend/graphics/scene.hpp"
+#include "musa-engine/common/input/input.hpp"
+#include "musa-engine/core/net/session.hpp"
+#include "musa-engine/frontend/dev/manifest.hpp"
+#include "musa-engine/frontend/dev/runtime.hpp"
 #include "musa-engine/infrastructure/dreamcast/device.hpp"
 
 KOS_INIT_FLAGS(INIT_DEFAULT);
+
+extern "C" const std::uint8_t musa_romdisk[];
 
 namespace {
 
@@ -15,57 +22,125 @@ using namespace musa;
 
 constexpr int kWidth = 640;
 constexpr int kHeight = 480;
-constexpr unsigned kReportFrames = 120;
+constexpr int kSampleRate = 44100;
+constexpr std::size_t kStack = 512 * 1024;
 
-assets::MeshData cube() {
-    struct Face {
-        math::Vec3 normal, right, up;
-        math::Vec4 color;
-    };
-    const Face faces[] = {
-        {{1, 0, 0}, {0, 0, -1}, {0, 1, 0}, {0.90f, 0.20f, 0.20f, 1}},
-        {{-1, 0, 0}, {0, 0, 1}, {0, 1, 0}, {0.20f, 0.80f, 0.30f, 1}},
-        {{0, 1, 0}, {1, 0, 0}, {0, 0, -1}, {0.20f, 0.40f, 0.90f, 1}},
-        {{0, -1, 0}, {1, 0, 0}, {0, 0, 1}, {0.90f, 0.80f, 0.20f, 1}},
-        {{0, 0, 1}, {1, 0, 0}, {0, 1, 0}, {0.80f, 0.30f, 0.80f, 1}},
-        {{0, 0, -1}, {-1, 0, 0}, {0, 1, 0}, {0.20f, 0.80f, 0.80f, 1}},
-    };
-    constexpr float kCorners[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
+game::Runtime* playing = nullptr;
 
-    assets::MeshData mesh;
-    for (const Face& face : faces) {
-        const auto first = static_cast<std::uint16_t>(mesh.vertices.size());
-        for (const auto& corner : kCorners) {
-            const math::Vec3 position = face.normal + face.right * corner[0] + face.up * corner[1];
-            mesh.vertices.push_back(assets::make_vertex(position, face.normal, 0, 0, face.color));
-        }
-        for (std::uint16_t k : {0, 1, 2, 0, 2, 3}) mesh.indices.push_back(static_cast<std::uint16_t>(first + k));
+void show(const std::string& text) {
+    std::printf("%s\n", text.c_str());
+    std::size_t line = 0;
+    for (std::size_t at = 0; at < text.size() && line < 16; at += 48, ++line) {
+        bfont_draw_str(vram_s + (40 + line * 24) * kWidth + 32, kWidth, true, text.substr(at, 48).c_str());
     }
-    return mesh;
+}
+
+PadState read_pad(int port) {
+    PadState pad;
+    maple_device_t* device = maple_enum_type(port, MAPLE_FUNC_CONTROLLER);
+    if (!device) return pad;
+    const auto* state = static_cast<const cont_state_t*>(maple_dev_status(device));
+    if (!state) return pad;
+
+    const auto press = [&](bool held, unsigned button) {
+        if (held) pad.buttons |= static_cast<std::uint16_t>(1u << button);
+    };
+    press(state->buttons & CONT_B, 0);
+    press(state->buttons & CONT_Y, 1);
+    press(state->buttons & CONT_START, 3);
+    press(state->buttons & CONT_DPAD_UP, 4);
+    press(state->buttons & CONT_DPAD_DOWN, 5);
+    press(state->buttons & CONT_DPAD_LEFT, 6);
+    press(state->buttons & CONT_DPAD_RIGHT, 7);
+    press(state->buttons & CONT_A, 8);
+    press(state->buttons & CONT_X, 9);
+    press(state->ltrig > 128, 10);
+    press(state->rtrig > 128, 11);
+
+    const auto axis = [](int value) {
+        return static_cast<std::int16_t>(value > -16 && value < 16 ? 0 : std::clamp(value * 258, -32767, 32767));
+    };
+    pad.axes[0] = axis(state->joyx);
+    pad.axes[1] = axis(state->joyy);
+    return pad;
+}
+
+void* mix(snd_stream_hnd_t, int requested, int* received) {
+    alignas(32) static std::int16_t samples[SND_STREAM_BUFFER_MAX / 2];
+    const int bytes = std::min(requested, static_cast<int>(sizeof samples)) & ~3;
+    playing->render_audio(std::span<std::int16_t>{samples, static_cast<std::size_t>(bytes / 2)});
+    *received = bytes;
+    return samples;
+}
+
+void* play(void*) {
+    show("musa: carregando...");
+    fs_romdisk_mount("/rd", musa_romdisk, 0);
+
+    auto manifest = game::load_manifest("/rd/musa.toml");
+    if (!manifest) {
+        show(manifest.error());
+        return nullptr;
+    }
+    net::OfflineSession session;
+    auto runtime = game::Runtime::open(manifest->root, manifest->script, session, [](std::string_view line) { std::printf("%.*s\n", static_cast<int>(line.size()), line.data()); },
+                                       {.workers = 0, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity,
+                                        .width = kWidth, .height = kHeight, .audio_use_fm = manifest->audio_use_fm, .high_quality = false,
+                                        .soundfont = manifest->soundfont, .language = "pt-BR"});
+    if (!runtime) {
+        show(runtime.error());
+        return nullptr;
+    }
+
+    graphics::dreamcast::Device device;
+    playing = runtime->get();
+    snd_stream_init();
+    const snd_stream_hnd_t stream = snd_stream_alloc(mix, SND_STREAM_BUFFER_MAX);
+    snd_stream_start(stream, kSampleRate, 1);
+
+    std::uint64_t last = timer_us_gettime64();
+    std::uint64_t window = last;
+    unsigned frames = 0;
+    char status[96] = "medindo";
+    while (!playing->quit_requested()) {
+        const std::uint64_t now = timer_us_gettime64();
+        const unsigned steps = static_cast<unsigned>(std::clamp((now - last + 8333) / 16666, std::uint64_t{1}, std::uint64_t{4}));
+        last = now;
+
+        InputFrame input;
+        for (unsigned port = 0; port < kMaxPlayers; ++port) input.pads[port] = read_pad(static_cast<int>(port));
+        for (unsigned step = 0; step < steps; ++step) {
+            playing->update(input);
+            snd_stream_poll(stream);
+        }
+
+        playing->draw();
+        playing->overlay(status);
+        device.render(playing->scene(), playing->library(), {0, kWidth, kHeight});
+        snd_stream_poll(stream);
+        for (const std::string& error : device.take_errors()) std::printf("%s\n", error.c_str());
+
+        ++frames;
+        if (now - window >= 1000000) {
+            const struct mallinfo memory = mallinfo();
+            std::snprintf(status, sizeof status, "%u fps  %u tris  ram %u KB  vram livre %u KB", static_cast<unsigned>(frames * 1000000ull / (now - window)),
+                          static_cast<unsigned>(device.stats().triangles), static_cast<unsigned>(memory.uordblks / 1024), static_cast<unsigned>(pvr_mem_available() / 1024));
+            std::printf("%s\n", status);
+            window = now;
+            frames = 0;
+        }
+    }
+    snd_stream_destroy(stream);
+    return nullptr;
 }
 
 }
 
 int main() {
-    assets::Library library;
-    graphics::Scene scene;
-    scene.width = kWidth;
-    scene.height = kHeight;
-
-    graphics::DrawCommand command;
-    command.mesh = library.add(cube());
-    scene.commands.push_back(command);
-
-    graphics::dreamcast::Device device;
-    float angle = 0.0f;
-    for (unsigned frame = 1;; ++frame) {
-        angle += 0.02f;
-        scene.commands[0].model = math::Mat4::rotation_y(angle) * math::Mat4::rotation_x(angle * 0.7f);
-        device.render(scene, library, {0, kWidth, kHeight});
-        if (frame % kReportFrames == 0) {
-            pvr_stats_t stats;
-            pvr_get_stats(&stats);
-            std::printf("musa: %u triangles, %.1f fps\n", static_cast<unsigned>(device.stats().triangles), static_cast<double>(stats.frame_rate));
-        }
-    }
+    kthread_attr_t attributes{};
+    attributes.stack_size = kStack;
+    attributes.label = "musa";
+    kthread_t* thread = thd_create_ex(&attributes, play, nullptr);
+    thd_join(thread, nullptr);
+    for (;;) thd_sleep(1000);
 }
