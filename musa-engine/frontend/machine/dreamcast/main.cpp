@@ -217,7 +217,7 @@ void* play(void*) {
         }
     }
     snd_stream_destroy(stream);
-    return nullptr;
+    return thd_get_current();
 }
 
 }
@@ -227,6 +227,8 @@ int main() {
     attributes.stack_size = kStack;
     attributes.label = "musa";
     kthread_t* thread = thd_create_ex(&attributes, play, nullptr);
-    thd_join(thread, nullptr);
+    void* quit = nullptr;
+    thd_join(thread, &quit);
+    if (quit) arch_menu();
     for (;;) thd_sleep(1000);
 }
