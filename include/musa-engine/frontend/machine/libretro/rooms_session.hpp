@@ -1,5 +1,6 @@
 #pragma once
 
+#include <deque>
 #include <string>
 #include <vector>
 
@@ -33,7 +34,12 @@ public:
     void join_room(std::size_t index) override;
     void leave() override;
 
-    void on_start(std::uint16_t client, retro_netpacket_poll_receive_t poll);
+    void send(std::string_view text) override;
+    bool receive(net::Message& out) override;
+    std::span<const std::uint16_t> peers() const override { return peers_; }
+
+    void on_start(std::uint16_t client, retro_netpacket_send_t send, retro_netpacket_poll_receive_t poll);
+    void on_receive(std::string_view text, std::uint16_t client);
     void on_stop();
     bool on_connected(std::uint16_t client);
     void on_disconnected(std::uint16_t client);
@@ -54,6 +60,9 @@ private:
     std::uint8_t player_id_ = 0;
     std::uint8_t player_count_ = 1;
     retro_netpacket_poll_receive_t poll_ = nullptr;
+    retro_netpacket_send_t send_ = nullptr;
+    std::deque<net::Message> inbox_;
+    std::vector<std::uint16_t> peers_;
     std::vector<net::RoomInfo> rooms_;
     std::vector<Address> addresses_;
 };

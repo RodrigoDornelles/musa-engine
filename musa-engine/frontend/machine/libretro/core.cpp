@@ -7,6 +7,7 @@
 #include <string>
 
 #include "libretro.h"
+#include "musa-engine/common/input/mouse.hpp"
 #include "musa-engine/frontend/dev/content.hpp"
 #include "musa-engine/frontend/dev/manifest.hpp"
 #include "musa-engine/frontend/dev/runtime.hpp"
@@ -51,12 +52,27 @@ struct Core {
     bool metrics_forced = false;
     render::Target::Filter filter = render::Target::Filter::Bilinear;
     std::size_t state_size = 0;
+    MouseTracker mouse;
 };
 
 std::unique_ptr<Core> core;
 
 void log(retro_log_level level, const std::string& text) {
     if (log_printf) log_printf(level, "[musa] %s\n", text.c_str());
+}
+
+bool wants_high_quality(const std::map<std::string, std::string>& forced) {
+    std::string value = "auto";
+    retro_variable variable{"musa-quality", nullptr};
+    if (const auto found = forced.find("musa-quality"); found != forced.end()) value = found->second;
+    else if (environment && environment(RETRO_ENVIRONMENT_GET_VARIABLE, &variable) && variable.value) value = variable.value;
+    if (value == "low") return false;
+    if (value == "high") return true;
+#if defined(__arm__)
+    return false;
+#else
+    return true;
+#endif
 }
 
 void refresh_options() {
@@ -123,10 +139,34 @@ PadState read_pad(unsigned port) {
     return pad;
 }
 
+MouseSample read_mouse() {
+    const auto relative = [](unsigned id) { return input_state(0, RETRO_DEVICE_MOUSE, 0, id); };
+    const auto pointer = [](unsigned id) { return input_state(0, RETRO_DEVICE_POINTER, 0, id); };
+    return {
+        .delta_x = relative(RETRO_DEVICE_ID_MOUSE_X),
+        .delta_y = relative(RETRO_DEVICE_ID_MOUSE_Y),
+        .pointer_x = pointer(RETRO_DEVICE_ID_POINTER_X),
+        .pointer_y = pointer(RETRO_DEVICE_ID_POINTER_Y),
+        .touch = pointer(RETRO_DEVICE_ID_POINTER_PRESSED) != 0,
+        .left = relative(RETRO_DEVICE_ID_MOUSE_LEFT) != 0,
+        .right = relative(RETRO_DEVICE_ID_MOUSE_RIGHT) != 0,
+        .wheel_up = relative(RETRO_DEVICE_ID_MOUSE_WHEELUP) != 0,
+        .wheel_down = relative(RETRO_DEVICE_ID_MOUSE_WHEELDOWN) != 0,
+    };
+}
+
 InputFrame read_input() {
     InputFrame input;
     for (unsigned port = 0; port < kMaxPlayers; ++port) input.pads[port] = read_pad(port);
+    input.mouse = core->mouse.apply(read_mouse(), static_cast<int>(core->width), static_cast<int>(core->height));
     return input;
+}
+
+const char* system_language() {
+    static constexpr const char* kCodes[] = {"en", "ja", "fr", "es", "de", "it", "nl", "pt-BR", "pt-PT", "ru", "ko", "zh-TW", "zh-CN", "eo", "pl", "vi", "ar", "el", "tr", "sk", "fa", "he", "ast", "fi", "id", "sv", "uk", "cs", "ca-valencia", "ca", "en-GB", "hu", "be", "gl", "nb", "ga", "th"};
+    unsigned language = RETRO_LANGUAGE_ENGLISH;
+    if (!environment(RETRO_ENVIRONMENT_GET_LANGUAGE, &language) || language >= std::size(kCodes)) return kCodes[0];
+    return kCodes[language];
 }
 
 std::filesystem::path scratch_dir() {
@@ -146,6 +186,20 @@ bool output_enabled(int bit) {
 constexpr int kVideoOutput = 1, kAudioOutput = 2;
 constexpr std::size_t kAudioFrames = audio::kSampleRate / 60;
 
+std::size_t audio_frames_for(double wall, double blocked) {
+    constexpr double kChunk = static_cast<double>(kAudioFrames);
+    constexpr double kThreshold = kChunk * 0.6;
+    constexpr double kStall = 0.25;
+    constexpr double kFull = 0.004;
+    static double owed = 0.0;
+    if (wall > kStall || blocked > kFull) owed = 0.0;
+    else owed = std::clamp(owed + wall * audio::kSampleRate - kChunk, -kChunk, kChunk * 3.0);
+    if (owed < kThreshold) return kAudioFrames;
+    const double extra = std::min(owed, kChunk);
+    owed -= extra;
+    return kAudioFrames + static_cast<std::size_t>(extra);
+}
+
 }
 
 extern "C" {
@@ -154,7 +208,7 @@ RETRO_API unsigned retro_api_version() { return RETRO_API_VERSION; }
 
 RETRO_API void retro_set_environment(retro_environment_t callback) {
     environment = callback;
-    static const retro_variable variables[] = {{"musa-hot-reload", "Hot reload the game script; disabled|enabled"}, {"musa-filter", "Scaling filter; bilinear|nearest"}, {"musa-metrics", "Show frame metrics; disabled|enabled"}, {nullptr, nullptr}};
+    static const retro_variable variables[] = {{"musa-hot-reload", "Hot reload the game script; disabled|enabled"}, {"musa-filter", "Scaling filter; bilinear|nearest"}, {"musa-metrics", "Show frame metrics; disabled|enabled"}, {"musa-quality", "Graphics quality (on load); auto|low|high"}, {nullptr, nullptr}};
     environment(RETRO_ENVIRONMENT_SET_VARIABLES, const_cast<retro_variable*>(variables));
     bool no_content = false;
     environment(RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME, &no_content);
@@ -231,7 +285,8 @@ RETRO_API bool retro_load_game(const retro_game_info* game) {
     fresh->hot_reload = manifest->hot_reload;
     fresh->hot_reload_forced = manifest->core_options.contains("musa-hot-reload");
     fresh->session = std::make_unique<libretro::RoomsSession>(environment, fresh->game_name);
-    auto runtime = game::Runtime::open(manifest->root, manifest->script, *fresh->session, [](std::string_view line) { log(RETRO_LOG_INFO, std::string{line}); }, {.workers = manifest->workers, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity, .width = static_cast<int>(manifest->width), .height = static_cast<int>(manifest->height), .audio_use_fm = manifest->audio_use_fm, .soundfont = manifest->soundfont});
+    const bool high_quality = wants_high_quality(manifest->core_options);
+    auto runtime = game::Runtime::open(manifest->root, manifest->script, *fresh->session, [](std::string_view line) { log(RETRO_LOG_INFO, std::string{line}); }, {.workers = manifest->workers, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity, .width = static_cast<int>(manifest->width), .height = static_cast<int>(manifest->height), .audio_use_fm = manifest->audio_use_fm, .high_quality = high_quality, .soundfont = manifest->soundfont, .language = system_language()});
     if (!runtime) {
         log(RETRO_LOG_ERROR, runtime.error());
         return false;
@@ -328,8 +383,11 @@ Metrics metrics;
 
 }
 
+static long shot_counter = 0;
+
 RETRO_API void retro_run() {
     if (!core) return;
+    ++shot_counter;
     bool options_changed = false;
     if (environment(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &options_changed) && options_changed) refresh_options();
 
@@ -342,10 +400,15 @@ RETRO_API void retro_run() {
     last_run = t0;
     unsigned steps = 1;
     if (core->session->player_count() <= 1 && wall > 1.5 / 60.0) steps = static_cast<unsigned>(std::min(wall * 60.0 + 0.5, 4.0));
-    const auto input = read_input();
+    auto input = read_input();
     const bool audible = output_enabled(kAudioOutput);
     core->runtime->set_audible(audible);
-    for (unsigned step = 0; step < steps; ++step) core->runtime->update(input);
+    for (unsigned step = 0; step < steps; ++step) {
+        core->runtime->update(input);
+        input.mouse.moved = false;
+        input.mouse.wheel = 0;
+    }
+    if (core->runtime->quit_requested()) environment(RETRO_ENVIRONMENT_SHUTDOWN, nullptr);
     metrics.update = Perf::ms(t0, Clock::now());
     perf.update += metrics.update;
 
@@ -358,11 +421,15 @@ RETRO_API void retro_run() {
     }
 
     if (audible && audio_batch) {
-        static std::int16_t samples[kAudioFrames * 2];
+        static std::int16_t samples[kAudioFrames * 4];
+        static double blocked = 0.0;
+        const std::size_t frames = audio_frames_for(wall, blocked);
         const auto before = Clock::now();
-        core->runtime->render_audio(samples);
+        core->runtime->render_audio(std::span<std::int16_t>{samples, frames * 2});
         metrics.audio = Perf::ms(before, Clock::now());
-        audio_batch(samples, kAudioFrames);
+        const auto sent = Clock::now();
+        audio_batch(samples, frames);
+        blocked = Perf::ms(sent, Clock::now()) / 1000.0;
     }
 
     if (!output_enabled(kVideoOutput)) return;
@@ -382,8 +449,9 @@ RETRO_API void retro_run() {
         }
         static const char* shot_path = std::getenv("MUSA_SHOT");
         static const long shot_frame = std::getenv("MUSA_SHOT_FRAME") ? std::atol(std::getenv("MUSA_SHOT_FRAME")) : 600;
-        static long shot_counter = 0;
-        if (shot_path && ++shot_counter == shot_frame) {
+        static bool shot_taken = false;
+        if (shot_path && !shot_taken && shot_counter >= shot_frame) {
+            shot_taken = true;
             const bool saved = core->renderer->capture_ppm(shot_path, static_cast<int>(core->width), static_cast<int>(core->height));
             log(RETRO_LOG_INFO, saved ? "framebuffer captured" : "framebuffer capture failed");
         }

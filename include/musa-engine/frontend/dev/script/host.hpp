@@ -12,10 +12,12 @@
 #include "musa-engine/backend/audio/mixer.hpp"
 #include "musa-engine/backend/assets/text.hpp"
 #include "musa-engine/common/input/input.hpp"
+#include "musa-engine/common/text/translations.hpp"
 #include "musa-engine/core/task/loader.hpp"
 #include "musa-engine/common/math/random.hpp"
 #include "musa-engine/core/net/session.hpp"
 #include "musa-engine/backend/render/scene/scene.hpp"
+#include "musa-engine/domain/physics/world.hpp"
 #include "musa-engine/domain/world/scatter.hpp"
 #include "musa-engine/domain/world/terrain.hpp"
 #include "musa-engine/domain/world/wind.hpp"
@@ -47,6 +49,12 @@ struct Host {
     std::unordered_set<std::uint64_t> failed_assets;
     assets::Fonts fonts;
     audio::Mixer audio;
+    std::vector<std::unique_ptr<physics::World>> physics;
+    std::uint32_t physics_epoch = 0;
+    std::vector<std::uint32_t> physics_generations;
+    bool high_quality = true;
+    bool quit_requested = false;
+    Translations translations{};
 };
 
 }

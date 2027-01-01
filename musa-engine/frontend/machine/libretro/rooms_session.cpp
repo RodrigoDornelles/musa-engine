@@ -11,12 +11,16 @@ namespace {
 
 RoomsSession* instance = nullptr;
 
-constexpr const char* kProtocol = "musa-1";
+constexpr const char* kProtocol = "musa-2";
+constexpr std::size_t kInboxLimit = 512;
+constexpr std::size_t kMessageLimit = 4096;
 
-void packet_start(std::uint16_t client, retro_netpacket_send_t, retro_netpacket_poll_receive_t poll) {
-    if (instance) instance->on_start(client, poll);
+void packet_start(std::uint16_t client, retro_netpacket_send_t send, retro_netpacket_poll_receive_t poll) {
+    if (instance) instance->on_start(client, send, poll);
 }
-void packet_receive(const void*, size_t, std::uint16_t) {}
+void packet_receive(const void* data, size_t size, std::uint16_t client) {
+    if (instance && data && size <= kMessageLimit) instance->on_receive({static_cast<const char*>(data), size}, client);
+}
 void packet_stop() {
     if (instance) instance->on_stop();
 }
@@ -47,8 +51,11 @@ RoomsSession::~RoomsSession() {
     if (instance == this) instance = nullptr;
 }
 
-void RoomsSession::on_start(std::uint16_t client, retro_netpacket_poll_receive_t poll) {
+void RoomsSession::on_start(std::uint16_t client, retro_netpacket_send_t send, retro_netpacket_poll_receive_t poll) {
     poll_ = poll;
+    send_ = send;
+    inbox_.clear();
+    peers_.clear();
     player_id_ = static_cast<std::uint8_t>(client);
     player_count_ = client == 0 ? 1 : static_cast<std::uint8_t>(client + 1);
     state_ = net::LinkState::Connected;
@@ -56,17 +63,37 @@ void RoomsSession::on_start(std::uint16_t client, retro_netpacket_poll_receive_t
 
 void RoomsSession::on_stop() {
     poll_ = nullptr;
+    send_ = nullptr;
+    inbox_.clear();
+    peers_.clear();
     player_id_ = 0;
     player_count_ = 1;
     state_ = net::LinkState::Offline;
 }
 
-bool RoomsSession::on_connected(std::uint16_t) {
+bool RoomsSession::on_connected(std::uint16_t client) {
+    if (player_id_ == 0) peers_.push_back(client);
     if (player_id_ == 0) player_count_ = static_cast<std::uint8_t>(std::min<unsigned>(player_count_ + 1, 255));
     return true;
 }
 
-void RoomsSession::on_disconnected(std::uint16_t) {
+void RoomsSession::on_receive(std::string_view text, std::uint16_t client) {
+    if (inbox_.size() < kInboxLimit) inbox_.push_back({client, std::string{text}});
+}
+
+void RoomsSession::send(std::string_view text) {
+    if (send_ && !text.empty() && text.size() <= kMessageLimit) send_(RETRO_NETPACKET_RELIABLE | RETRO_NETPACKET_FLUSH_HINT, text.data(), text.size(), player_id_ == 0 ? RETRO_NETPACKET_BROADCAST : 0);
+}
+
+bool RoomsSession::receive(net::Message& out) {
+    if (inbox_.empty()) return false;
+    out = std::move(inbox_.front());
+    inbox_.pop_front();
+    return true;
+}
+
+void RoomsSession::on_disconnected(std::uint16_t client) {
+    std::erase(peers_, client);
     if (player_id_ == 0 && player_count_ > 1) --player_count_;
 }
 

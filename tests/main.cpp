@@ -16,6 +16,7 @@
 #include "musa-engine/backend/audio/mixer.hpp"
 #include "musa-engine/backend/formats/audio/midicsv.hpp"
 #include "musa-engine/backend/render/text.hpp"
+#include "musa-engine/common/input/mouse.hpp"
 #include "musa-engine/common/io/files.hpp"
 #include "musa-engine/common/io/source.hpp"
 #include "musa-engine/core/task/loader.hpp"
@@ -511,6 +512,409 @@ void scene_tests() {
     std::filesystem::remove_all(dir);
 }
 
+void mouse_tests() {
+    musa::MouseTracker tracker;
+    auto state = tracker.apply({}, 640, 480);
+    check(state.x == 320 && state.y == 240 && !state.moved, "mouse starts centred and still");
+    state = tracker.apply({.delta_x = 10, .delta_y = -20}, 640, 480);
+    check(state.x == 330 && state.y == 220 && state.moved, "relative mouse moves the cursor");
+    state = tracker.apply({.pointer_x = -0x7fff, .pointer_y = 0x7fff}, 640, 480);
+    check(state.x == 0 && state.y == 479, "pointer maps to screen pixels");
+    state = tracker.apply({.delta_x = 50, .pointer_x = -0x7fff, .pointer_y = 0x7fff}, 640, 480);
+    check(state.x == 0 && !state.moved, "deltas are ignored while the pointer sits on an edge");
+    state = tracker.apply({.pointer_x = -0x8000, .pointer_y = -0x8000}, 640, 480);
+    check(state.x == 0 && state.y == 479, "offscreen pointer keeps the cursor");
+    state = tracker.apply({.pointer_x = 0, .pointer_y = 0, .touch = true, .wheel_up = true}, 640, 480);
+    check(state.x == 320 && state.y == 240 && state.held(0) && !state.held(1) && state.wheel == 1, "touch is the left button");
+}
+
+void i18n_tests() {
+    const auto catalog = musa::parse_po("\xEF\xBB\xBFmsgid \"\"\nmsgstr \"\"\n\"Language-Name: Portugu\xc3\xaas\\n\"\n\nmsgid \"Play\"\nmsgstr \"Jogar\"\nmsgid \"Two \"\n\"lines\"\nmsgstr \"Duas\\nlinhas\"\n\n#, fuzzy\nmsgid \"Draft\"\nmsgstr \"Rascunho\"\n\nmsgid \"Empty\"\nmsgstr \"\"\n\nmsgctxt \"menu\"\nmsgid \"Back\"\nmsgstr \"Voltar\"\n\nmsgid \"pin\"\nmsgid_plural \"pins\"\nmsgstr[0] \"pino\"\nmsgstr[1] \"pinos\"\n");
+    check(catalog.name == "Portugu\xc3\xaas" && catalog.entries.size() == 2 && catalog.entries.at("Two lines") == "Duas\nlinhas", "po parser keeps only finished plain entries");
+
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "musa_i18n_tests";
+    std::filesystem::remove_all(dir);
+    write_file(dir / "musa.toml", "[musa.options]\nscene=\"scene/main.wren:Main\"\n");
+    write_file(dir / "i18n" / "pt_BR.po", "msgid \"Play\"\nmsgstr \"Jogar\"\n\nmsgid \"{0} wins by {1}\"\nmsgstr \"{0} vence por {1}\"\n");
+    write_file(dir / "i18n" / "es.po", "msgid \"\"\nmsgstr \"Language-Name: Espanol\\n\"\n\nmsgid \"Play\"\nmsgstr \"Jugar\"\n");
+    write_file(dir / "scene" / "main.wren",
+        "class Main is Scene {\n"
+        "  construct new() { super() }\n"
+        "  setup() { Engine.log(\"count=%(I18n.load(\"i18n\"))\") }\n"
+        "  update(dt) {\n"
+        "    var p = 0\n"
+        "    if (Input.mousePressed(MouseButton.left)) p = 1\n"
+        "    if (Input.mouseReleased(MouseButton.left)) p = 2\n"
+        "    Engine.log(\"mouse=%(Input.mouseX),%(Input.mouse.y) %(p) %(Input.mouseMoved) %(Input.mouseWheel) over=%(Input.mouseOver(0, 0, 11, 21))\")\n"
+        "    Engine.log(\"text=%(I18n.language)|%(I18n.t(\"Play\"))|%(I18n.t(\"Nope\"))|%(I18n.t(\"{0} wins by {1}\", [\"Ana\", 7]))\")\n"
+        "    if (Input.pressed(0, Button.a)) I18n.language = \"es_ES\"\n"
+        "    if (Input.pressed(0, Button.b)) I18n.language = null\n"
+        "    if (Input.pressed(0, Button.x)) Engine.log(\"list=%(I18n.languages) %(I18n.name(\"es\")) sys=%(I18n.systemLanguage)\")\n"
+        "  }\n"
+        "}\n");
+    FakeSession session;
+    std::vector<std::string> logs;
+    auto manifest = musa::game::load_manifest(dir / "musa.toml");
+    auto runtime = musa::game::Runtime::open(manifest->root, manifest->script, session, [&](std::string_view line) { logs.emplace_back(line); }, {.workers = 0, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .language = "pt-PT"});
+    check(runtime.has_value(), "i18n game opens");
+    if (!runtime) {
+        std::printf("     %s\n", runtime.error().c_str());
+        return;
+    }
+    const auto step = [&](std::uint16_t pad, musa::MouseState mouse) {
+        logs.clear();
+        musa::InputFrame input;
+        input.pads[0].buttons = pad;
+        input.mouse = mouse;
+        (*runtime)->update(input);
+    };
+    step(0, {.x = 10, .y = 20, .wheel = -1, .buttons = 1, .moved = true});
+    check(has_log(logs, "mouse=10,20 1 true -1 over=true"), "script reads the mouse and the press edge");
+    check(has_log(logs, "text=pt-BR|Jogar|Nope|Ana vence por 7"), "regional fallback, msgid fallback and placeholders");
+    std::vector<std::uint8_t> state((*runtime)->state_size());
+    check((*runtime)->save(state).has_value(), "mouse state saves");
+    step(0, {.x = 11, .y = 20});
+    check(has_log(logs, "mouse=11,20 2 false 0 over=false"), "release edge");
+    check((*runtime)->load(state).has_value(), "mouse state loads");
+    step(0, {.x = 10, .y = 20, .buttons = 1});
+    check(has_log(logs, "mouse=10,20 0 "), "loaded state remembers the held button");
+    step(1u << 8, {});
+    step(0, {});
+    check(has_log(logs, "text=es|Jugar|Nope|Ana wins by 7"), "the game forces a language");
+    step(1u << 9, {});
+    check(has_log(logs, "list=[es, pt-BR] Espanol sys=pt-PT"), "languages are listed");
+    check((*runtime)->restart().has_value(), "i18n game restarts");
+    step(0, {});
+    check(has_log(logs, "text=es|Jugar"), "forced language survives a restart");
+    step(1u << 0, {});
+    step(0, {});
+    check(has_log(logs, "text=pt-BR|Jogar"), "null goes back to the system language");
+    std::filesystem::remove_all(dir);
+}
+
+}
+
+std::string bowling_script() {
+    return R"WREN(
+class Main is Scene {
+  construct new() {
+    super()
+  }
+  setup() {
+    _world = Physics.new({"gravity": [0, -9.81, 0], "fixedStep": 1 / 120, "iterations": 20})
+    _world.clear = Vec4.new(0, 0, 0, 1)
+    _lane = _world.body({"type": "static", "shape": "box", "size": [2, 0.2, 24], "position": [0, -0.1, 10], "friction": 0.2})
+    _pins = []
+    for (row in 0...4) {
+      for (i in 0..row) {
+        _pins.add(_world.body({"shape": "cylinder", "radius": 0.0605, "height": 0.381, "mass": 1.53,
+          "position": [(i - row / 2) * 0.3048, 0.1906, 18.288 + row * 0.264], "friction": 0.4, "restitution": 0.3}))
+      }
+    }
+    _ball = _world.body({"shape": "sphere", "radius": 0.109, "mass": 6.35, "position": [0, 0.109, 12], "friction": 0.2})
+    _hits = 0
+    _own = 0
+    _frame = 0
+    _world.on("collision") {|a, b, contact|
+      _hits = _hits + 1
+      if (contact.depth < 0 || contact.normal.length < 0.9 || contact.speed < 0) Fiber.abort("bad contact")
+    }
+    _ball.on("collision") {|other, contact| _own = _own + 1 }
+    var points = [Vec3.new(0, 0, 0), Vec3.new(1, 0, 0), Vec3.new(0, 0, 1)]
+    var up = [Vec3.up, Vec3.up, Vec3.up]
+    _model = Model.mesh(points, [0, 1, 2], [Vec4.white, Vec4.white, Vec4.white], up, [Vec2.new(0, 0), Vec2.new(1, 0), Vec2.new(0, 1)])
+    _model.texture = Texture.pixels(4, 1, [Vec4.white, Vec4.white, Vec4.white, Vec4.white])
+    _model.matcap = Texture.pixels(2, 2, [Vec4.white, Vec4.white, Vec4.white, Vec4.white])
+    _model.specular = 0.5
+    _canvas = Canvas.new(256, 64)
+    if (_canvas.width != 256 || _canvas.height != 64) Fiber.abort("canvas size")
+    Model.mesh(points, [0, 1, 2], Vec4.white, up)
+    Model.mesh(points, [0, 1, 2], Vec4.white)
+    if (Screen.quality != "high") Fiber.abort("quality should start high")
+    Screen.quality = "low"
+    Screen.quality = "high"
+    Camera.position = Vec3.new(0, 1.5, 9)
+    Camera.lookAt(Vec3.new(0, 0, 18))
+  }
+  world() { _world }
+  update(dt) {
+    _frame = _frame + 1
+    if (_frame == 90) {
+      var down = _pins.where {|p| p.up.y < 0.7 }.count
+      if (down != 0) Fiber.abort("pins fell before the ball was thrown: %(down)")
+      if (!_pins.all {|p| p.sleeping }) Fiber.abort("standing pins never fell asleep")
+      _ball.setVelocity([0.3, 0, 7])
+    }
+    if (_frame == 600) {
+      var down = _pins.where {|p| p.up.y < 0.7 }.count
+      Engine.log("bowling down=%(down) hits=%(_hits) own=%(_own) settled=%(_world.settled) ball=%(_ball.position)")
+    }
+  }
+  draw() {
+    for (pin in _pins) {
+      Draw.reflection(_model, pin.position, pin.rotation, Vec3.one)
+      Draw.model(_model, pin.position, pin.rotation, Vec3.one)
+    }
+    Draw.blend(_model, _lane.position, _lane.rotation, Vec3.one)
+    Draw.rect(10, 10, 100, 8, Vec4.new(1, 0, 0, 0.5))
+    Draw.shadow(_ball.position, 0.1, 0.5, 0.004)
+    Draw.contact(_ball.position, 0.1, 0.7)
+    Draw.contact(_ball.position, 0.1, 0.7, 0)
+    _canvas.clear(Vec4.new(0, 0, 0, 1))
+    _canvas.rect(-4, -4, 1000, 8, Vec4.new(1, 0, 1, 0.5))
+    _canvas.text(Font.default(16), "STRIKE!\n%(_frame)", 4, 4, Vec4.white)
+    _canvas.text(Font.default(32), "X", 250, 60, Vec4.white)
+    _model.texture = _canvas.texture
+  }
+  save() { [_hits, _own, _frame, _ball.id, _pins.map {|p| p.id }.toList] }
+  load(state) {
+    _hits = state[0]
+    _own = state[1]
+    _frame = state[2]
+    _ball = _world.find(state[3])
+    _pins = state[4].map {|id| _world.find(id) }.toList
+  }
+}
+)WREN";
+}
+
+std::string physics_script() {
+    return R"WREN(
+class Main is Scene {
+  construct new() {
+    super()
+  }
+  setup() {
+    var w = Physics.new({"dimension": 2, "gravity": [0, -9.81]})
+    w.body({"type": "static", "shape": "box", "size": [20, 1], "position": [0, -1], "friction": 0.8})
+    var box = w.body({"type": "dynamic", "shape": "box", "size": [1, 1], "position": [0, 5], "mass": 1, "friction": 0.5,
+      "restitution": 0.2, "linearDamping": 0.01, "angularDamping": 0.05})
+    var ball = w.body({"type": "dynamic", "shape": "sphere", "radius": 0.5, "position": [2, 5], "mass": 1})
+    box.setRotation(0)
+    box.setVelocity([0, 0])
+    box.applyForce([0, 100])
+    box.applyImpulse([0, 5])
+    box.sleep()
+    box.wake()
+    box.category = 2
+    box.mask = 1 | 4
+    var hits = 0
+    w.on("collision") {|a, b, contact| hits = hits + 1 }
+    for (i in 0...180) w.update(1 / 60)
+    Engine.log("2d box=%(box.position.y > -0.1 && box.position.y < 0.1) ball=%(ball.position.y > -0.1 && ball.position.y < 0.1) type=%(box.position.type) rot=%(box.rotation.type) mass=%(box.mass) hits=%(hits > 1)")
+    box.destroy()
+    ball.destroy()
+    w.destroy()
+    Engine.log("2d destroyed=%(!w.alive) gravity=%(World.gravity.y < -9)")
+
+    _world = Physics.new()
+    var post = _world.body({"type": "static", "size": [0.2, 0.2, 0.2], "position": [0, 5, 0]})
+    var arm = _world.body({"size": [1, 0.1, 0.1], "position": [0.7, 5, 0]})
+    _hinge = _world.joint("hinge", {"bodyA": arm, "bodyB": post, "anchor": [0, 5, 0], "axis": [0, 0, 1]})
+    _hinge.setLimits(-45, 45)
+    var kinds = ["ball", "slider", "fixed", "universal", "hinge2"]
+    for (i in 0...kinds.count) {
+      var a = _world.body({"position": [3 + i * 3, 3, 0]})
+      var b = _world.body({"position": [3 + i * 3, 4.5, 0]})
+      var j = _world.joint(kinds[i], {"bodyA": a, "bodyB": b, "anchor": [3 + i * 3, 3.75, 0], "axis": [0, 1, 0], "axis2": [1, 0, 0]})
+      if (kinds[i] == "slider" || kinds[i] == "universal" || kinds[i] == "hinge2") j.setMotor(1, 1)
+    }
+    _world.body({"type": "static", "size": [60, 1, 10], "position": [8, -0.5, 0]})
+    var capsule = _world.body({"shape": "capsule", "radius": 0.2, "height": 0.4, "position": [-5, 2, 0], "rotation": [0.3, 0.4, 0.5]})
+    var r = capsule.rotation
+    Engine.log("euler=%((r - Vec3.new(0.3, 0.4, 0.5)).length < 0.0001)")
+    _arm = arm
+    _frame = 0
+  }
+  world() { _world }
+  update(dt) {
+    _frame = _frame + 1
+    if (_frame == 120) Engine.log("hinge=%(_hinge.angle.abs > 40 && _hinge.angle.abs < 50) armRot=%(_arm.rotation.z.abs > 0.6)")
+  }
+  save() { [_frame] }
+  load(state) { _frame = state[0] }
+}
+)WREN";
+}
+
+void physics_tests() {
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "musa_physics_tests";
+    std::filesystem::remove_all(dir);
+    FakeSession session;
+    const std::string toml = "[musa.options]\nscene=\"scene/main.wren:Main\"\ncapacity=\"64k\"\n";
+    for (const auto& [name, script] : {std::pair{std::string{"bowling"}, bowling_script()}, std::pair{std::string{"mixed"}, physics_script()}}) {
+        write_file(dir / name / "musa.toml", toml);
+        write_file(dir / name / "scene" / "main.wren", script);
+        const auto manifest = musa::game::load_manifest(dir / name / "musa.toml");
+        check(manifest.has_value(), "physics manifest");
+        if (!manifest) return;
+        std::vector<std::string> logs;
+        auto open = [&] {
+            return musa::game::Runtime::open(manifest->root, manifest->script, session, [&logs](std::string_view line) { logs.emplace_back(line); }, {.workers = 0, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity});
+        };
+        auto a = open();
+        if (!a) {
+            std::printf("FAIL open physics %s: %s\n", name.c_str(), a.error().c_str());
+            ++failures;
+            continue;
+        }
+        const auto step = [](musa::game::Runtime& runtime, int count) {
+            for (int i = 0; i < count; ++i) {
+                runtime.update({});
+                runtime.draw();
+            }
+        };
+        step(**a, 150);
+        std::vector<std::uint8_t> snapshot((*a)->state_size());
+        check((*a)->save(snapshot).has_value(), (name + ": physics state saves").c_str());
+        std::vector<std::uint8_t> end((*a)->state_size()), again((*a)->state_size());
+        step(**a, 450);
+        check((*a)->save(end).has_value() && !(*a)->faulted(), (name + ": simulation runs").c_str());
+        check(end != snapshot, (name + ": the world moved after the snapshot").c_str());
+        check((*a)->load(snapshot).has_value(), (name + ": physics state loads").c_str());
+        std::vector<std::uint8_t> reloaded((*a)->state_size());
+        (void)(*a)->save(reloaded);
+        check(reloaded == snapshot, (name + ": save, load, save is identical").c_str());
+        step(**a, 450);
+        (void)(*a)->save(again);
+        check(again == end, (name + ": rollback replays to the same physics state").c_str());
+        auto b = open();
+        check(b && (*b)->load(snapshot).has_value(), (name + ": a fresh instance loads the state").c_str());
+        if (b) {
+            step(**b, 450);
+            (void)(*b)->save(again);
+            check(again == end, (name + ": a fresh instance continues identically").c_str());
+            std::printf("     %s state hash %016llx\n", name.c_str(), static_cast<unsigned long long>(fnv(again.data(), again.size())));
+        }
+        for (const auto& line : logs) std::printf("     log: %s\n", line.c_str());
+        if (name == "bowling") {
+            check(has_log(logs, "bowling down=") && !has_log(logs, "bowling down=0 ") && !has_log(logs, "own=0"), "the ball knocks pins down and reports collisions");
+        } else {
+            check(has_log(logs, "2d box=true ball=true type=Vec2 rot=Num mass=1 hits=true"), "2D world follows the requested API");
+            check(has_log(logs, "2d destroyed=true gravity=true"), "destroyed worlds stay harmless");
+            check(has_log(logs, "euler=true"), "rotation round-trips in the Draw.model order");
+            check(has_log(logs, "hinge=true armRot=true"), "hinge limits hold the arm");
+        }
+    }
+    {
+        write_file(dir / "join" / "musa.toml", toml);
+        write_file(dir / "join" / "scene" / "main.wren", "class Main is Scene {\n  construct new() {\n    super()\n  }\n  update(dt) {\n    Scene.goTo(\"scene/play.wren:Play\")\n  }\n}\n");
+        write_file(dir / "join" / "scene" / "play.wren",
+            "class Play is Scene {\n  construct new() {\n    super()\n  }\n  setup() {\n    _w = Physics.new()\n    _w.body({\"type\": \"static\", \"size\": [10, 1, 10], \"position\": [0, -0.5, 0]})\n"
+            "    _b = _w.body({\"position\": [0, 4, 0], \"rotation\": [0.4, 0.1, 0.2], \"restitution\": 0.5})\n  }\n  world() { _w }\n  save() { [_b.id] }\n  load(state) { _b = _w.find(state[0]) }\n}\n");
+        const auto manifest = musa::game::load_manifest(dir / "join" / "musa.toml");
+        auto open = [&] {
+            return musa::game::Runtime::open(manifest->root, manifest->script, session, [](std::string_view line) { std::printf("     log: %.*s\n", static_cast<int>(line.size()), line.data()); }, {.workers = 0, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity});
+        };
+        auto a = open();
+        auto b = open();
+        check(a && b, "physics join scenes open");
+        if (a && b) {
+            for (int i = 0; i < 40; ++i) (*a)->update({});
+            std::vector<std::uint8_t> snapshot((*a)->state_size()), end((*a)->state_size()), other((*a)->state_size());
+            check((*a)->save(snapshot).has_value(), "state in the second scene saves");
+            check((*b)->load(snapshot).has_value(), "an instance still on the first scene joins");
+            for (int i = 0; i < 120; ++i) {
+                (*a)->update({});
+                (*b)->update({});
+            }
+            check((*a)->save(end).has_value() && (*b)->save(other).has_value() && end == other && !(*b)->faulted(), "the joined instance simulates identically");
+        }
+    }
+    {
+        write_file(dir / "review" / "musa.toml", toml);
+        write_file(dir / "review" / "scene" / "main.wren", R"WREN(
+class Main is Scene {
+  construct new() {
+    super()
+  }
+  setup() {
+    var old = Physics.new()
+    old.destroy()
+    _w = Physics.new({"fixedStep": 1 / 60})
+    Engine.log("handles=%(!old.alive && _w.alive)")
+    _floor = _w.body({"type": "static", "size": [10, 1, 10], "position": [0, -0.5, 0]})
+    var masked = _w.body({"position": [3, 0.5, 0], "mask": 0xffffff & ~2, "category": 0xffffffff})
+    Engine.log("mask=%(masked.mask == 0xfffffd && masked.category == 0xffffffff)")
+    _sleeper = _w.body({"position": [-3, 0.5, 0]})
+    _ball = _w.body({"shape": "sphere", "radius": 0.5, "position": [0, 3, 0]})
+    _ball.on("collision") {|other, contact| Engine.log("landed") }
+    _frame = 0
+  }
+  world() { _w }
+  update(dt) {
+    _frame = _frame + 1
+    if (_frame == 200) {
+      Engine.log("asleep=%(_sleeper.sleeping)")
+      _ball.destroy()
+      _floor.mask = 0
+    }
+    if (_frame == 260) Engine.log("fell=%(_sleeper.position.y < 0)")
+  }
+  save() { [_frame] }
+  load(state) { _frame = state[0] }
+}
+)WREN");
+        const auto manifest = musa::game::load_manifest(dir / "review" / "musa.toml");
+        std::vector<std::string> logs;
+        auto a = musa::game::Runtime::open(manifest->root, manifest->script, session, [&logs](std::string_view line) { logs.emplace_back(line); }, {.workers = 0, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity});
+        check(a.has_value(), "physics review scene opens");
+        if (a) {
+            for (int i = 0; i < 10; ++i) (*a)->update({});
+            std::vector<std::uint8_t> snapshot((*a)->state_size());
+            (void)(*a)->save(snapshot);
+            for (int i = 0; i < 270; ++i) (*a)->update({});
+            check((*a)->load(snapshot).has_value(), "physics review state loads");
+            for (int i = 0; i < 270; ++i) (*a)->update({});
+            const auto count = [&](std::string_view text) { return std::count_if(logs.begin(), logs.end(), [&](const std::string& l) { return l.find(text) != std::string::npos; }); };
+            check(count("handles=true") == 1, "a destroyed world handle stays dead");
+            check(count("mask=true") == 1, "full width category and mask bits");
+            check(count("asleep=true") == 2 && count("fell=true") == 2, "changing a static mask wakes what rests on it");
+            check(count("landed") == 2, "a body handler survives a rollback past its destruction");
+        }
+    }
+    {
+        write_file(dir / "canvas" / "musa.toml", toml);
+        write_file(dir / "canvas" / "scene" / "main.wren", R"WREN(
+class Main is Scene {
+  construct new() {
+    super()
+  }
+  setup() {
+    _c = Canvas.new(64, 32)
+    _c.clear(Vec4.new(0, 0, 1, 1))
+    _c.rect(-2, -2, 4, 4, Vec4.new(1, 0, 0, 1))
+    _c.rect(62, 30, 100, 100, Vec4.new(1, 0, 0, 0.5))
+    _c.text(Font.default(16), "A", 20, 4, Vec4.new(0, 1, 0, 1))
+  }
+}
+)WREN");
+        const auto manifest = musa::game::load_manifest(dir / "canvas" / "musa.toml");
+        auto a = musa::game::Runtime::open(manifest->root, manifest->script, session, [](std::string_view) {}, {.workers = 0, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity});
+        check(a.has_value(), "canvas scene opens");
+        if (a) {
+            const musa::assets::TextureData* canvas = nullptr;
+            for (musa::assets::TextureId id = 1; id < 64; ++id) {
+                const auto* t = (*a)->library().texture(id);
+                if (t && t->revision) canvas = t;
+            }
+            check(canvas && canvas->width == 64 && canvas->height == 32, "canvas is a texture");
+            if (canvas) {
+                const auto at = [&](int x, int y) {
+                    std::uint16_t v = 0;
+                    std::memcpy(&v, &canvas->bytes[static_cast<std::size_t>(y * 64 + x) * 2], 2);
+                    return v;
+                };
+                int inked = 0;
+                for (int y = 4; y < 24; ++y)
+                    for (int x = 20; x < 32; ++x) inked += (at(x, y) & 0x07E0) > 0x0200;
+                check(at(0, 0) == 0xF800 && at(1, 1) == 0xF800 && at(2, 2) == 0x001F, "canvas rect clips at the origin");
+                check((at(63, 31) >> 11) > 12 && (at(63, 31) & 31u) > 12, "canvas rect blends alpha");
+                check(inked > 10, "canvas text leaves ink");
+            }
+        }
+    }
+    std::filesystem::remove_all(dir);
 }
 
 int log_index(const std::vector<std::string>& logs, const std::string& text, std::size_t from = 0) {
@@ -921,6 +1325,17 @@ void audio_tests() {
         "    Audio.new({\"wave\": \"noise\", \"lowpass\": 2000, \"lowpassTo\": 200, \"highpass\": rng}).play()\n"
         "    Engine.log(\"filtered\")\n"
         "    Engine.log(\"looped=%(Audio.new({\"from\": 100, \"loop\": true}).loop)\")\n"
+        "    var wood = {\"modes\": [[336, 0.032, 44], [443, 0.045, 37]], \"hardness\": 0.5}\n"
+        "    Audio.new(wood).play()\n"
+        "    Audio.new([wood, {\"from\": 200}]).play()\n"
+        "    Engine.log(\"modal ready\")\n"
+        "    var roll = Audio.new({\"from\": 200, \"loop\": true})\n"
+        "    roll.play(0)\n"
+        "    roll.adjust(50)\n"
+        "    roll.adjust(50, -1)\n"
+        "    roll.adjust(0, 0, 1.5)\n"
+        "    roll.stop()\n"
+        "    Engine.log(\"adjust ready\")\n"
         "    _jump.play(100, 0, rng)\n"
         "    Engine.log(\"audio ready\")\n"
         "  }\n"
@@ -960,6 +1375,46 @@ void audio_tests() {
     check(roughness(500, 0) < roughness(0, 0) * 0.5, "lowpass softens noise");
     check(roughness(0, 4000) > roughness(0, 0), "highpass keeps the sharp part");
     check(has_log(logs, "looped=true"), "a synth map can ask to loop");
+    check(has_log(logs, "modal ready"), "a synth map accepts modes, alone or chained");
+    check(has_log(logs, "adjust ready"), "a playing sound can be adjusted from a script");
+    {
+        musa::audio::Mixer mixer;
+        const auto id = mixer.add(std::vector<std::int16_t>(2000, 10000));
+        check(id.has_value(), "mixer takes samples");
+        std::vector<std::int16_t> block(2000);
+        mixer.play(*id, {.volume = 1.0f, .loop = true});
+        mixer.render(block);
+        check(block[0] == 10000 && block[1999] == 10000, "a voice starts at its volume");
+        mixer.adjust(*id, 0.5f, 0.0f, 2.0f);
+        mixer.render(block);
+        int jump = 0;
+        for (std::size_t i = 2; i < block.size(); i += 2) jump = std::max(jump, std::abs(block[i] - block[i - 2]));
+        check(block[0] > 9900 && block[1998] == 5000 && block[1999] == 5000 && jump <= 20, "adjust ramps a playing voice without restarting it");
+        mixer.adjust(*id, 0.5f, 1.0f, 1.0f);
+        mixer.render(block);
+        check(block[1998] == 0 && block[1999] == 5000, "adjust moves the pan");
+        mixer.adjust(*id + 1, 1.0f, 0.0f, 1.0f);
+        mixer.set_audible(false);
+        mixer.adjust(*id, 1.0f, 0.0f, 1.0f);
+        mixer.render(block);
+        check(block[1998] == 10000, "the latest adjust wins even while resimulating");
+    }
+    {
+        const musa::audio::Modal toc{{{210.25f, 0.04081f, 19.5988f}, {226.18f, 0.03536f, 22.8056f}, {240.49f, 0.04342f, 15.2573f}, {248.26f, 0.04180f, 17.2206f}, {263.11f, 0.03491f, 22.3806f}, {276.32f, 0.03335f, 18.0802f}, {305.37f, 0.04155f, 16.0086f}, {276.80f, 0.03793f, 15.0997f}, {306.27f, 0.03529f, 24.5071f}, {319.45f, 0.03923f, 19.7107f}, {336.19f, 0.03218f, 44.1912f}, {354.79f, 0.03057f, 27.5355f}, {379.87f, 0.03623f, 43.4841f}, {390.29f, 0.03717f, 27.0711f}, {396.23f, 0.04446f, 28.4273f}, {443.29f, 0.04510f, 37.5682f}, {456.93f, 0.03940f, 34.4525f}, {372.06f, 0.03031f, 37.5566f}}};
+        const auto pcm = musa::audio::synthesize(toc);
+        constexpr std::pair<std::size_t, int> approved[] = {{0, 164}, {1, 6370}, {5, 19911}, {20, 27199}, {50, 26488}, {96, 27032}, {97, 26491}, {150, -24112},
+                                                             {200, 8156}, {300, 3677}, {400, -1062}, {500, -344}, {650, 1700}, {800, -529}, {1000, -118}, {1200, 56}, {1500, 12}, {1800, -7}};
+        int worst = 0;
+        for (const auto& [at, value] : approved) worst = std::max(worst, at * 2 < pcm.size() ? std::abs(pcm[at * 2] - value) : 32767);
+        double energy = 0.0;
+        for (std::size_t i = 0; i < pcm.size(); i += 2) energy += static_cast<double>(pcm[i]) * pcm[i];
+        std::printf("     modal toc: worst sample error %d, rms sum %.1f\n", worst, std::sqrt(energy));
+        check(worst <= 60 && std::abs(std::sqrt(energy) - 318218.0) < 600.0, "modal synthesis matches the approved recording");
+        check(pcm == musa::audio::synthesize(toc), "modal synthesis is reproducible");
+        musa::audio::Modal hard = toc;
+        hard.hardness = 1.0f;
+        check(musa::audio::synthesize(hard) != pcm, "hardness adds a click");
+    }
     math::Random lanes{9};
     math::Random::State words = lanes.state();
     bool follows = true;
@@ -1145,10 +1600,13 @@ int main() {
     loader_tests();
     procedural_tests();
     lobby_tests();
+    mouse_tests();
+    i18n_tests();
     text_tests();
     runtime_tests();
     scene_tests();
     transition_tests();
+    physics_tests();
     spaceshipper_flow_tests();
     content_tests();
     audio_tests();

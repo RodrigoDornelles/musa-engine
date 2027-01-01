@@ -9,6 +9,10 @@ void engine_log(WrenVM* vm) {
     if (require_text(vm, 1, text) && vm_of(vm).host().log) vm_of(vm).host().log(text);
 }
 
+void engine_quit(WrenVM* vm) {
+    vm_of(vm).host().quit_requested = true;
+}
+
 void engine_module_done(WrenVM* vm) {
     std::string name;
     if (!require_text(vm, 1, name)) return;
@@ -30,6 +34,7 @@ void engine_module_done(WrenVM* vm) {
 
 void register_engine(Table& table) {
         table.add(true, "Engine", "log(_)", engine_log);
+        table.add(true, "Engine", "quit()", engine_quit);
         table.add(true, "Engine", "moduleDone_(_)", engine_module_done);
 }
 

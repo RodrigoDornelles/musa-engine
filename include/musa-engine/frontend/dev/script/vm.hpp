@@ -46,6 +46,8 @@ private:
     Result<void> call(WrenHandle* method);
     Result<void> encode(int slot, int depth, Writer& writer);
     Result<void> decode(int slot, int depth, Reader& reader);
+    void save_physics(std::vector<std::uint8_t>& out) const;
+    Result<void> load_physics(Reader& reader);
 
     Host& host_;
     WrenVM* vm_ = nullptr;

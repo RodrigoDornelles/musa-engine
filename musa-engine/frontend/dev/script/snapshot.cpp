@@ -64,6 +64,13 @@ Result<std::string_view> Reader::text() {
     return value;
 }
 
+Result<std::span<const std::uint8_t>> Reader::take(std::size_t size) {
+    if (size > bytes_.size() - pos_) return failure("snapshot is truncated");
+    const auto part = bytes_.subspan(pos_, size);
+    pos_ += size;
+    return part;
+}
+
 Result<void> Reader::floats(float* out, unsigned count) { return raw(out, count * sizeof(float)); }
 
 }

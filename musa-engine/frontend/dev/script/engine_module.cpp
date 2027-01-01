@@ -11,6 +11,8 @@ std::string_view engine_source() {
         std::string text{reinterpret_cast<const char*>(musa), musa_size};
         text.append(reinterpret_cast<const char*>(audio), audio_size);
         text.append(reinterpret_cast<const char*>(random), random_size);
+        text.append(reinterpret_cast<const char*>(physics), physics_size);
+        text.append(reinterpret_cast<const char*>(canvas), canvas_size);
         return text;
     }();
     return source;

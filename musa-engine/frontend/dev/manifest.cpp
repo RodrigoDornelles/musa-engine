@@ -110,6 +110,9 @@ Result<Manifest> load_manifest(const std::filesystem::path& entry) {
         if (found->second != "bilinear" && found->second != "nearest") return failure(entry.string() + ": musa-filter must be bilinear or nearest");
         manifest.filter = found->second;
     }
+    if (const auto found = manifest.core_options.find("musa-quality"); found != manifest.core_options.end()) {
+        if (found->second != "auto" && found->second != "low" && found->second != "high") return failure(entry.string() + ": musa-quality must be auto, low or high");
+    }
     if (const auto found = manifest.core_options.find("musa-color"); found != manifest.core_options.end()) {
         if (found->second != "32bpp" && found->second != "16bpp") return failure(entry.string() + ": musa-color must be 32bpp or 16bpp");
         manifest.color = found->second;

@@ -84,6 +84,8 @@ target_compile_options(musa_wren PRIVATE -w -O2 ${MUSA_DETERMINISM} -include "${
 
 add_dependencies(musa_wren musa_wren_sources)
 
+include(cmake/ode.cmake)
+
 function(musa_embed NAME)
     set(header "${MUSA_GENERATED}/${NAME}.hpp")
     add_custom_command(
@@ -96,7 +98,7 @@ endfunction()
 
 file(GLOB MUSA_SHADERS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/musa-assets/shaders/*.glsl")
 musa_embed(musa_shaders ${MUSA_SHADERS})
-musa_embed(musa_wren "${CMAKE_SOURCE_DIR}/musa-assets/wren/musa.wren" "${CMAKE_SOURCE_DIR}/musa-assets/wren/audio.wren" "${CMAKE_SOURCE_DIR}/musa-assets/wren/random.wren")
+musa_embed(musa_wren "${CMAKE_SOURCE_DIR}/musa-assets/wren/musa.wren" "${CMAKE_SOURCE_DIR}/musa-assets/wren/audio.wren" "${CMAKE_SOURCE_DIR}/musa-assets/wren/random.wren" "${CMAKE_SOURCE_DIR}/musa-assets/wren/physics.wren" "${CMAKE_SOURCE_DIR}/musa-assets/wren/canvas.wren")
 musa_embed(musa_fonts "${NOTO_SANS_DIR}/NotoSans-Regular-ASCII.ttf")
 
 add_library(musa_engine STATIC ${MUSA_ENGINE_SOURCES} ${MUSA_EMBEDDED})
@@ -105,7 +107,7 @@ target_include_directories(musa_engine PUBLIC "${CMAKE_SOURCE_DIR}/include")
 target_include_directories(musa_engine SYSTEM PRIVATE "${CGLTF_DIR}" "${STB_DIR}")
 find_package(Threads REQUIRED)
 target_link_libraries(musa_engine PUBLIC musa_wren Threads::Threads ${CMAKE_DL_LIBS})
-target_link_libraries(musa_engine PRIVATE musa_meshopt musa_audio)
+target_link_libraries(musa_engine PRIVATE musa_meshopt musa_audio musa_ode)
 target_compile_options(musa_engine PRIVATE
     -Wall -Wextra -Wpedantic -Wno-ignored-attributes
     -fno-exceptions -fno-rtti

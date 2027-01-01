@@ -15,6 +15,9 @@ struct DrawCommand {
     assets::ShaderId shader = 0;
     std::uint32_t transient = 0;
     bool blend = false;
+    bool mirrored = false;
+    float specular = 0.0f;
+    assets::TextureId matcap = 0;
     float distance = -1.0f;
 };
 

@@ -4,6 +4,20 @@
 
 namespace musa::audio {
 
+namespace {
+
+constexpr unsigned kRampFrames = kSampleRate / 100;
+
+double rate_of(float pitch) { return std::clamp(pitch, 0.05f, 8.0f); }
+
+std::pair<float, float> balance(float volume, float pan) {
+    const float level = std::clamp(volume, 0.0f, 1.0f);
+    const float side = std::clamp(pan, -1.0f, 1.0f);
+    return {level * std::min(1.0f, 1.0f - side), level * std::min(1.0f, 1.0f + side)};
+}
+
+}
+
 Result<void> Mixer::configure(bool use_fm, std::vector<std::uint8_t> soundfont) {
     use_fm_ = use_fm;
     if (soundfont.empty()) return {};
@@ -85,11 +99,12 @@ void Mixer::play(SoundId id, const Play& how) {
     while (static_cast<std::size_t>(std::count_if(voices_.begin(), voices_.end(), in_group)) >= how.limit) {
         voices_.erase(std::find_if(voices_.begin(), voices_.end(), in_group));
     }
-    if (voices_.size() >= kMaxVoices) voices_.erase(voices_.begin());
-    const float volume = std::clamp(how.volume, 0.0f, 1.0f);
-    const float pan = std::clamp(how.pan, -1.0f, 1.0f);
-    voices_.push_back({id, how.group, clips_[id - 1].samples, 0.0, std::clamp(how.pitch, 0.05f, 8.0f),
-                       volume * std::min(1.0f, 1.0f - pan), volume * std::min(1.0f, 1.0f + pan), how.loop, false});
+    if (voices_.size() >= kMaxVoices) {
+        const auto finite = std::find_if(voices_.begin(), voices_.end(), [](const Voice& voice) { return !voice.loop; });
+        voices_.erase(finite != voices_.end() ? finite : voices_.begin());
+    }
+    const auto [left, right] = balance(how.volume, how.pan);
+    voices_.push_back({id, how.group, clips_[id - 1].samples, 0.0, rate_of(how.pitch), left, right, how.loop, false});
 }
 
 Result<void> Mixer::music(SoundId id, float volume, bool repeat) {
@@ -120,6 +135,17 @@ void Mixer::stop_music() {
     if (song_) song_->stop();
     music_ = 0;
     music_paused_ = false;
+}
+
+void Mixer::adjust(SoundId id, float volume, float pan, float pitch) {
+    const auto [left, right] = balance(volume, pan);
+    for (Voice& voice : voices_) {
+        if (voice.id != id) continue;
+        voice.target_left = left;
+        voice.target_right = right;
+        voice.target_step = rate_of(pitch);
+        voice.ramp = kRampFrames;
+    }
 }
 
 void Mixer::stop(SoundId id) {
@@ -201,6 +227,13 @@ void Mixer::render(std::span<std::int16_t> stereo) {
             if (voice.at >= length) {
                 if (!voice.loop) break;
                 while (voice.at >= length) voice.at -= length;
+            }
+            if (voice.ramp) {
+                const float part = 1.0f / static_cast<float>(voice.ramp);
+                voice.left += (voice.target_left - voice.left) * part;
+                voice.right += (voice.target_right - voice.right) * part;
+                voice.step += (voice.target_step - voice.step) * static_cast<double>(part);
+                --voice.ramp;
             }
             const std::size_t at = static_cast<std::size_t>(voice.at) * 2;
             accumulator_[i * 2] += static_cast<std::int32_t>(static_cast<float>((*voice.samples)[at]) * voice.left * level);

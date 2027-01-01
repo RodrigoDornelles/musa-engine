@@ -40,6 +40,7 @@ public:
 
     void play(SoundId id, const Play& how);
     Result<void> music(SoundId id, float volume, bool loop);
+    void adjust(SoundId id, float volume, float pan, float pitch);
     void stop(SoundId id);
     void pause(SoundId id, bool paused);
     void loop(SoundId id, bool value);
@@ -70,6 +71,10 @@ private:
         float right = 1.0f;
         bool loop = false;
         bool paused = false;
+        float target_left = 0.0f;
+        float target_right = 0.0f;
+        double target_step = 1.0;
+        unsigned ramp = 0;
     };
 
     struct Stream {

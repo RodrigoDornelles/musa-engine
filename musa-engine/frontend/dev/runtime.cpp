@@ -13,7 +13,7 @@ namespace {
 
 constexpr double kLoadBudgetMs = 3.0;
 constexpr std::uint32_t kMagic = 0x4153554du;
-constexpr std::uint32_t kVersion = 2;
+constexpr std::uint32_t kVersion = 3;
 
 struct Header {
     std::uint32_t magic;
@@ -26,6 +26,7 @@ struct Header {
 struct NativeBlock {
     math::Random::State random;
     PadState previous[kMaxPlayers];
+    MouseState previous_mouse;
 };
 
 }
@@ -44,6 +45,8 @@ Runtime::Runtime(std::filesystem::path root, std::filesystem::path script, net::
 
 Runtime::~Runtime() = default;
 
+bool Runtime::quit_requested() const { return instance_ && instance_->host.quit_requested; }
+
 Result<std::unique_ptr<Runtime::Instance>> Runtime::build() const {
     std::string text;
     if (options_.scene_module.empty()) {
@@ -56,6 +59,9 @@ Result<std::unique_ptr<Runtime::Instance>> Runtime::build() const {
     auto instance = std::make_unique<Instance>(session_, root_, log_);
     instance->scene.width = options_.width;
     instance->scene.height = options_.height;
+    instance->host.high_quality = options_.high_quality;
+    instance->host.translations.set_system(options_.language);
+    if (instance_) instance->host.translations.force(instance_->host.translations.forced());
     instance->host.loader = std::make_unique<Loader>(options_.workers);
     std::vector<std::uint8_t> soundfont;
     if (!options_.soundfont.empty()) {
@@ -119,6 +125,7 @@ void Runtime::draw() {
 }
 
 void Runtime::overlay(std::string_view text) {
+    if (faulted_) return;
     Instance& i = *instance_;
     assets::Fonts& fonts = i.host.fonts;
     const int size = std::max(12, i.scene.height / 36);
@@ -161,6 +168,7 @@ Result<void> Runtime::save(std::span<std::uint8_t> out) {
     NativeBlock native{};
     native.random = i.host.random.state();
     for (unsigned p = 0; p < kMaxPlayers; ++p) native.previous[p] = i.host.previous_input.pads[p];
+    native.previous_mouse = i.host.previous_input.mouse;
     std::memcpy(out.data(), &header, sizeof header);
     std::memcpy(out.data() + sizeof header, &native, sizeof native);
     std::memcpy(out.data() + sizeof header + sizeof native, blob->bytes.data(), blob->bytes.size());
@@ -180,6 +188,7 @@ Result<void> Runtime::load(std::span<const std::uint8_t> in) {
     if (auto ok = i.vm->load(script_bytes); !ok) return ok;
     i.host.random.set_state(native.random);
     for (unsigned p = 0; p < kMaxPlayers; ++p) i.host.previous_input.pads[p] = native.previous[p];
+    i.host.previous_input.mouse = native.previous_mouse;
     faulted_ = false;
     return {};
 }

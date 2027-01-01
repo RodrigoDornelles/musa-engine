@@ -28,6 +28,7 @@ assets::ShaderData builtin_shader(assets::ShaderId id) {
         case assets::kShaderBatchBillboard: return {MUSA_SHADER(batch_vert), MUSA_SHADER(opaque_frag), {}};
         case assets::kShaderText: return {MUSA_SHADER(hud_vert), MUSA_SHADER(text_frag), {}};
         case assets::kShaderHud: return {MUSA_SHADER(hud_vert), MUSA_SHADER(flat_frag), {}};
+        case assets::kShaderGloss: return {MUSA_SHADER(gloss_vert), MUSA_SHADER(gloss_frag), {}};
         case assets::kShaderFlat: return {MUSA_SHADER(lit_vert), MUSA_SHADER(flat_frag), {}};
         case assets::kShaderGround: return {MUSA_SHADER(ground_vert), MUSA_SHADER(ground_frag), {}};
         case assets::kShaderTerrain: return {MUSA_SHADER(terrain_vert), MUSA_SHADER(opaque_frag), {}};

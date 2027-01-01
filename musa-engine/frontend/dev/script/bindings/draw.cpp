@@ -103,20 +103,64 @@ void draw_wind(WrenVM* vm) {
 }
 
 
-void draw_model(WrenVM* vm) {
+bool read_model(WrenVM* vm, render::DrawCommand& command) {
     double mesh = 0, texture = 0, shader = 0;
     Vec3 position, rotation, scale;
     Vec4 tint;
     if (!require_number(vm, 1, mesh) || !require_number(vm, 2, texture) || !require_vec(vm, 3, 3, position) || !require_vec(vm, 4, 3, rotation) ||
-        !require_vec(vm, 5, 3, scale) || !require_color(vm, 6, tint) || !require_number(vm, 7, shader)) return;
-    render::DrawCommand command;
+        !require_vec(vm, 5, 3, scale) || !require_color(vm, 6, tint) || !require_number(vm, 7, shader)) return false;
     command.shader = static_cast<assets::ShaderId>(shader);
     command.mesh = static_cast<assets::MeshId>(mesh);
     command.texture = vm_of(vm).host().library.texture(static_cast<assets::TextureId>(texture)) ? static_cast<assets::TextureId>(texture) : 0;
     command.model = math::Mat4::translation(position) * math::Mat4::rotation_y(rotation.y()) * math::Mat4::rotation_x(rotation.x()) *
                     math::Mat4::rotation_z(rotation.z()) * math::Mat4::scaling(scale);
     command.tint = tint;
+    double specular = 0, matcap = 0;
+    if (!require_number(vm, 8, specular) || !require_number(vm, 9, matcap)) return false;
+    command.specular = static_cast<float>(math::clamp(static_cast<float>(specular), 0.0f, 1.0f));
+    command.matcap = vm_of(vm).host().library.texture(static_cast<assets::TextureId>(matcap)) ? static_cast<assets::TextureId>(matcap) : 0;
+    return true;
+}
+
+void draw_model(WrenVM* vm) {
+    render::DrawCommand command;
+    if (read_model(vm, command)) vm_of(vm).host().scene.commands.push_back(command);
+}
+
+void draw_blend(WrenVM* vm) {
+    render::DrawCommand command;
+    if (!read_model(vm, command)) return;
+    command.blend = true;
     vm_of(vm).host().scene.commands.push_back(command);
+}
+
+void draw_reflection(WrenVM* vm) {
+    render::DrawCommand command;
+    double plane = 0;
+    if (!read_model(vm, command) || !require_number(vm, 10, plane)) return;
+    command.model = math::Mat4::translation({0.0f, 2.0f * static_cast<float>(plane), 0.0f}) * math::Mat4::scaling({1.0f, -1.0f, 1.0f}) * command.model;
+    command.mirrored = true;
+    vm_of(vm).host().scene.commands.push_back(command);
+}
+
+void draw_rect(WrenVM* vm) {
+    double x = 0, y = 0, width = 0, height = 0;
+    Vec4 color;
+    if (!require_number(vm, 1, x) || !require_number(vm, 2, y) || !require_number(vm, 3, width) || !require_number(vm, 4, height) || !require_color(vm, 5, color)) return;
+    if (!(std::abs(x) < 100000.0 && std::abs(y) < 100000.0 && width > 0 && width < 100000.0 && height > 0 && height < 100000.0)) return;
+    render::Scene& scene = vm_of(vm).host().scene;
+    assets::MeshData mesh = scene.borrow();
+    const float left = static_cast<float>(x / scene.width * 2.0 - 1.0), right = static_cast<float>((x + width) / scene.width * 2.0 - 1.0);
+    const float top = static_cast<float>(1.0 - y / scene.height * 2.0), bottom = static_cast<float>(1.0 - (y + height) / scene.height * 2.0);
+    const float xs[4] = {left, right, right, left}, ys[4] = {top, top, bottom, bottom};
+    for (int i = 0; i < 4; ++i) mesh.vertices.push_back(assets::make_vertex({xs[i], ys[i], 0}, {0, 1, 0}, 0, 0, color));
+    for (std::uint16_t k : {0, 1, 2, 0, 2, 3}) mesh.indices.push_back(k);
+    scene.transients.push_back(std::move(mesh));
+    render::DrawCommand command;
+    command.transient = static_cast<std::uint32_t>(scene.transients.size());
+    command.blend = true;
+    command.shader = assets::kShaderHud;
+    scene.commands.push_back(command);
 }
 
 void draw_clear(WrenVM* vm) {
@@ -150,17 +194,46 @@ void draw_bounce(WrenVM* vm) {
     if (require_vec(vm, 1, 3, color)) vm_of(vm).host().scene.light.ground = color;
 }
 
-void draw_shadow(WrenVM* vm) {
-    Vec3 position;
-    double radius = 0, strength = 0;
-    if (!require_vec(vm, 1, 3, position) || !require_number(vm, 2, radius) || !require_number(vm, 3, strength)) return;
+void emit_shadow(WrenVM* vm, Vec3 position, double radius, double strength, float lift, float slope) {
     Host& host = vm_of(vm).host();
     world::ShadowBatch batch{&host.terrain, host.scene.light, host.scene.camera.eye};
     batch.reuse(host.scene.borrow());
+    batch.set_lift(lift, slope);
     const Vec3 ground = batch.project(position);
     const float height = std::max(position.y() - ground.y(), 0.0f);
     const float fade = std::clamp(1.0f - height / 40.0f, 0.3f, 1.0f);
     batch.blob(ground, static_cast<float>(radius) * (1.0f + height * 0.03f), static_cast<float>(strength) * batch.strength() * fade);
+    batch.flush(host.scene);
+}
+
+void draw_shadow(WrenVM* vm) {
+    Vec3 position;
+    double radius = 0, strength = 0;
+    if (require_vec(vm, 1, 3, position) && require_number(vm, 2, radius) && require_number(vm, 3, strength)) emit_shadow(vm, position, radius, strength, 0.22f, 0.003f);
+}
+
+void draw_shadow_lifted(WrenVM* vm) {
+    Vec3 position;
+    double radius = 0, strength = 0, lift = 0;
+    if (!require_vec(vm, 1, 3, position) || !require_number(vm, 2, radius) || !require_number(vm, 3, strength) || !require_number(vm, 4, lift)) return;
+    emit_shadow(vm, position, radius, strength, static_cast<float>(std::clamp(lift, 0.0, 10.0)), 0.0005f);
+}
+
+void draw_contact(WrenVM* vm) {
+    Vec3 position;
+    double radius = 0, strength = 0, floor = 0;
+    const bool grounded = wrenGetSlotType(vm, 4) == WREN_TYPE_NULL;
+    if (!require_vec(vm, 1, 3, position) || !require_number(vm, 2, radius) || !require_number(vm, 3, strength) || (!grounded && !require_number(vm, 4, floor))) return;
+    if (!(radius > 0.0 && radius < 1.0e4)) return;
+    const float size = static_cast<float>(radius);
+    Host& host = vm_of(vm).host();
+    const float ground = grounded ? host.terrain.height(position.x(), position.z()) : static_cast<float>(floor);
+    const float height = position.y() - ground;
+    const float fade = std::clamp(2.0f - height / (3.0f * size), 0.0f, 1.0f);
+    world::ShadowBatch batch{grounded ? &host.terrain : nullptr, host.scene.light, host.scene.camera.eye};
+    batch.reuse(host.scene.borrow());
+    batch.set_lift((grounded ? 0.0f : ground) + 0.004f, 0.0005f);
+    batch.contact(Vec3{position.x(), ground, position.z()}, size, std::clamp(static_cast<float>(strength), 0.0f, 1.0f) * fade);
     batch.flush(host.scene);
 }
 
@@ -185,8 +258,11 @@ void draw_camera(WrenVM* vm) {
 }
 
 void register_draw(Table& table) {
-        table.add(true, "Draw", "model_(_,_,_,_,_,_,_)", draw_model);
+        table.add(true, "Draw", "model_(_,_,_,_,_,_,_,_,_)", draw_model);
         table.add(true, "Draw", "hud_()", draw_hud);
+        table.add(true, "Draw", "blend_(_,_,_,_,_,_,_,_,_)", draw_blend);
+        table.add(true, "Draw", "reflection_(_,_,_,_,_,_,_,_,_,_)", draw_reflection);
+        table.add(true, "Draw", "rect_(_,_,_,_,_)", draw_rect);
         table.add(true, "Draw", "vignette_(_)", draw_vignette);
         table.add(true, "Draw", "bar_(_)", draw_bar);
         table.add(true, "Draw", "time_(_)", draw_time);
@@ -196,6 +272,8 @@ void register_draw(Table& table) {
         table.add(true, "Draw", "bounce_(_)", draw_bounce);
         table.add(true, "Draw", "shadowModel_(_,_,_,_,_)", draw_shadow_model);
         table.add(true, "Draw", "shadow_(_,_,_)", draw_shadow);
+        table.add(true, "Draw", "shadow_(_,_,_,_)", draw_shadow_lifted);
+        table.add(true, "Draw", "contact_(_,_,_,_)", draw_contact);
         table.add(true, "Draw", "fog_(_,_,_)", draw_fog);
         table.add(true, "Draw", "camera_(_,_,_)", draw_camera);
 }

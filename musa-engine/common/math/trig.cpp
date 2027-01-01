@@ -37,6 +37,13 @@ double reduce(double x, int& quadrant) {
     return (x - n * kPio2Head) - n * kPio2Tail;
 }
 
+constexpr double kAtanHigh[4] = {4.63647609000806093515e-01, 7.85398163397448278999e-01, 9.82793723247329054082e-01, 1.57079632679489655800e+00};
+constexpr double kAtanLow[4] = {2.26987774529616870924e-17, 3.06161699786838301793e-17, 1.39033110312309984516e-17, 6.12323399573676603587e-17};
+constexpr double kAtan[11] = {3.33333333333329318027e-01, -1.99999999998764832476e-01, 1.42857142725034663711e-01, -1.11111104054623557880e-01,
+                              9.09088713343650656196e-02, -7.69187620504482999495e-02, 6.66107313738753120669e-02, -5.83357013379057348645e-02,
+                              4.97687799461593236017e-02, -3.65315727442169155270e-02, 1.62858201153657823623e-02};
+constexpr double kPi64 = 3.14159265358979311600e+00;
+
 }
 
 namespace musa::math {
@@ -53,9 +60,58 @@ double cos(double x) {
     return q == 0 ? cos_kernel(r) : q == 1 ? -sin_kernel(r) : q == 2 ? -cos_kernel(r) : sin_kernel(r);
 }
 
+double atan(double x) {
+    if (x != x) return x;
+    const double a = std::fabs(x);
+    int id = -1;
+    double r = a;
+    if (a >= 0.4375) {
+        if (a < 0.6875) {
+            id = 0;
+            r = (2.0 * a - 1.0) / (2.0 + a);
+        } else if (a < 1.1875) {
+            id = 1;
+            r = (a - 1.0) / (a + 1.0);
+        } else if (a < 2.4375) {
+            id = 2;
+            r = (a - 1.5) / (1.0 + 1.5 * a);
+        } else {
+            id = 3;
+            r = -1.0 / a;
+        }
+    }
+    const double z = r * r;
+    const double w = z * z;
+    const double s1 = z * (kAtan[0] + w * (kAtan[2] + w * (kAtan[4] + w * (kAtan[6] + w * (kAtan[8] + w * kAtan[10])))));
+    const double s2 = w * (kAtan[1] + w * (kAtan[3] + w * (kAtan[5] + w * (kAtan[7] + w * kAtan[9]))));
+    const double out = id < 0 ? r - r * (s1 + s2) : kAtanHigh[id] - ((r * (s1 + s2) - kAtanLow[id]) - r);
+    return std::signbit(x) ? -out : out;
+}
+
+double atan2(double y, double x) {
+    if (x != x || y != y) return x + y;
+    if (y == 0.0) return std::signbit(x) ? std::copysign(kPi64, y) : y;
+    if (x == 0.0) return std::copysign(0.5 * kPi64, y);
+    if (std::isinf(x) && std::isinf(y)) return std::copysign(x > 0 ? 0.25 * kPi64 : 0.75 * kPi64, y);
+    const double base = atan(std::fabs(y / x));
+    return std::copysign(x > 0 ? base : kPi64 - base, y);
+}
+
+double asin(double x) { return atan2(x, std::sqrt((1.0 - x) * (1.0 + x))); }
+
+double acos(double x) { return atan2(std::sqrt((1.0 - x) * (1.0 + x)), x); }
+
 }
 
 extern "C" {
 double musa_sin(double x) { return musa::math::sin(x); }
 double musa_cos(double x) { return musa::math::cos(x); }
+double musa_atan2(double y, double x) { return musa::math::atan2(y, x); }
+double musa_asin(double x) { return musa::math::asin(x); }
+double musa_acos(double x) { return musa::math::acos(x); }
+float musa_sinf(float x) { return musa::math::sin(x); }
+float musa_cosf(float x) { return musa::math::cos(x); }
+float musa_atan2f(float y, float x) { return static_cast<float>(musa::math::atan2(static_cast<double>(y), static_cast<double>(x))); }
+float musa_asinf(float x) { return static_cast<float>(musa::math::asin(static_cast<double>(x))); }
+float musa_acosf(float x) { return static_cast<float>(musa::math::acos(static_cast<double>(x))); }
 }

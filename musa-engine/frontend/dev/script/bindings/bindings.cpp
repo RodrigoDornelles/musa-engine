@@ -13,6 +13,7 @@ const std::map<std::string, WrenForeignMethodFn, std::less<>>& table() {
         register_engine(t);
         register_random(t);
         register_input(t);
+        register_i18n(t);
         register_multiplayer(t);
         register_model(t);
         register_texture(t);
@@ -24,7 +25,9 @@ const std::map<std::string, WrenForeignMethodFn, std::less<>>& table() {
         register_wind(t);
         register_particles(t);
         register_text(t);
+        register_canvas(t);
         register_audio(t);
+        register_physics(t);
         return std::move(t.entries);
     }();
     return entries;

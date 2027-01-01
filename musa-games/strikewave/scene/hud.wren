@@ -1,0 +1,88 @@
+import "logic/bars" for Bars
+import "logic/score" for Score
+import "config/tuning" for Tuning
+import "logic/teams" for Teams
+import "logic/match" for Turn
+import "scene/ui" for Ui
+import "config/palette" for Palette
+
+class Hud {
+  static white {
+    if (__white == null) __white = Vec4.white
+    return __white
+  }
+  static line {
+    if (__line == null) __line = Vec4.new(0.62, 0.64, 0.72, 1)
+    return __line
+  }
+  static panel {
+    if (__panel == null) __panel = Vec4.new(0.01, 0.01, 0.02, 0.85)
+    return __panel
+  }
+
+  static hint {
+    if (__hint == null) __hint = Vec4.new(0.82, 0.8, 0.86, 1)
+    return __hint
+  }
+  static draw(match, waiting) {
+    var side = Teams.of(match.player, match.teams)
+    if (match.aiming) {
+      if (waiting) {
+        wait_(match, Palette.of(side))
+      } else {
+        bar_(match, match.step, Bars.unit(match.step, match.current), Palette.of(side))
+      }
+    } else if (match.state == Turn.rolling && match.since < litTicks_ && !waiting) {
+      bar_(match, 3, Bars.unit(3, match.locked(3)), Palette.of(side))
+    }
+  }
+
+  static wait_(match, color) {
+    Ui.rect(0.33, 0.875, 0.34, 0.075, panel)
+    Ui.center(I18n.t("WAIT, {0}", [Teams.tag(match.player, match.teams)]), 0.5, 0.882, 0.045, color)
+  }
+
+  static labels_ {
+    if (__labels == null) __labels = ["POSITION", "ANGLE", "POWER", "SPIN"]
+    return __labels
+  }
+
+  static litTicks_ { 12 }
+
+  static bar_(match, step, unit, color) {
+    var at = Math.clamp(unit, 0, 1)
+    var rolling = match.state == Turn.rolling
+    Ui.rect(0.25, 0.852, 0.5, 0.098, panel)
+    Ui.center(I18n.t(labels_[step]), 0.5, 0.851, 0.045, white)
+    for (i in 0...4) {
+      var x = 0.268 + i * 0.022
+      Ui.rect(x, 0.871, 0.012, 0.021, i <= step ? (i < step || rolling ? color : white) : line)
+    }
+    if (!rolling && Score.currentFrame(match.rolls(match.player)) == 0) {
+      Ui.right(I18n.t("A locks  ·  B back"), 0.73, 0.861, 0.037, hint)
+    }
+    var spin = step == 3
+    var left = spin ? 0.35 : 0.27
+    var span = spin ? 0.3 : 0.46
+    Ui.rect(left, 0.919, span, 0.014, line)
+    if (step == 2) {
+      Ui.rect(left, 0.919, span * at, 0.014, color)
+    } else if (spin) {
+      var half = (Bars.unit(3, Bars.dead) - 0.5) * span
+      for (mark in [left, 0.5 - half, 0.5 + half, left + span]) Ui.rect(mark - 0.0015, 0.906, 0.003, 0.04, white)
+      Ui.right(I18n.t("curve"), left - 0.014, 0.9, 0.037, hint)
+      Ui.text(I18n.t("curve"), left + span + 0.014, 0.9, 0.037, hint)
+    } else {
+      Ui.rect(0.499, 0.913, 0.002, 0.026, line)
+    }
+    if (!rolling && step > 0 && match.since < litTicks_) {
+      var last = Math.clamp(Bars.unit(step - 1, match.locked(step - 1)), 0, 1)
+      var from = step == 3 ? 0.35 : 0.27
+      var width = step == 3 ? 0.3 : 0.46
+      Ui.rect(from + width * last - 0.008, 0.904, 0.016, 0.044, white)
+    }
+    var x = left + span * at
+    Ui.rect(x - 0.006, 0.904, 0.012, 0.044, white)
+    Ui.rect(x - 0.004, 0.907, 0.008, 0.038, color)
+  }
+}

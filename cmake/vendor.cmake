@@ -44,6 +44,21 @@ vendor_file("${MESHOPT_URL}/src/indexgenerator.cpp" "${MESHOPT_DIR}/indexgenerat
 vendor_file("${MESHOPT_URL}/src/simplifier.cpp" "${MESHOPT_DIR}/simplifier.cpp"
     05c4cc3606e19f9da8bd40a507f8da33c3b63fa86abbdf6307441936af1b3d7c)
 
+set(ODE_COMMIT 0fe716b2aaf2bdfec47c919e44d6713e35cc1729)
+string(SUBSTRING "${ODE_COMMIT}" 0 7 ODE_SHORT)
+set(ODE_DIR "${CMAKE_SOURCE_DIR}/vendor/ode-${ODE_SHORT}")
+if(NOT EXISTS "${ODE_DIR}/ode/src/ode.cpp")
+    set(ODE_ARCHIVE "${ODE_DIR}.tar.gz")
+    file(DOWNLOAD
+        "https://github.com/thomasmarsh/ODE/archive/${ODE_COMMIT}.tar.gz"
+        "${ODE_ARCHIVE}"
+        EXPECTED_HASH SHA256=7694867e3e351098bd398333988e55dac883f1b425f4f66ed7050b79fa4c3011
+        SHOW_PROGRESS)
+    file(ARCHIVE_EXTRACT INPUT "${ODE_ARCHIVE}" DESTINATION "${CMAKE_SOURCE_DIR}/vendor")
+    file(RENAME "${CMAKE_SOURCE_DIR}/vendor/ODE-${ODE_COMMIT}" "${ODE_DIR}")
+    file(REMOVE "${ODE_ARCHIVE}")
+endif()
+
 set(WREN_COMMIT e3fc56376cbea438eb77de3fda9daa376f351a32)
 string(SUBSTRING "${WREN_COMMIT}" 0 7 WREN_SHORT)
 set(WREN_DIR "${CMAKE_SOURCE_DIR}/vendor/wren-${WREN_SHORT}")

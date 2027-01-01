@@ -13,6 +13,32 @@ void multiplayer_room_count(WrenVM* vm) { wrenSetSlotDouble(vm, 0, static_cast<d
 void multiplayer_refresh(WrenVM* vm) { vm_of(vm).host().session.refresh(); }
 void multiplayer_leave(WrenVM* vm) { vm_of(vm).host().session.leave(); }
 
+void multiplayer_send(WrenVM* vm) {
+    std::string text;
+    if (require_text(vm, 1, text)) vm_of(vm).host().session.send(text);
+}
+
+void multiplayer_receive(WrenVM* vm) {
+    net::Message message;
+    if (!vm_of(vm).host().session.receive(message)) return wrenSetSlotNull(vm, 0);
+    wrenEnsureSlots(vm, 2);
+    wrenSetSlotNewList(vm, 0);
+    wrenSetSlotDouble(vm, 1, message.from);
+    wrenInsertInList(vm, 0, -1, 1);
+    wrenSetSlotBytes(vm, 1, message.text.data(), message.text.size());
+    wrenInsertInList(vm, 0, -1, 1);
+}
+
+void multiplayer_peers(WrenVM* vm) {
+    const auto peers = vm_of(vm).host().session.peers();
+    wrenEnsureSlots(vm, 2);
+    wrenSetSlotNewList(vm, 0);
+    for (const std::uint16_t peer : peers) {
+        wrenSetSlotDouble(vm, 1, peer);
+        wrenInsertInList(vm, 0, -1, 1);
+    }
+}
+
 void multiplayer_room(WrenVM* vm) {
     double index = 0;
     if (!require_number(vm, 1, index)) return;
@@ -58,6 +84,9 @@ void register_multiplayer(Table& table) {
         table.add(true, "Multiplayer", "createRoom(_,_)", multiplayer_create_room);
         table.add(true, "Multiplayer", "joinRoom(_)", multiplayer_join_room);
         table.add(true, "Multiplayer", "leave()", multiplayer_leave);
+        table.add(true, "Multiplayer", "send(_)", multiplayer_send);
+        table.add(true, "Multiplayer", "receive()", multiplayer_receive);
+        table.add(true, "Multiplayer", "peers", multiplayer_peers);
 }
 
 }

@@ -1,0 +1,9 @@
+[musa.options]
+name="strikewave"
+scene="scene/title.wren:TitleScene"
+capacity="64k"
+audio_use_fm=false
+
+[core.options]
+musa-resolution="1280x720"
+musa-workers="2"

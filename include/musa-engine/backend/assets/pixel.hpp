@@ -27,10 +27,14 @@ struct TextureData {
     int height = 0;
     PixelFormat format = PixelFormat::Rgb565;
     bool smooth = false;
+    bool mipmap = false;
+    bool clamp = false;
+    std::uint32_t revision = 0;
     std::vector<std::uint8_t> bytes;
     std::vector<RowRange> updates;
 
     void put(int x, int y, unsigned r, unsigned g, unsigned b, unsigned a = 255);
+    void blend(int x, int y, int w, int h, unsigned r, unsigned g, unsigned b, unsigned a);
 };
 
 TextureData make_texture(int width, int height, PixelFormat format);

@@ -1,0 +1,464 @@
+msgid ""
+msgstr ""
+"Language: pt_BR\n"
+"Language-Name: Português\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "LOCAL"
+msgstr "LOCAL"
+
+msgid "MULTIPLAYER"
+msgstr "MULTIPLAYER"
+
+msgid "OPTIONS"
+msgstr "OPÇÕES"
+
+msgid "BACK"
+msgstr "VOLTAR"
+
+msgid "INDIVIDUAL"
+msgstr "INDIVIDUAL"
+
+msgid "{0} TEAMS"
+msgstr "{0} TIMES"
+
+msgid "PLAYERS    {0}"
+msgstr "JOGADORES    {0}"
+
+msgid "CREATE ROOM"
+msgstr "CRIAR SALA"
+
+msgid "REFRESH"
+msgstr "ATUALIZAR"
+
+msgid "GRAPHICS    {0}"
+msgstr "GRÁFICOS    {0}"
+
+msgid "LANGUAGE    {0}"
+msgstr "IDIOMA    {0}"
+
+msgid "AUTOMATIC"
+msgstr "AUTOMÁTICO"
+
+msgid "LOW"
+msgstr "BAIXO"
+
+msgid "MEDIUM"
+msgstr "MÉDIO"
+
+msgid "HIGH"
+msgstr "ALTO"
+
+msgid "ROOMS"
+msgstr "SALAS"
+
+msgid "ROOM"
+msgstr "SALA"
+
+msgid "Could not create the room"
+msgstr "Não deu para criar a sala"
+
+msgid "Could not join the room"
+msgstr "Não deu para entrar na sala"
+
+msgid "Connection lost"
+msgstr "Conexão perdida"
+
+msgid "Connecting..."
+msgstr "Conectando..."
+
+msgid "Loading..."
+msgstr "Carregando..."
+
+msgid "Could not read the list"
+msgstr "Não deu para ler a lista"
+
+msgid "No rooms yet"
+msgstr "Nenhuma sala ainda"
+
+msgid "D-pad chooses     A confirms     B back"
+msgstr "Direcional escolhe     A confirma     B volta"
+
+msgid "P{0}"
+msgstr "J{0}"
+
+msgid "{0}-P{1}"
+msgstr "{0}-J{1}"
+
+msgid "TEAM {0}"
+msgstr "TIME {0}"
+
+msgid "{0} IN A ROW!"
+msgstr "{0} SEGUIDOS!"
+
+msgid "{0} IN A ROW"
+msgstr "{0} SEGUIDOS"
+
+msgid "ALREADY WON"
+msgstr "JÁ ESTÁ GANHO"
+
+msgid "START CELEBRATING"
+msgstr "PODE COMEMORAR"
+
+msgid "NOW IT'S FOR HONOR"
+msgstr "AGORA É PELA HONRA"
+
+msgid "JUST FOR FUN NOW"
+msgstr "SÓ PELA DIVERSÃO"
+
+msgid "1 PIN LEFT FOR THE SPARE"
+msgstr "FALTA 1 PINO PRO SPARE"
+
+msgid "ONE PIN TO SPARE"
+msgstr "UM PINO PRO SPARE"
+
+msgid "SPARE IS 1 PIN AWAY"
+msgstr "SPARE A 1 PINO"
+
+msgid "DOUBLE ON THE LINE"
+msgstr "VALE O DOUBLE"
+
+msgid "ONE MORE FOR A DOUBLE"
+msgstr "OUTRO E É DOUBLE"
+
+msgid "TURKEY ON THE LINE"
+msgstr "VALE O TURKEY"
+
+msgid "TURKEY IN SIGHT"
+msgstr "TURKEY À VISTA"
+
+msgid "STRIKE {0} IN A ROW ON THE LINE"
+msgstr "VALE O {0}º SEGUIDO"
+
+msgid "{1} IN A ROW. ONE MORE?"
+msgstr "{1} SEGUIDOS. MAIS UM?"
+
+msgid "{0} EMPTY BALLS"
+msgstr "{0} BOLAS EM BRANCO"
+
+msgid "THE PINS SAY THANKS"
+msgstr "OS PINOS AGRADECEM"
+
+msgid "TIME TO WAKE UP"
+msgstr "HORA DE ACORDAR"
+
+msgid "MOMENT OF TRUTH"
+msgstr "HORA DA VERDADE"
+
+msgid "LAST FRAME: ALL OR NOTHING"
+msgstr "ÚLTIMO FRAME: VALE TUDO"
+
+msgid "1 PIN BREAKS THE TIE"
+msgstr "1 PINO DESEMPATA"
+
+msgid "ONE PIN DECIDES"
+msgstr "UM PINO DECIDE"
+
+msgid "1 PIN TURNS THE GAME"
+msgstr "1 PINO VIRA O JOGO"
+
+msgid "ONE PIN AND YOU PASS"
+msgstr "UM PINO E VOCÊ PASSA"
+
+msgid "JUST 1 PIN TO TURN IT"
+msgstr "SÓ 1 PINO PRA VIRAR"
+
+msgid "A STRIKE TURNS THE GAME"
+msgstr "STRIKE VIRA O JOGO"
+
+msgid "ONLY A STRIKE TURNS IT"
+msgstr "SÓ O STRIKE VIRA"
+
+msgid "STRIKE TAKES THE LEAD"
+msgstr "STRIKE PASSA NA FRENTE"
+
+msgid "A SPARE PUTS YOU AHEAD"
+msgstr "SPARE TE COLOCA NA FRENTE"
+
+msgid "THE SPARE TURNS THE GAME"
+msgstr "O SPARE VIRA O JOGO"
+
+msgid "CLOSE THE SPARE AND PASS"
+msgstr "FECHA O SPARE E PASSA"
+
+msgid "{0} PINS TURN THE GAME"
+msgstr "{0} PINOS VIRAM O JOGO"
+
+msgid "{0} PINS TO TURN IT"
+msgstr "{0} PINOS PRA VIRAR"
+
+msgid "DROP {0} AND PASS"
+msgstr "DERRUBE {0} E PASSE"
+
+msgid "{0} BEHIND {1}"
+msgstr "{0} ATRÁS DE {1}"
+
+msgid "{1} AHEAD BY {0}"
+msgstr "{1} NA FRENTE POR {0}"
+
+msgid "TIED WITH {0}"
+msgstr "EMPATADO COM {0}"
+
+msgid "ALL SQUARE WITH {0}"
+msgstr "TUDO IGUAL COM {0}"
+
+msgid "{1} CLOSE BEHIND  +{0}"
+msgstr "{1} NA COLA  +{0}"
+
+msgid "{1} ON YOUR TAIL  +{0}"
+msgstr "{1} NA SUA COLA  +{0}"
+
+msgid "{1} LEADS BY {0}"
+msgstr "{1} LIDERA POR {0}"
+
+msgid "{1} RUNNING AWAY  +{0}"
+msgstr "{1} SOBRANDO  +{0}"
+
+msgid "WAIT, {0}"
+msgstr "AGUARDE {0}"
+
+msgid "POSITION"
+msgstr "POSIÇÃO"
+
+msgid "ANGLE"
+msgstr "ÂNGULO"
+
+msgid "POWER"
+msgstr "FORÇA"
+
+msgid "SPIN"
+msgstr "EFEITO"
+
+msgid "A locks  ·  B back"
+msgstr "A trava  ·  B volta"
+
+msgid "curve"
+msgstr "curva"
+
+msgid "PAUSE"
+msgstr "PAUSA"
+
+msgid "CONTINUE"
+msgstr "CONTINUAR"
+
+msgid "GUTTER"
+msgstr "CANALETA"
+
+msgid "MISS"
+msgstr "NADA"
+
+msgid "1 PIN"
+msgstr "1 PINO"
+
+msgid "{0} PINS"
+msgstr "{0} PINOS"
+
+msgid "STREAK BROKEN"
+msgstr "SEQUÊNCIA QUEBRADA"
+
+msgid "GAME OVER"
+msgstr "FIM DE JOGO"
+
+msgid "TIE"
+msgstr "EMPATE"
+
+msgid "WINNER"
+msgstr "VENCEU"
+
+msgid "POINTS"
+msgstr "PONTOS"
+
+msgid "{0} POINTS"
+msgstr "{0} PONTOS"
+
+msgid "CONTINUE · {0}"
+msgstr "CONTINUAR · {0}"
+
+msgid "NO"
+msgstr "NÃO"
+
+msgid "MENU"
+msgstr "MENU"
+
+msgid "SCORES"
+msgstr "PLACAR"
+
+msgid "{0} WINS!"
+msgstr "{0} VENCEU!"
+
+msgid "FRAME {0} of 10"
+msgstr "FRAME {0} de 10"
+
+msgid "PLAY AGAIN"
+msgstr "JOGAR DE NOVO"
+
+msgid "CUSTOMIZE"
+msgstr "CUSTOMIZAR"
+
+msgid "SEARCH ROOM"
+msgstr "PROCURAR SALA"
+
+msgid "START"
+msgstr "COMEÇAR"
+
+msgid "LEAVE"
+msgstr "SAIR"
+
+msgid "READY"
+msgstr "PRONTO"
+
+msgid "NOT READY"
+msgstr "NÃO PRONTO"
+
+msgid "OLD PINS"
+msgstr "PINOS VELHOS"
+
+msgid "NEW PINS"
+msgstr "PINOS NOVOS"
+
+msgid "STRIPE"
+msgstr "FAIXA"
+
+msgid "SOLID"
+msgstr "LISA"
+
+msgid "MARBLE"
+msgstr "MÁRMORE"
+
+msgid "Waiting for players"
+msgstr "Esperando jogadores"
+
+msgid "Teams are unbalanced"
+msgstr "Times desbalanceados"
+
+msgid "Waiting for everyone to be ready"
+msgstr "Falta alguém ficar pronto"
+
+msgid "Ready to start"
+msgstr "Pode começar"
+
+msgid "Waiting for the host"
+msgstr "Esperando o anfitrião"
+
+msgid "No in-game rooms here"
+msgstr "Sem salas dentro do jogo aqui"
+
+msgid "Use the RetroArch Netplay menu"
+msgstr "Use o menu Netplay do RetroArch"
+
+msgid "Leave from the RetroArch Netplay menu"
+msgstr "Saia pelo Netplay do RetroArch"
+
+msgid "YOU"
+msgstr "VOCÊ"
+
+msgid "GIVE UP"
+msgstr "DESISTIR"
+
+msgid "YES, GIVE UP"
+msgstr "SIM, DESISTIR"
+
+msgid "GIVE UP THE MATCH?"
+msgstr "DESISTIR DA PARTIDA?"
+
+msgid "BACK TO ROOM"
+msgstr "VOLTAR À SALA"
+
+msgid "A player left the match"
+msgstr "Um jogador saiu da partida"
+
+msgid "A player gave up"
+msgstr "Um jogador desistiu"
+
+msgid "LET'S ROLL!"
+msgstr "BORA!"
+
+msgid "CREDITS"
+msgstr "CRÉDITOS"
+
+msgid "EXIT"
+msgstr "SAIR"
+
+msgid "SOLO MATCH"
+msgstr "PARTIDA SOLO"
+
+msgid "ONLINE"
+msgstr "ONLINE"
+
+msgid "YES, EXIT"
+msgstr "SIM, SAIR"
+
+msgid "Close the game?"
+msgstr "Fechar o jogo?"
+
+msgid "BALL    {0}"
+msgstr "BOLA    {0}"
+
+msgid "LIKE-NEW PINS"
+msgstr "PINOS SEMINOVOS"
+
+msgid "WORN PINS"
+msgstr "PINOS GASTOS"
+
+msgid "CONTROLLER {0}"
+msgstr "CONTROLE {0}"
+
+msgid "A: next mode"
+msgstr "A: próximo modo"
+
+msgid "A: next player count"
+msgstr "A: mais jogadores"
+
+msgid "3 teams play with 6"
+msgstr "3 times jogam com 6"
+
+msgid "A: I am ready"
+msgstr "A: estou pronto"
+
+msgid "A: not ready yet"
+msgstr "A: ainda não estou pronto"
+
+msgid "A: start the match"
+msgstr "A: começar a partida"
+
+msgid "A: leave the room"
+msgstr "A: sair da sala"
+
+msgid "A: go back"
+msgstr "A: voltar"
+
+msgid "SWAP TEAMS"
+msgstr "TROCAR TIMES"
+
+msgid "SWAP COLORS"
+msgstr "TROCAR COR"
+
+msgid "CANCEL"
+msgstr "CANCELAR"
+
+msgid "PICKED"
+msgstr "ESCOLHIDO"
+
+msgid "HOST"
+msgstr "ANFITRIÃO"
+
+msgid "A: choose two players to trade teams"
+msgstr "A: escolher dois para trocar de time"
+
+msgid "A: choose two players to trade colors"
+msgstr "A: escolher dois para trocar de cor"
+
+msgid "A: keep the teams"
+msgstr "A: deixar os times"
+
+msgid "A: keep the colors"
+msgstr "A: deixar as cores"
+
+msgid "A: pick the first player"
+msgstr "A: escolher o primeiro"
+
+msgid "A: trade the two"
+msgstr "A: trocar os dois"
+
+msgid "A: pick this one instead"
+msgstr "A: escolher este no lugar"

@@ -35,29 +35,70 @@ void model_sphere(WrenVM* vm) {
     }
 }
 
-void model_mesh(WrenVM* vm) {
-    wrenEnsureSlots(vm, 6);
+void build_mesh(WrenVM* vm, int extra) {
+    wrenEnsureSlots(vm, 8);
+    std::vector<Vec3> normals;
+    std::vector<math::Vec2> uvs;
+    if (extra > 0) {
+        if (wrenGetSlotType(vm, 4) != WREN_TYPE_LIST) return fail(vm, "normals need a list of Vec3");
+        const int count = wrenGetListCount(vm, 4);
+        if (count == 0) return fail(vm, "one normal per position");
+        for (int i = 0; i < count; ++i) {
+            wrenGetListElement(vm, 4, i, 6);
+            Vec3 n;
+            if (!require_vec(vm, 6, 3, n)) return;
+            normals.push_back(n);
+        }
+    }
+    if (extra > 1) {
+        if (wrenGetSlotType(vm, 5) != WREN_TYPE_LIST) return fail(vm, "uvs need a list of Vec2");
+        const int count = wrenGetListCount(vm, 5);
+        if (count == 0) return fail(vm, "one uv per position");
+        for (int i = 0; i < count; ++i) {
+            wrenGetListElement(vm, 5, i, 6);
+            math::Vec2 uv;
+            if (!require_vec(vm, 6, 2, uv)) return;
+            uvs.push_back(uv);
+        }
+    }
     if (wrenGetSlotType(vm, 1) != WREN_TYPE_LIST || wrenGetSlotType(vm, 2) != WREN_TYPE_LIST) return fail(vm, "mesh needs a list of Vec3 and a list of indices");
-    Vec4 color;
-    if (!require_color(vm, 3, color)) return;
+    std::vector<Vec4> colors;
+    if (wrenGetSlotType(vm, 3) == WREN_TYPE_LIST) {
+        const int color_count = wrenGetListCount(vm, 3);
+        for (int i = 0; i < color_count; ++i) {
+            wrenGetListElement(vm, 3, i, 6);
+            Vec4 color;
+            if (!require_color(vm, 6, color)) return;
+            colors.push_back(color);
+        }
+    } else {
+        Vec4 color;
+        if (!require_color(vm, 3, color)) return;
+        colors.push_back(color);
+    }
     std::vector<Vec3> positions;
     const int vertex_count = wrenGetListCount(vm, 1);
     for (int i = 0; i < vertex_count; ++i) {
-        wrenGetListElement(vm, 1, i, 4);
+        wrenGetListElement(vm, 1, i, 6);
         Vec3 p;
-        if (!require_vec(vm, 4, 3, p)) return;
+        if (!require_vec(vm, 6, 3, p)) return;
         positions.push_back(p);
     }
     std::vector<std::uint16_t> indices;
     const int index_count = wrenGetListCount(vm, 2);
     for (int i = 0; i < index_count; ++i) {
-        wrenGetListElement(vm, 2, i, 4);
+        wrenGetListElement(vm, 2, i, 6);
         double value = 0;
-        if (!require_number(vm, 4, value)) return;
+        if (!require_number(vm, 6, value)) return;
         indices.push_back(static_cast<std::uint16_t>(value));
     }
-    deliver_mesh(vm, assets::build_from_triangles(positions, indices, color));
+    if (wrenGetSlotType(vm, 3) == WREN_TYPE_LIST && colors.size() != positions.size()) return fail(vm, "mesh needs one color per position");
+    deliver_mesh(vm, assets::build_from_triangles(positions, indices, colors, normals, uvs));
 }
+
+void model_mesh(WrenVM* vm) { build_mesh(vm, 0); }
+void model_mesh_normals(WrenVM* vm) { build_mesh(vm, 1); }
+void model_mesh_uvs(WrenVM* vm) { build_mesh(vm, 2); }
 
 void model_voxels(WrenVM* vm) {
     wrenEnsureSlots(vm, 8);
@@ -200,6 +241,8 @@ void register_model(Table& table) {
         table.add(true, "Model", "grid_(_,_,_,_,_,_,_,_)", model_grid);
         table.add(true, "Model", "sphere_(_,_,_,_)", model_sphere);
         table.add(true, "Model", "mesh_(_,_,_)", model_mesh);
+        table.add(true, "Model", "mesh_(_,_,_,_)", model_mesh_normals);
+        table.add(true, "Model", "mesh_(_,_,_,_,_)", model_mesh_uvs);
         table.add(true, "Model", "load_(_,_,_,_)", model_load);
         table.add(true, "Model", "paint_(_,_,_)", model_paint);
         table.add(true, "Model", "facet_(_)", model_facet);

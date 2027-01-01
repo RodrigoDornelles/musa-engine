@@ -31,7 +31,9 @@ public:
         int width = 640;
         int height = 480;
         bool audio_use_fm = false;
+        bool high_quality = true;
         std::filesystem::path soundfont{};
+        std::string language = "en";
     };
 
     static Result<std::unique_ptr<Runtime>> open(std::filesystem::path root, std::filesystem::path script, net::Session& session, Log log, Options options);
@@ -46,6 +48,7 @@ public:
     const render::Scene& scene() const;
     const assets::Library& library() const;
     bool faulted() const { return faulted_; }
+    bool quit_requested() const;
 
     std::size_t state_size() const;
     Result<void> save(std::span<std::uint8_t> out);
