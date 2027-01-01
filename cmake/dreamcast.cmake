@@ -2,6 +2,8 @@ target_compile_definitions(musa_wren PRIVATE "MUSA_WREN_ARENA_SIZE=(6u<<20)")
 target_compile_options(musa_ode BEFORE PRIVATE "SHELL:-include ${CMAKE_SOURCE_DIR}/cmake/dreamcast_types.h")
 target_compile_options(musa_audio PRIVATE "SHELL:-include ${CMAKE_SOURCE_DIR}/cmake/dreamcast_types.h")
 
+target_compile_definitions(musa_engine PRIVATE MUSA_SOUND_DIVISOR=2)
+
 set(MUSA_DREAMCAST_GAME "${CMAKE_SOURCE_DIR}/musa-games/strikewave" CACHE PATH "game packed into the romdisk")
 file(GLOB_RECURSE MUSA_DREAMCAST_FILES CONFIGURE_DEPENDS "${MUSA_DREAMCAST_GAME}/*")
 set(MUSA_ROMDISK "${MUSA_GENERATED}/romdisk.img")

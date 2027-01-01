@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <memory>
+#include <new>
 #include <string>
 
 #include <kos.h>
@@ -33,6 +34,23 @@ void show(const std::string& text) {
     for (std::size_t at = 0; at < text.size() && line < 16; at += 48, ++line) {
         bfont_draw_str(vram_s + (40 + line * 24) * kWidth + 32, kWidth, true, text.substr(at, 48).c_str());
     }
+}
+
+void report_memory(const char* stage) {
+    const struct mallinfo memory = mallinfo();
+    std::printf("musa: %s, heap %u KB, vram livre %u KB\n", stage, static_cast<unsigned>(memory.uordblks / 1024), static_cast<unsigned>(pvr_mem_available() / 1024));
+}
+
+void out_of_memory() {
+    report_memory("sem memoria");
+    pvr_shutdown();
+    vid_set_mode(DM_640x480, PM_RGB565);
+    vid_clear(0, 0, 0);
+    const struct mallinfo memory = mallinfo();
+    char text[96];
+    std::snprintf(text, sizeof text, "musa: sem memoria (heap em %u KB)", static_cast<unsigned>(memory.uordblks / 1024));
+    show(text);
+    for (;;) thd_sleep(1000);
 }
 
 PadState read_pad(int port) {
@@ -82,17 +100,21 @@ void* play(void*) {
         show(manifest.error());
         return nullptr;
     }
+    if (manifest->development) std::set_new_handler(out_of_memory);
+    report_memory("inicio");
     net::OfflineSession session;
     auto runtime = game::Runtime::open(manifest->root, manifest->script, session, [](std::string_view line) { std::printf("%.*s\n", static_cast<int>(line.size()), line.data()); },
                                        {.workers = 0, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity,
                                         .width = kWidth, .height = kHeight, .audio_use_fm = manifest->audio_use_fm, .high_quality = false,
-                                        .soundfont = manifest->soundfont, .language = "pt-BR"});
+                                        .soundfont = manifest->soundfont, .language = "pt-BR", .development = manifest->development});
     if (!runtime) {
         show(runtime.error());
         return nullptr;
     }
 
+    report_memory("jogo aberto");
     graphics::dreamcast::Device device;
+    report_memory("pvr iniciado");
     playing = runtime->get();
     snd_stream_init();
     const snd_stream_hnd_t stream = snd_stream_alloc(mix, SND_STREAM_BUFFER_MAX);
@@ -120,6 +142,9 @@ void* play(void*) {
         snd_stream_poll(stream);
         for (const std::string& error : device.take_errors()) std::printf("%s\n", error.c_str());
 
+        static bool first = true;
+        if (first) report_memory("primeiro quadro");
+        first = false;
         ++frames;
         if (now - window >= 1000000) {
             const struct mallinfo memory = mallinfo();

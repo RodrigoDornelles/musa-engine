@@ -8,7 +8,13 @@ namespace {
 
 constexpr unsigned kRampFrames = kSampleRate / 100;
 
-double rate_of(float pitch) { return std::clamp(pitch, 0.05f, 8.0f); }
+#if defined(MUSA_SOUND_DIVISOR)
+constexpr std::size_t kStoreDivisor = MUSA_SOUND_DIVISOR;
+#else
+constexpr std::size_t kStoreDivisor = 1;
+#endif
+
+double rate_of(float pitch) { return static_cast<double>(std::clamp(pitch, 0.05f, 8.0f)) / kStoreDivisor; }
 
 std::pair<float, float> balance(float volume, float pan) {
     const float level = std::clamp(volume, 0.0f, 1.0f);
@@ -51,6 +57,18 @@ Result<SoundId> Mixer::keep(const std::string& key, Clip clip) {
 
 Result<SoundId> Mixer::add(std::vector<std::int16_t> stereo) {
     Clip clip;
+    if constexpr (kStoreDivisor > 1) {
+        const std::size_t frames = stereo.size() / 2 / kStoreDivisor;
+        for (std::size_t i = 0; i < frames; ++i) {
+            for (std::size_t side = 0; side < 2; ++side) {
+                int sum = 0;
+                for (std::size_t k = 0; k < kStoreDivisor; ++k) sum += stereo[(i * kStoreDivisor + k) * 2 + side];
+                stereo[i * 2 + side] = static_cast<std::int16_t>(sum / static_cast<int>(kStoreDivisor));
+            }
+        }
+        stereo.resize(frames * 2);
+    }
+    stereo.shrink_to_fit();
     clip.samples = std::make_shared<const std::vector<std::int16_t>>(std::move(stereo));
     return keep({}, std::move(clip));
 }
@@ -76,7 +94,7 @@ Result<SoundId> Mixer::load(const std::string& key, std::vector<std::uint8_t> by
         }
         const std::size_t length = source.size() / 2;
         if (!length) return failure("empty audio file");
-        const double step = rate / kSampleRate;
+        const double step = rate * kStoreDivisor / kSampleRate;
         const auto frames = static_cast<std::size_t>(static_cast<double>(length) / step);
         std::vector<std::int16_t> out(frames * 2);
         for (std::size_t i = 0; i < frames; ++i) {

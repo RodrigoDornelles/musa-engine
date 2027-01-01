@@ -41,6 +41,14 @@ int texture_side(int size) {
     return side;
 }
 
+std::size_t twiddled(std::size_t x, std::size_t y, std::size_t width, std::size_t height) {
+    const std::size_t shorter = std::min(width, height);
+    std::size_t offset = 0;
+    unsigned bit = 0;
+    for (; (std::size_t{1} << bit) < shorter; ++bit) offset |= ((y >> bit) & 1u) << (2 * bit) | ((x >> bit) & 1u) << (2 * bit + 1);
+    return offset | (width > height ? x >> bit : y >> bit) << (2 * bit);
+}
+
 std::uint16_t texel(const assets::TextureData& data, std::size_t index) {
     const std::uint8_t* bytes = data.bytes.data() + index * assets::bytes_per_pixel(data.format);
     if (data.format == assets::PixelFormat::Alpha8) return static_cast<std::uint16_t>(0x0fff | (bytes[0] >> 4) << 12);
@@ -90,6 +98,7 @@ void Device::release_textures() {
 }
 
 bool Device::upload(Texture& texture, const assets::TextureData& data) {
+    const bool fresh = !texture.data;
     const int width = texture_side(data.width);
     const int height = texture_side(data.height);
     if (data.width <= 0 || data.height <= 0 || data.bytes.size() < static_cast<std::size_t>(data.width) * data.height * assets::bytes_per_pixel(data.format)) return false;
@@ -100,12 +109,20 @@ bool Device::upload(Texture& texture, const assets::TextureData& data) {
             return false;
         }
     }
-    pixels_.resize(static_cast<std::size_t>(width) * height);
-    for (int y = 0; y < height; ++y) {
-        const std::size_t row = static_cast<std::size_t>(y * data.height / height) * data.width;
-        for (int x = 0; x < width; ++x) pixels_[static_cast<std::size_t>(y) * width + x] = texel(data, row + x * data.width / width);
+    auto* target = static_cast<std::uint16_t*>(texture.data);
+    const auto write = [&](int first, int last) {
+        for (int y = first; y < last; ++y) {
+            const std::size_t row = static_cast<std::size_t>(y * data.height / height) * data.width;
+            for (int x = 0; x < width; ++x) target[twiddled(x, y, width, height)] = texel(data, row + x * data.width / width);
+        }
+    };
+    if (fresh || texture.revision != data.revision || texture.updates > data.updates.size() || width != data.width || height != data.height) {
+        write(0, height);
+    } else {
+        for (std::size_t i = texture.updates; i < data.updates.size(); ++i) {
+            write(std::clamp(data.updates[i].top, 0, height), std::clamp(data.updates[i].top + data.updates[i].rows, 0, height));
+        }
     }
-    pvr_txr_load_ex(pixels_.data(), texture.data, width, height, PVR_TXRLOAD_16BPP);
 
     texture.width = width;
     texture.height = height;

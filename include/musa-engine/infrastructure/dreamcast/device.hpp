@@ -45,7 +45,6 @@ private:
     void triangle(const Point& a, const Point& b, const Point& c, const Target& target, float near_plane);
 
     std::vector<Point> points_;
-    std::vector<std::uint16_t> pixels_;
     std::unordered_map<assets::TextureId, Texture> textures_;
     Texture white_;
     std::uint64_t library_uid_ = 0;
