@@ -22,10 +22,6 @@ endif()
 
 option(DEBUG "keep symbols and skip size optimizations" OFF)
 option(MUSA_TESTS "build the determinism and scripting tests" OFF)
-option(MUSA_WREN_FLOAT32 "4-byte Value and single precision numbers in Wren" OFF)
-if(DREAMCAST)
-    set(MUSA_WREN_FLOAT32 ON)
-endif()
 
 include(cmake/vendor.cmake)
 include(cmake/audio.cmake)

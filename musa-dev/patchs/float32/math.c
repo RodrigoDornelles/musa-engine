@@ -11,6 +11,38 @@
     }
 /* @endpatch */
 /**
+ * @patch src/vm/wren_core.c 669-676
+ *
+ * Bitwise operators keep 32-bit words that survive a float: a word the float
+ * would round travels as its two's complement when that one is exact, so ~2 is
+ * -3. Casting an out of range float is undefined and differs between targets.
+ */
+static inline uint32_t wrenNumToWord(float num)
+{
+  if (num >= 4294967296.0f) return UINT32_MAX;
+  if (!(num > -4294967296.0f)) return 0;
+  return (uint32_t)(int64_t)num;
+}
+
+static inline float wrenWordToNum(uint32_t word)
+{
+  float num = (float)word;
+  if (word == UINT32_MAX || (double)num == (double)word) return num;
+  int32_t negative = (int32_t)word;
+  float mirrored = (float)negative;
+  return (double)mirrored == (double)negative ? mirrored : num;
+}
+
+#define DEF_NUM_BITWISE(name, op)                                              \
+    DEF_PRIMITIVE(num_bitwise##name)                                           \
+    {                                                                          \
+      if (!validateNum(vm, args[1], "Right operand")) return false;            \
+      uint32_t left = wrenNumToWord((float)AS_NUM(args[0]));                   \
+      uint32_t right = wrenNumToWord((float)AS_NUM(args[1]));                  \
+      RETURN_NUM(wrenWordToNum(left op right));                                \
+    }
+/* @endpatch */
+/**
  * @patch src/vm/wren_core.c 684-712
  *
  * Math functions use the single precision libm. sin and cos stay on the
@@ -86,4 +118,11 @@ DEF_PRIMITIVE(num_pow)
 
   RETURN_NUM(powf((float)AS_NUM(args[0]), (float)AS_NUM(args[1])));
 }
+/* @endpatch */
+/**
+ * @patch src/vm/wren_core.c 729-729
+ *
+ * Same words as the infix operators.
+ */
+  RETURN_NUM(wrenWordToNum(~wrenNumToWord((float)AS_NUM(args[0]))));
 /* @endpatch */

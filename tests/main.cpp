@@ -938,6 +938,9 @@ class Main is Scene {
     _floor = _w.body({"type": "static", "size": [10, 1, 10], "position": [0, -0.5, 0]})
     var masked = _w.body({"position": [3, 0.5, 0], "mask": 0xffffff & ~2, "category": 0xffffffff})
     Engine.log("mask=%(masked.mask == 0xfffffd && masked.category == 0xffffffff)")
+    masked.mask = 0xffffffff & ~2
+    Engine.log("wide=%(masked.mask == ~2 && masked.mask & 2 == 0 && masked.mask & 0xffff == 0xfffd && ~0 == 0xffffffff)")
+    masked.mask = 0xfffffd
     _sleeper = _w.body({"position": [-3, 0.5, 0]})
     _ball = _w.body({"shape": "sphere", "radius": 0.5, "position": [0, 3, 0]})
     _ball.on("collision") {|other, contact| Engine.log("landed") }
@@ -971,6 +974,7 @@ class Main is Scene {
             const auto count = [&](std::string_view text) { return std::count_if(logs.begin(), logs.end(), [&](const std::string& l) { return l.find(text) != std::string::npos; }); };
             check(count("handles=true") == 1, "a destroyed world handle stays dead");
             check(count("mask=true") == 1, "full width category and mask bits");
+            check(count("wide=true") == 1, "high mask bits survive float32 words");
             check(count("asleep=true") == 2 && count("fell=true") == 2, "changing a static mask wakes what rests on it");
             check(count("landed") == 2, "a body handler survives a rollback past its destruction");
         }

@@ -17,7 +17,7 @@ class Rock {
     }
     return __palette
   }
-  static hash(x, y, z, seed) { ((x * 73856093) ^ (y * 19349663) ^ (z * 83492791) ^ seed) & 255 }
+  static hash(x, y, z, seed) { (((x % 256) * 93) ^ (y * 159) ^ (z * 183) ^ seed) & 255 }
   static dirs { [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] }
 }
 
