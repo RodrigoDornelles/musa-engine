@@ -1,4 +1,5 @@
 import "logic/match" for Turn
+import "logic/teams" for Teams
 
 class Music {
   static setup() {
@@ -24,6 +25,8 @@ class Music {
     __muted = false
     __quiet = false
     __gains = targets_()
+    __speed = 100
+    __flow = true
     __tempo = 900 / __song["tempo"]
     __step = 0
     __wait = 0
@@ -57,10 +60,19 @@ class Music {
     var four = [0, 4, 8, 12]
     var eighths = [0, 2, 4, 6, 8, 10, 12, 14]
     __drums = [
-      [four, [4, 12], eighths, []],
-      [four, [4, 12], (0...16).toList, []],
-      [four, [4, 12], [2, 6, 10, 14], []],
-      [four, [4, 12], eighths, [14]]
+      [[36, [0, 4, 8, 12], 112], [38, [4, 12], 96], [39, [4, 12], 44], [42, [0, 2, 4, 6, 8, 10, 12, 14], 40], [54, [0, 4, 8, 12], 38]],
+      [[36, [0, 10], 114], [38, [8], 112], [42, [0, 4, 8, 12], 48], [54, [0, 4, 8, 12], 34]],
+      [[36, [0, 3, 6, 8, 11, 14], 112], [38, [4, 12], 92], [42, [0, 4, 8, 12], 46]],
+      [[36, [0, 4, 8, 12], 110], [39, [4, 12], 70], [46, [0, 3, 6, 9, 12, 15], 46]],
+      [[36, [0, 6, 12], 116], [38, [2, 8, 14], 78], [42, [0, 2, 4, 6, 8, 10, 12, 14], 34]],
+      [[36, [0, 10], 114], [38, [8], 108], [42, [0, 4, 8, 12], 52], [42, [1, 5, 9, 13], 32, 1 / 3], [42, [2, 6, 10, 14], 32, 2 / 3]],
+      [[36, [0, 4, 8, 12], 110], [38, [4, 12], 96], [42, [0, 4, 8, 12], 50], [42, [2, 6, 10, 14], 38, 2 / 3]],
+      [[36, [0, 10], 114], [38, [4, 12], 104], [46, [2, 6, 10, 14], 46], [42, [0, 4, 8, 12], 26]],
+      [[36, [0, 2, 10, 11], 110], [38, [4, 12], 104], [38, [7, 9, 15], 40], [42, [0, 2, 4, 6, 8, 10, 12, 14], 40]],
+      [[36, [0, 2, 3, 4, 6, 7, 8, 10, 11, 12, 14, 15], 98], [38, [4, 12], 104], [42, [0, 4, 8, 12], 44]],
+      [[36, [0, 3, 9, 11, 14], 114], [38, [4, 12], 100], [42, [2, 6, 10, 14], 48], [42, [0, 4, 8, 12], 26]],
+      [[36, [0, 8, 10], 112], [38, [5, 13], 110], [42, [0, 4, 8, 12], 48]],
+      [[36, [0, 4, 8, 12], 110], [38, [4, 12], 96], [42, [0, 1, 2, 3, 8, 9, 10], 40], [46, [14], 48]]
     ]
     __basses = [
       [[0, 2, 0], [2, 2, 0], [4, 2, 0], [6, 2, 0], [8, 2, 0], [10, 2, 0], [12, 2, 0], [14, 2, 0]],
@@ -128,6 +140,9 @@ class Music {
     __cue = null
     __total = 0
     __guttered = false
+    __turn = 0
+    __speed = 100
+    __flow = true
     if (out.count > 0) Audio.midi(out.join("\n"))
   }
 
@@ -138,12 +153,15 @@ class Music {
   static paused(value) { __paused = value }
 
   static follow_(match) {
+    __turn = Teams.of(match.player, match.teams) % 6
     var total = 0
     for (rolls in match.allRolls) total = total + rolls.count
     if (total == 0 && __total > 0) {
       __cue = null
       __boost = 0
       __muted = false
+      __speed = 100
+      __flow = true
       __game = song_(__game)
       __queued = __game
     }
@@ -152,11 +170,19 @@ class Music {
       if (match.gutter != 0 && !__guttered) {
         __guttered = true
         __muted = true
+        __thin = true
       }
     } else if (match.state == Turn.scoring) {
       if (__cue == total) return
       __cue = total
       var kind = match.result
+      if (kind == "strike" || kind == "spare") {
+        pace_(2)
+        __flow = true
+      } else {
+        if (!match.fresh) pace_(-2)
+        if (!match.fresh || __guttered || kind == "miss") __flow = false
+      }
       if (kind == "strike") {
         __muted = false
         __ask = kind
@@ -164,6 +190,8 @@ class Music {
         if (!__muted) __ask = kind
         __muted = false
       } else if (__guttered || kind == "miss") {
+        if (!__muted) __thin = false
+        if (__guttered) __thin = true
         __muted = true
       }
     } else if (match.state == Turn.over) {
@@ -176,15 +204,29 @@ class Music {
     }
   }
 
+  static pace_(change) { __speed = (__speed + change).clamp(84, 110) }
+
+  static goal_ { 900 / __song["tempo"] * (__style == "game" ? 100 / __speed : 1) }
+
+  static lead_ {
+    var own = __voice == null || __voice == 0 ? __voices[4][1] : [81, 62, 5, 27, 90, 18][__voice]
+    return "Program_c, 4, %(__quiet && __lean == true ? 7 : own)\nProgram_c, 5, %(own)"
+  }
+
   static targets_() {
     if (__queued != null && __queued != __song) return [1, 0.8, 0.8, 0.8, 0, 0, 0, 0]
-    if (__quiet) return [1, 1, 1, 0, 0, 0, 0, 0]
+    if (__quiet) return __lean == true ? [1, 0, 0, 0, 0.5, 0, 0, 0] : [1, 0.6, 0.6, 0, 1, 1, 0, 0]
     if (__boost > 0) return [1, 1, 1, 1, 1, 1, 0.7, 0.7]
     if (__style == "menu") return [1, 1, 1, 1, 1, 1, 0, 0]
     return [1, 1, 1, 0.9, 1, 1, 0, 0]
   }
 
   static tick() { tick(null) }
+  static mark { __mark == null ? 0 : __mark }
+  static pulses { __pulses == null ? 0 : __pulses }
+  static strong { __strong == true }
+  static pulse { __hit == null || __quiet ? 0 : (1 - (__time - __hit) / 18).max(0) }
+  static swell { __soft == null || __quiet ? 0 : (1 - (__time - __soft) / 9).max(0) }
   static tick(match) {
     var now = (Game.time * 60).round
     if (now <= __last && __last - now < 120) return
@@ -202,7 +244,20 @@ class Music {
     if (__wait > 0) {
       __wait = __wait - 1
     } else {
+      var at = __step
       step_(out)
+      if (at == 0 && __step != 0) __hit = __time
+      if (at % 4 == 0 && __step != at) {
+        __soft = __time
+        __pulses = (__pulses == null ? 0 : __pulses) + 1
+      }
+      if (__step != at) {
+        if (at == 0) __bar = (__bar == null ? 0 : __bar) + 1
+        if (__flow && !__quiet && __bar != null) {
+          __mark = __bar * 16 + at
+          __strong = at % 8 == 0
+        }
+      }
     }
     volume_()
     if (out.count > 0) Audio.midi(out.join("\n"))
@@ -238,7 +293,7 @@ class Music {
       return
     }
     out.add("Control_c, %(channel), 7, %((__voices[channel][2] * __gains[channel]).round)")
-    if (channel == 4) out.add("Control_c, 8, 7, %((__voices[7][2] * __gains[4]).round)")
+    if (channel == 4) out.add("Control_c, 8, 7, %((__voices[7][2] * (__quiet ? 0 : __gains[4])).round)")
   }
 
   static fade_(out) {
@@ -258,10 +313,12 @@ class Music {
     if (__step % 4 == 0 && __rise == null) {
       if (__ask == "strike" && (__step == 4 || __step == 8) || __ask == "spare" && __step == 12) {
         startRise_(out)
-      } else if (__muted != __quiet) {
+      } else if (__muted != __quiet || __quiet && __thin != __lean) {
         __quiet = __muted
+        __lean = __thin
         __gains = targets_()
-        if (__quiet) silence_(out, [3, 4, 5, 6, 8, 10])
+        if (__quiet) silence_(out, __lean == true ? [1, 2, 3, 5, 6, 8, 10] : [3, 6, 8, 10])
+        out.add(lead_)
         for (channel in 0..7) mix_(out, channel)
       }
     }
@@ -270,7 +327,7 @@ class Music {
     } else {
       play_(out)
     }
-    var goal = 900 / __song["tempo"]
+    var goal = goal_
     __tempo = __tempo + (goal - __tempo).clamp(-0.12, 0.12)
     var length = __tempo + __rest
     __wait = length.floor - 1
@@ -287,7 +344,7 @@ class Music {
           __voices = voiceList_(__song)
           __style = __song == __menuSong ? "menu" : "game"
           if (drop) {
-            __tempo = 900 / __song["tempo"]
+            __tempo = goal_
           } else {
             __gains = [1, 0.6, 0.6, 0.6, 0, 0, 0, 0]
           }
@@ -295,14 +352,23 @@ class Music {
         __queued = null
       }
       if (drop) __gains = targets_()
+      var voice = __style == "game" && __turn != null ? __turn : 0
+      if (__voice != voice) {
+        __voice = voice
+        out.add(lead_)
+      }
       bar_()
       out.add(heads_())
+      out.add(lead_)
       for (channel in 0..7) mix_(out, channel)
       if (drop) out.add("Note_on_c, 9, 49, 68\nNote_on_c, 9, 36, 112")
     }
     fade_(out)
     for (lane in 0...3) emit_(out, __cells[lane][__step], lane)
     for (lane in 0...3) emit_(out, __cells[lane + 3][__step], lane)
+    if (__swung != null) {
+      for (late in __swung[__step]) emit_(out, late[1], (__tempo * late[0]).round)
+    }
     __step = __step + 1
     if (__step == 16) {
       __step = 0
@@ -322,6 +388,7 @@ class Music {
     for (j in 0...steps.count) notes[steps[j]] = pitch_(__song, base + scale[j])
     __rise = {"kind": kind, "at": 0, "length": length, "from": __step, "notes": notes, "root": bass_(__song, degree), "count": 0}
     __quiet = false
+    out.add(lead_)
     for (lane in __cells) {
       for (i in 0...32) lane[i] = null
     }
@@ -422,7 +489,10 @@ class Music {
     var tonic = previous["tonic"] + interval
     if (tonic > 61) tonic = previous["tonic"] - interval
     var mode = 0
-    var tempos = __tempos.where {|tempo| tempo != previous["tempo"] }.toList
+    var last = previous["tempo"]
+    var down = rand_(24) < last * __speed / 100 - 82
+    var tempos = __tempos.where {|tempo| down ? tempo < last : tempo > last }.toList
+    if (tempos.isEmpty) tempos = __tempos.where {|tempo| tempo != last }.toList
     var song = {
       "tonic": tonic, "mode": mode, "progression": pick_(__progressions[mode]), "tempo": pick_(tempos),
       "drums": other_(__drums, previous["drums"]), "bass": other_(__basses, previous["bass"]),
@@ -559,17 +629,20 @@ class Music {
   }
 
   static drums_(boost) {
-    var groove = __drums[__song["drums"]]
-    for (at in groove[0]) drum_(at, 0, 36, at % 4 == 0 ? 112 : 88)
-    for (at in groove[1]) {
-      drum_(at, 1, 38, 96)
-      drum_(at, 1, 39, 44)
-      if (boost) drum_(at, 1, 40, 70)
+    __swung = (0...16).map {|i| [] }.toList
+    for (hit in __drums[__song["drums"]]) {
+      var key = hit[0]
+      for (at in hit[1]) {
+        if (hit.count > 3) {
+          __swung[at].add([hit[3], "Note_on_c, 9, %(key), %(hit[2])"])
+        } else {
+          drum_(at, key == 38 || key == 39 ? 1 : 0, key, hit[2])
+        }
+      }
     }
-    for (i in 0...16) {
-      if (!boost && !groove[2].contains(i)) continue
-      var open = groove[3].contains(i) || boost && i % 4 == 2
-      drum_(i, 0, open ? 46 : 42, i % 4 == 0 ? 54 : 34)
-    }
+    if (!boost) return
+    for (at in [4, 12]) drum_(at, 1, 40, 70)
+    for (at in [2, 6, 10, 14]) drum_(at, 0, 46, 44)
+    for (at in [1, 3, 5, 7, 9, 11, 13, 15]) drum_(at, 0, 42, 28)
   }
 }

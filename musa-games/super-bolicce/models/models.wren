@@ -34,6 +34,7 @@ class Models {
     __halo = high ? Glow.halo() : null
     var glowing = Neon.models()
     __neon = glowing[0]
+    __trim = glowing[2]
     __spill = glowing[1]
     __tubes = [Venue.sign(-1, false), Venue.sign(1, false)]
     __cores = [Venue.sign(-1, true), Venue.sign(1, true)]
@@ -42,6 +43,9 @@ class Models {
     __beams = high && Glow.beamsOn ? [Glow.beam(-1), Glow.beam(1)] : null
     __reflection = high ? Glow.reflection() : null
     __runner = Glow.runner()
+    __aura = Glow.aura()
+    __lines = []
+    __seen = Glow.count
     if (high) {
       for (i in 0...__pins.count) {
         __pins[i].specular = Skins.pinOn ? Skins.gloss(i) : 0.9
@@ -54,7 +58,7 @@ class Models {
     __far = false
     __zero = Vec3.zero
     __one = Vec3.one
-    __paces = [[1, 8, 40], [2, 11, 8], [3, 16, 0], [5, 23, 0]]
+    __paces = [[48, 8], [8, 11], [2, 16], [1, 23]]
     __turns = List.filled(10, null)
     __spun = List.filled(10, null)
     if (Tuning.haze > 0) emit_()
@@ -62,7 +66,7 @@ class Models {
 
   static emit_() {
     if (__emit == null) __emit = [Shader.load("shaders/emit.glsl"), Shader.load("shaders/emit_tex.glsl"), Shader.load("shaders/lane.glsl")]
-    var flat = [__lamps, __halo, __reflection, __runner, __neon, __spill] + __tubes + __cores + (__beams == null ? [] : __beams)
+    var flat = [__lamps, __halo, __reflection, __runner, __neon, __spill, __aura, __trim] + __tubes + __cores + (__beams == null ? [] : __beams)
     for (model in flat) {
       if (model != null) model.shader = __emit[0]
     }
@@ -79,7 +83,7 @@ class Models {
 
   static release() {
     if (!ready) return
-    var list = __pins + (__pinMirrors == null ? [] : __pinMirrors) + __tv + [__halo, __reflection, __runner, __lamps, __rackShadow, __neon, __spill] + __cores + __balls + __ballMirrors + __tubes + (__signs == null ? [] : __signs) + (__beams == null ? [] : __beams) + [__holes, __venue, __lane["floor"], __lane["boards"], __lane["solid"], __lane["varnish"]]
+    var list = __pins + (__pinMirrors == null ? [] : __pinMirrors) + __tv + [__halo, __reflection, __runner, __lamps, __rackShadow, __neon, __spill, __aura, __trim] + __cores + __balls + __ballMirrors + __tubes + (__signs == null ? [] : __signs) + (__beams == null ? [] : __beams) + [__holes, __venue, __lane["floor"], __lane["boards"], __lane["solid"], __lane["varnish"]]
     for (model in list) {
       if (model != null) model.release()
     }
@@ -152,9 +156,12 @@ class Models {
     var color = tint_(Palette.current)[0]
     var sign = tint_(signSide_)[0]
     if (__spill != null) {
-      __spill.tint = color
+      __spill.tint = Vec4.new(color.x, color.y, color.z, 1)
       Draw.blend(__spill, __zero, __zero, __one)
     }
+    var pull = Glow.beat * 0.6 + Glow.swell * 0.4
+    __aura.tint = Vec4.new(color.x, color.y, color.z, 0.26 - 0.14 * pull)
+    for (side in [-1, 1]) Draw.blend(__aura, Vec3.new(side * (Lane.halfWidth + 0.005), 0.006, 0), __zero, Vec3.new(1.3 - 0.6 * pull, 1, 1))
     if (__halo == null) {
       if (level > 0) runners_(time, level)
       return
@@ -185,13 +192,19 @@ class Models {
   }
 
   static runners_(time, level) {
-    var pace = __paces[level]
+    if (Glow.count != __seen) {
+      __seen = Glow.count
+      if (__seen % __paces[level][0] == 0) __lines.add([time, Glow.strong])
+    }
     var span = Lane.end - Glow.runnerLength
-    var period = span + pace[2]
-    __runner.tint = tint_(Palette.current)[1]
-    for (i in 0...pace[0]) {
-      var z = (time * pace[1] + i * period / pace[0]) % period
-      if (z < span) Draw.blend(__runner, Vec3.new(0, 0, z), __zero, __one)
+    var speed = __paces[level][1]
+    while (__lines.count > 0 && (time - __lines[0][0]) * speed >= span) __lines.removeAt(0)
+    var color = tint_(Palette.current)[1]
+    for (line in __lines) {
+      var z = (time - line[0]) * speed
+      if (z < 0 || z >= span) continue
+      __runner.tint = Vec4.new(color.x, color.y, color.z, line[1] ? 1 : 0.7)
+      Draw.blend(__runner, Vec3.new(0, 0, z), __zero, __one)
     }
   }
 
@@ -207,8 +220,12 @@ class Models {
     Draw.model(__venue, __zero)
     if (__lamps != null) Draw.model(__lamps, __zero)
     __view = null
-    __neon.tint = tint_(Palette.current)[0]
+    var glowing = tint_(Palette.current)[0]
+    var k = 0.15 * Glow.beat
+    __neon.tint = Vec4.new(glowing.x + (1 - glowing.x) * k, glowing.y + (1 - glowing.y) * k, glowing.z + (1 - glowing.z) * k, 1)
     Draw.model(__neon, __zero)
+    __trim.tint = tint_(Palette.current)[0]
+    Draw.model(__trim, __zero)
     var color = tint_(signSide_)[0]
     var core = tint_(signSide_)[3]
     for (i in 0...2) {

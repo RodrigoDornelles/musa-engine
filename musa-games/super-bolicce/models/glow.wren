@@ -8,6 +8,9 @@ class Glow {
   static beamsOn { __beamsOn == null ? true : __beamsOn }
   static beamsOn=(value) { __beamsOn = value }
 
+  static beat { __beat == null ? 0 : __beat }
+  static beat=(value) { __beat = value }
+
   static neon(alpha) { Vec4.new(1, 1, 1, alpha) }
 
   static quad_(shape, points, colors) {
@@ -101,6 +104,26 @@ class Glow {
     }
     return shape.model()
   }
+
+  static aura() {
+    var shape = Shape.new()
+    var off = Vec4.new(1, 1, 1, 0)
+    var on = Vec4.new(1, 1, 1, 0.7)
+    for (z in [0, Lane.end / 2]) {
+      var far = z + Lane.end / 2
+      quad_(shape, [Vec3.new(-0.07, 0, z), Vec3.new(0, 0, z), Vec3.new(0, 0, far), Vec3.new(-0.07, 0, far)], [off, on, on, off])
+      quad_(shape, [Vec3.new(0, 0, z), Vec3.new(0.07, 0, z), Vec3.new(0.07, 0, far), Vec3.new(0, 0, far)], [on, off, off, on])
+    }
+    return shape.model()
+  }
+
+  static swell { __swell == null ? 0 : __swell }
+  static swell=(value) { __swell = value }
+
+  static count { __count == null ? 0 : __count }
+  static count=(value) { __count = value }
+  static strong { __strong == true }
+  static strong=(value) { __strong = value }
 
   static runnerLength { 1.6 }
 

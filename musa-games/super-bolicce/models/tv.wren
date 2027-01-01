@@ -138,7 +138,7 @@ class Tv {
     var strike = call != "" && view["leave"] == null
     var beat = frame
     if (call != "") {
-      beat = strike ? (frame / 4).floor % 2 : 0
+      beat = strike ? view["pulses"] % 2 : 0
     } else if (result == null && stake != "") {
       beat = beat_(frame)
     }
@@ -264,7 +264,7 @@ class Tv {
       }
     }
     for (i in 0...5) {
-      var t = (i + (frame % 8) / 8) / 5
+      var t = (i + (8 - frame % 8) / 8) / 5
       screen.rect(0, t * t * h, w, t > 0.5 ? 3 : 2, color)
     }
     screen.rect(0, 0, w, 2, edge)

@@ -244,8 +244,8 @@ class Venue {
       shape.side(edge[0], -0.06, 0.34, 0.15, 0.75, edge[1])
       shape.side(edge[0], 0.34, 0.48, 0.3, 0.75, edge[1])
     }
-    Neon.solid.color = Vec4.white
-    Neon.solid.front(x0, x1, 0.3, 0.32, 0.145)
+    Neon.trim.color = Vec4.white
+    Neon.trim.front(x0, x1, 0.3, 0.32, 0.145)
     shape.color = Vec4.new(0.11, 0.11, 0.12, 1)
     shape.front(x0, x1, 0.1, 0.17, -0.95)
     shape.top(x0, x1, -0.95, 0.15, 0.17)
@@ -254,7 +254,7 @@ class Venue {
     var profile = [[-0.1, 0], [-0.081, 0.059], [-0.031, 0.095], [0.031, 0.095], [0.081, 0.059], [0.1, 0]]
     for (i in 0...6) {
       var color = colors[(i + (side > 0 ? 1 : 0)) % 3]
-      var into = (i + (side > 0 ? 1 : 0)) % 3 == 2 ? Neon.solid : shape
+      var into = (i + (side > 0 ? 1 : 0)) % 3 == 2 ? Neon.trim : shape
       into.shift = Vec3.new(x + (i % 2 == 0 ? -0.1 : 0.1), 0.27, -0.78 + (i / 2).floor * 0.3)
       into.revolve(profile, 10, Fn.new {|band| color })
       into.shift = null

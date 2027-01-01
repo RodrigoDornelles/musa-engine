@@ -257,6 +257,10 @@ class GameplayScene is Scene {
   }
 
   draw() {
+    Glow.beat = Music.swell
+    Glow.swell = Music.pulse
+    Glow.count = Music.mark
+    Glow.strong = Music.strong
     Models.scenery()
     var side = Teams.of(_match.player, _match.teams)
     Palette.current = _match.state == Turn.over ? 0 : side
@@ -282,6 +286,7 @@ class GameplayScene is Scene {
     _board["fieldGoal"] = _match.fieldGoal
     _board["party"] = _match.partyTicks
     _board["fresh"] = _match.fresh
+    _board["pulses"] = Music.pulses
     var asking = _match.prompting && !_paused
     var following = asking ? _match.upcoming : null
     _board["choice"] = asking ? _choice : null

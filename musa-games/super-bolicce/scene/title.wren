@@ -89,6 +89,10 @@ class TitleScene is Scene {
   draw() {
     Palette.current = 0
     if (!Models.ready || Models.high != Settings.high) Models.load(Settings.high)
+    Glow.beat = Music.swell
+    Glow.swell = Music.pulse
+    Glow.count = Music.mark
+    Glow.strong = Music.strong
     Models.scenery()
     if (_menu == null) _menu = {}
     _menu["focus"] = _focus

@@ -123,7 +123,7 @@ class Stakes {
     if (blanks >= 2) parts.add(pick_(turn, ["%(blanks) BOLAS EM BRANCO", "OS PINOS AGRADECEM", "HORA DE ACORDAR"]))
     if (rival != null && !settled) {
       if (Score.currentFrame(list) == 9 && (mine - best).abs <= close) parts.add(pick_(turn, ["HORA DA VERDADE", "ÚLTIMO FRAME: VALE TUDO"]))
-      if (mine > 0 || best > 0) parts.add(standing_(turn, teams, side, rival, mine - best))
+      if (best > 0 || mine - best > close) parts.add(standing_(turn, teams, side, rival, mine - best))
     }
     return parts.take(3).toList
   }

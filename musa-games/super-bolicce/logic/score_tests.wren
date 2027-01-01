@@ -278,6 +278,7 @@ class ScoreTests {
     says_(failures, "cannot win", [repeat_([0], 18), repeat_([10], 9)], 0, 0, ["AGORA É PELA HONRA", "SÓ PELA DIVERSÃO"])
     says_(failures, "blank balls", [[0, 0]], 0, 0, ["2 BOLAS EM BRANCO", "OS PINOS AGRADECEM", "HORA DE ACORDAR"])
     check_(failures, "solo quiet", Stakes.line([[3, 4]], 0, 0), "")
+    check_(failures, "nobody is close before scoring", Stakes.line([[3, 4], []], 0, 0), "")
     check_(failures, "same words never twice in a row", Stakes.lines([[9], [9, 0]], 0, 0)[0] != Stakes.lines([[9], [9, 0, 0]], 0, 0)[0], true)
     check_(failures, "ceiling of a fresh game", Stakes.ceiling([]), 300)
     check_(failures, "ceiling after an open ball", Stakes.ceiling([7]), 290)
