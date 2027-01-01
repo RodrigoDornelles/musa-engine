@@ -30,7 +30,7 @@ constexpr int kHeight = 480;
 constexpr int kSampleRate = 44100;
 constexpr std::size_t kStack = 512 * 1024;
 constexpr std::int64_t kStepMicros = 16667;
-constexpr std::int64_t kMaxSteps = 4;
+constexpr std::int64_t kMaxSteps = 8;
 constexpr std::uint64_t kMusicMicros = 8000;
 
 game::Runtime* playing = nullptr;
