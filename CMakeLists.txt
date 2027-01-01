@@ -102,6 +102,13 @@ if(NOT DEBUG)
     endif()
 endif()
 
+if(NOT CMAKE_CROSSCOMPILING AND NOT DEFINED TARGET AND NOT EMSCRIPTEN)
+    add_executable(musa_pack musa-dev/scripts/pack.cpp)
+    target_link_libraries(musa_pack PRIVATE zlib)
+    target_compile_options(musa_pack PRIVATE -Wall -Wextra -Wpedantic)
+    set_target_properties(musa_pack PROPERTIES OUTPUT_NAME "musa-pack" RUNTIME_OUTPUT_DIRECTORY "${MUSA_GENERATED}")
+endif()
+
 if(MUSA_TESTS AND NOT EMSCRIPTEN)
     add_executable(musa_tests tests/main.cpp)
     target_link_libraries(musa_tests PRIVATE musa_engine zlib m)
