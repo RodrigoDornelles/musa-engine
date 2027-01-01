@@ -131,7 +131,22 @@ bool Device::upload(Texture& texture, const assets::TextureData& data) {
             for (int x = 0; x < width; ++x) target[across[x] | down[y]] = texel(data, row + columns[x]);
         }
     };
-    if (fresh || texture.revision != data.revision || texture.updates > data.updates.size() || width != data.width || height != data.height) {
+    const bool direct = data.format == assets::PixelFormat::Rgb565 && width == data.width && height == data.height;
+    if (direct && (fresh || texture.revision != data.revision)) {
+        const bool known = !fresh && texture.shown.size() == data.bytes.size();
+        const std::size_t pair = static_cast<std::size_t>(width) * 4;
+        auto* words = static_cast<std::uint32_t*>(texture.data);
+        const auto* source = reinterpret_cast<const std::uint16_t*>(data.bytes.data());
+        if (data.revision && !known) texture.shown.assign(data.bytes.size(), 0);
+        for (int y = 0; y < height; y += 2) {
+            const std::uint16_t* upper = source + static_cast<std::size_t>(y) * width;
+            const std::uint16_t* lower = upper + width;
+            std::uint8_t* kept = data.revision ? texture.shown.data() + static_cast<std::size_t>(y) * width * 2 : nullptr;
+            if (known && kept && std::memcmp(kept, upper, pair) == 0) continue;
+            for (int x = 0; x < width; ++x) words[(across[x] | down[y]) >> 1] = upper[x] | static_cast<std::uint32_t>(lower[x]) << 16;
+            if (kept) std::memcpy(kept, upper, pair);
+        }
+    } else if (fresh || texture.revision != data.revision || texture.updates > data.updates.size() || width != data.width || height != data.height) {
         write(0, height);
     } else {
         for (std::size_t i = texture.updates; i < data.updates.size(); ++i) {
@@ -146,7 +161,7 @@ bool Device::upload(Texture& texture, const assets::TextureData& data) {
                                                                     : PVR_TXRFMT_ARGB4444;
     texture.format |= PVR_TXRFMT_TWIDDLED;
     texture.updates = data.updates.size();
-    if (data.revision) texture.shown = data.bytes;
+    if (data.revision && !direct) texture.shown = data.bytes;
     texture.revision = data.revision;
     texture.smooth = data.smooth;
     texture.clamp = data.clamp;
@@ -159,7 +174,6 @@ const Device::Texture& Device::texture_for(assets::TextureId id, const assets::L
     const auto found = textures_.find(id);
     if (found != textures_.end()) {
         Texture& texture = found->second;
-        if (data && data->revision && texture.revision != data->revision && texture.shown == data->bytes) texture.revision = data->revision;
         if (data && (texture.updates != data->updates.size() || texture.revision != data->revision)) upload(texture, *data);
         return texture.data ? texture : white_;
     }
