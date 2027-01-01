@@ -5,9 +5,11 @@ namespace musa::script {
 namespace {
 
 constexpr unsigned kWorldSlots = 64;
+constexpr unsigned kGenerations = 1u << 12;
+constexpr unsigned kEpochs = 1u << 6;
 
 std::uint64_t handle_of(const Host& host, std::size_t index) {
-    return (static_cast<std::uint64_t>(host.physics_epoch) << 32) + static_cast<std::uint64_t>(host.physics_generations[index]) * kWorldSlots + index;
+    return static_cast<std::uint64_t>((host.physics_epoch % kEpochs * kGenerations + host.physics_generations[index]) * kWorldSlots + index);
 }
 
 physics::World* world_at(WrenVM* vm, int slot, bool required = true) {
@@ -80,7 +82,7 @@ void physics_create(WrenVM* vm) {
     if (index == host.physics.size()) host.physics.push_back(std::move(*world));
     else host.physics[index] = std::move(*world);
     host.physics_generations.resize(std::max(host.physics_generations.size(), host.physics.size()));
-    host.physics_generations[index] = (host.physics_generations[index] + 1) % (1u << 20);
+    host.physics_generations[index] = (host.physics_generations[index] + 1) % kGenerations;
     wrenSetSlotDouble(vm, 0, static_cast<double>(handle_of(host, index)));
 }
 
