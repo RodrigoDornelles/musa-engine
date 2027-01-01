@@ -141,7 +141,7 @@ void* play(void*) {
                                        {.workers = 0, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity,
                                         .width = kWidth, .height = kHeight, .audio_use_fm = manifest->audio_use_fm, .high_quality = false,
                                         .soundfont = manifest->soundfont, .language = "pt-BR", .development = manifest->development, .device = "dreamcast", .wren_memory = manifest->wren_memory,
-                                        .midi = bank ? &music : nullptr, .sounds = &sounds, .core_options = manifest->core_options});
+                                        .seed = static_cast<std::uint64_t>(rtc_unix_secs()) << 20 ^ timer_us_gettime64(), .midi = bank ? &music : nullptr, .sounds = &sounds, .core_options = manifest->core_options});
     if (!runtime) {
         fail(runtime.error());
         return nullptr;

@@ -101,6 +101,7 @@ Result<std::unique_ptr<Runtime::Instance>> Runtime::build() const {
     instance->host.high_quality = options_.high_quality;
     instance->host.device = options_.device;
     instance->host.core_options = &options_.core_options;
+    if (options_.seed) instance->host.random.reseed(*options_.seed);
     instance->host.vm_limit = options_.wren_memory;
     instance->host.audio.route_midi(options_.midi);
     instance->host.audio.route_sounds(options_.sounds);

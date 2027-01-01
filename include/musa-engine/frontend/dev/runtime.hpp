@@ -39,6 +39,7 @@ public:
         bool development = false;
         std::string device = "desktop";
         std::size_t wren_memory = 0;
+        std::optional<std::uint64_t> seed{};
         audio::MidiSink* midi = nullptr;
         audio::SoundSink* sounds = nullptr;
         std::map<std::string, std::string> core_options{};

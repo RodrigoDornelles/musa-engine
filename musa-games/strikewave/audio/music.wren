@@ -111,7 +111,7 @@ class Music {
     __paused = false
     cut_()
     __matches = __matches + 1
-    __seed = (__time * 7 + __matches * 131) % 65537
+    __seed = (__time * 7 + __matches * 131 + Math.random(0, 65536)) % 65537
     __game = song_(__game == null ? __menuSong : __game)
     __queued = __game
   }
