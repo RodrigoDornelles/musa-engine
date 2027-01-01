@@ -190,6 +190,14 @@ void audio_volume(WrenVM* vm) {
     if (require_text(vm, 1, group) && require_finite(vm, 2, volume)) mixer_of(vm).volume(group, static_cast<float>(volume / 100.0));
 }
 
+void midi_event(WrenVM* vm) {
+    double status = 0, first = 0, second = 0;
+    if (!require_finite(vm, 1, status) || !require_finite(vm, 2, first) || !require_finite(vm, 3, second)) return;
+    if (status < 0x80 || status > 0xef || first < 0 || first > 127 || second < 0 || second > 127) return fail(vm, "midi: message out of range");
+    const std::uint8_t bytes[3] = {static_cast<std::uint8_t>(status), static_cast<std::uint8_t>(first), static_cast<std::uint8_t>(second)};
+    if (auto ok = mixer_of(vm).midi(bytes); !ok) return fail(vm, ok.error());
+}
+
 void midi_csv(WrenVM* vm) {
     std::string text;
     if (!require_text(vm, 1, text)) return;
@@ -213,6 +221,7 @@ void register_audio(Table& table) {
     table.add(true, "Audio", "loop_(_,_)", audio_loop);
     table.add(true, "Audio", "volume_(_,_)", audio_volume);
     table.add(true, "Audio", "midi(_)", midi_csv);
+    table.add(true, "Audio", "midi(_,_,_)", midi_event);
 }
 
 }
