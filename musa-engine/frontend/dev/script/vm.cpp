@@ -157,6 +157,9 @@ Vm::~Vm() {
     for (WrenHandle* handle : {game_class_, start_, update_, draw_, save_, load_, ready_, take_, leave_, spec_, spec_of_, prepare_}) {
         if (handle) wrenReleaseHandle(vm_, handle);
     }
+    for (WrenHandle* handle : vec_classes_) {
+        if (handle) wrenReleaseHandle(vm_, handle);
+    }
     wrenFreeVM(vm_);
 }
 
@@ -232,6 +235,19 @@ Result<void> Vm::update(double dt) {
     wrenSetSlotDouble(vm_, 1, dt);
     if (auto ok = call(update_); !ok) return ok;
     return apply_transitions();
+}
+
+WrenHandle* Vm::vec_class(int lanes) {
+    static constexpr const char* kNames[] = {"Vec2", "Vec3", "Vec4"};
+    WrenHandle*& handle = vec_classes_[lanes - 2];
+    if (!handle) {
+        wrenEnsureSlots(vm_, 1);
+        const int slots = wrenGetSlotCount(vm_);
+        wrenEnsureSlots(vm_, slots + 1);
+        wrenGetVariable(vm_, kEngineModule, kNames[lanes - 2], slots);
+        handle = wrenGetSlotHandle(vm_, slots);
+    }
+    return handle;
 }
 
 Result<void> Vm::run_setups() {

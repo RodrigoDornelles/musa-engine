@@ -34,6 +34,7 @@ public:
     void set_capacity(std::size_t bytes) { capacity_ = bytes; }
 
     Host& host() { return host_; }
+    WrenHandle* vec_class(int lanes);
     void error(std::string message) { last_error_ = std::move(message); }
 
 private:
@@ -65,6 +66,7 @@ private:
     WrenHandle* spec_ = nullptr;
     WrenHandle* spec_of_ = nullptr;
     WrenHandle* prepare_ = nullptr;
+    WrenHandle* vec_classes_[3] = {};
     std::size_t setups_run_ = 0;
     unsigned scenes_ = 0;
 };
