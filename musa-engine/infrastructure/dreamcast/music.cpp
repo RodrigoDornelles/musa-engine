@@ -110,6 +110,8 @@ Result<void> Music::load(const std::uint8_t* bank) {
         wave.length = in.next<std::uint32_t>();
     }
 
+    reverb_.open();
+
     std::vector<std::int16_t> staging;
     samples_.resize(waves);
     lengths_.resize(waves);
@@ -158,6 +160,12 @@ void Music::send(std::span<const std::uint8_t> message) {
     if (first == 7) channel.volume = static_cast<std::uint8_t>(second);
     else if (first == 10) channel.pan = static_cast<std::uint8_t>(second);
     else if (first == 11) channel.expression = static_cast<std::uint8_t>(second);
+    else if (first == 91) {
+        channel.reverb = static_cast<std::uint8_t>(second);
+        for (const Voice& voice : voices_) {
+            if (voice.stage != Stage::Off && voice.channel == index) reverb_.send(voice.chip, second);
+        }
+    }
     else if (first == 93) channel.chorus = static_cast<std::uint8_t>(second);
     else if (first == 64) {
         channel.pedal = second >= 64;
@@ -246,6 +254,7 @@ void Music::start(Voice& voice, const Region& region, unsigned channel, unsigned
     data.loopstart = looped ? region.loop_start : 0;
     data.loopend = looped ? region.loop_end : 0;
     set_lfo(voice.chip, channel == kDrumChannel ? 0 : lfo_of(channels_[channel].program));
+    reverb_.send(voice.chip, channels_[channel].reverb);
     snd_sfx_play_ex(&data);
 }
 

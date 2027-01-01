@@ -8,6 +8,7 @@
 
 #include "musa-engine/backend/audio/midi_sink.hpp"
 #include "musa-engine/common/result/result.hpp"
+#include "musa-engine/infrastructure/dreamcast/reverb.hpp"
 
 namespace musa::audio::dreamcast {
 
@@ -51,6 +52,7 @@ private:
         std::uint8_t expression = 127;
         std::uint8_t pan = 64;
         std::uint8_t chorus = 0;
+        std::uint8_t reverb = 0;
         bool pedal = false;
         int bend = 0;
     };
@@ -87,6 +89,7 @@ private:
     int pan_of(const Voice& voice) const;
 
     std::array<Channel, 16> channels_{};
+    Reverb reverb_;
     std::vector<Voice> voices_;
     std::vector<Region> regions_;
     std::vector<Articulation> articulations_;

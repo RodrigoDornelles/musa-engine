@@ -32,6 +32,7 @@ add_executable(musa_dreamcast
     musa-engine/infrastructure/dreamcast/device.cpp
     musa-engine/infrastructure/dreamcast/libc.cpp
     musa-engine/infrastructure/dreamcast/music.cpp
+    musa-engine/infrastructure/dreamcast/reverb.cpp
     musa-engine/infrastructure/dreamcast/shaders.cpp
     musa-engine/infrastructure/dreamcast/sounds.cpp
     musa-engine/frontend/machine/dreamcast/main.cpp
