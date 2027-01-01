@@ -91,6 +91,7 @@ Result<std::unique_ptr<Runtime::Instance>> Runtime::build() const {
     instance->host.high_quality = options_.high_quality;
     instance->host.device = options_.device;
     instance->host.vm_limit = options_.wren_memory;
+    instance->host.audio.route_midi(options_.midi);
     instance->host.translations.set_system(options_.language);
     if (instance_) instance->host.translations.force(instance_->host.translations.forced());
     instance->host.loader = std::make_unique<Loader>(options_.workers);

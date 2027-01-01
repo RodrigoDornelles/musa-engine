@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "musa-engine/backend/audio/effects.hpp"
+#include "musa-engine/backend/audio/midi_sink.hpp"
 #include "musa-engine/backend/audio/synth.hpp"
 #include "musa-engine/backend/formats/audio/decoder.hpp"
 
@@ -48,6 +49,7 @@ public:
 
     void volume(const std::string& group, float value);
     Result<void> midi(std::span<const std::uint8_t> message);
+    void route_midi(MidiSink* sink) { sink_ = sink; }
 
     void set_audible(bool audible) { audible_ = audible; }
     void render(std::span<std::int16_t> stereo);
@@ -91,6 +93,7 @@ private:
     void stop_music();
     bool advance(std::int16_t* out);
 
+    MidiSink* sink_ = nullptr;
     std::unique_ptr<Synth> live_;
     std::unique_ptr<Synth> song_;
     Bytes font_;

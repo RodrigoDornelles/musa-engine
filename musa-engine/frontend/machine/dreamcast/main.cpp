@@ -12,10 +12,12 @@
 #include "musa-engine/frontend/dev/manifest.hpp"
 #include "musa-engine/frontend/dev/runtime.hpp"
 #include "musa-engine/infrastructure/dreamcast/device.hpp"
+#include "musa-engine/infrastructure/dreamcast/music.hpp"
 
 KOS_INIT_FLAGS(INIT_DEFAULT);
 
 extern "C" const std::uint8_t musa_romdisk[];
+extern "C" const std::uint8_t musa_soundbank[];
 
 namespace {
 
@@ -104,10 +106,16 @@ void* play(void*) {
     if (manifest->development) std::set_new_handler(out_of_memory);
     report_memory("inicio");
     net::OfflineSession session;
+    snd_stream_init();
+    audio::dreamcast::Music music;
+    const auto bank = music.load(musa_soundbank);
+    if (!bank) std::printf("%s\n", bank.error().c_str());
+    report_memory("banco de som");
     auto runtime = game::Runtime::open(manifest->root, manifest->script, session, [](std::string_view line) { std::printf("%.*s\n", static_cast<int>(line.size()), line.data()); },
                                        {.workers = 0, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity,
                                         .width = kWidth, .height = kHeight, .audio_use_fm = manifest->audio_use_fm, .high_quality = false,
-                                        .soundfont = manifest->soundfont, .language = "pt-BR", .development = manifest->development, .device = "dreamcast", .wren_memory = manifest->wren_memory ? manifest->wren_memory : kWrenMemory});
+                                        .soundfont = manifest->soundfont, .language = "pt-BR", .development = manifest->development, .device = "dreamcast", .wren_memory = manifest->wren_memory ? manifest->wren_memory : kWrenMemory,
+                                        .midi = bank ? &music : nullptr});
     if (!runtime) {
         show(runtime.error());
         return nullptr;
@@ -117,7 +125,6 @@ void* play(void*) {
     graphics::dreamcast::Device device;
     report_memory("pvr iniciado");
     playing = runtime->get();
-    snd_stream_init();
     const snd_stream_hnd_t stream = snd_stream_alloc(mix, SND_STREAM_BUFFER_MAX);
     snd_stream_start(stream, kSampleRate, 1);
 
@@ -135,6 +142,7 @@ void* play(void*) {
     while (!playing->quit_requested()) {
         const std::uint64_t now = timer_us_gettime64();
         const unsigned steps = static_cast<unsigned>(std::clamp((now - last + 8333) / 16666, std::uint64_t{1}, std::uint64_t{4}));
+        music.update(static_cast<float>(now - last) / 1000000.0f);
         last = now;
 
         InputFrame input;
@@ -157,8 +165,8 @@ void* play(void*) {
         ++frames;
         if (now - window >= 1000000) {
             const struct mallinfo memory = mallinfo();
-            std::snprintf(status, sizeof status, "%.1f fps  %u tris  ram %u KB  vram livre %u KB\nms/quadro: update %u (x%u) draw %u render %u audio %u", static_cast<double>(frames) * 1000000.0 / static_cast<double>(now - window),
-                          static_cast<unsigned>(device.stats().triangles), static_cast<unsigned>(memory.uordblks / 1024), static_cast<unsigned>(pvr_mem_available() / 1024),
+            std::snprintf(status, sizeof status, "%.1f fps  %u tris  ram %u KB  vram livre %u KB  notas %u\nms/quadro: update %u (x%u) draw %u render %u audio %u", static_cast<double>(frames) * 1000000.0 / static_cast<double>(now - window),
+                          static_cast<unsigned>(device.stats().triangles), static_cast<unsigned>(memory.uordblks / 1024), static_cast<unsigned>(pvr_mem_available() / 1024), music.playing(),
                           static_cast<unsigned>(spent[0] / 1000 / frames), updates / frames, static_cast<unsigned>(spent[1] / 1000 / frames),
                           static_cast<unsigned>(spent[2] / 1000 / frames), static_cast<unsigned>(spent[3] / 1000 / frames));
             std::printf("%s\n", status);

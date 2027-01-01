@@ -37,6 +37,7 @@ public:
         bool development = false;
         std::string device = "desktop";
         std::size_t wren_memory = 0;
+        audio::MidiSink* midi = nullptr;
     };
 
     static Result<std::unique_ptr<Runtime>> open(std::filesystem::path root, std::filesystem::path script, net::Session& session, Log log, Options options);

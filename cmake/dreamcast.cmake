@@ -14,13 +14,23 @@ add_custom_command(
     COMMAND "${CMAKE_SOURCE_DIR}/vendor/dreamcast/kos/utils/genromfs/genromfs" -f "${MUSA_ROMDISK}" -d "${MUSA_DREAMCAST_GAME}" -v
     DEPENDS ${MUSA_DREAMCAST_FILES}
     VERBATIM)
+find_program(MUSA_HOST_CC NAMES cc gcc clang REQUIRED NO_CMAKE_FIND_ROOT_PATH)
+set(MUSA_SOUNDBANK "${MUSA_GENERATED}/soundbank.bin")
+add_custom_command(
+    OUTPUT "${MUSA_SOUNDBANK}"
+    COMMAND "${MUSA_HOST_CC}" -O1 -w -I "${CMAKE_BINARY_DIR}/sonivox" -I "${SONIVOX_DIR}/arm-wt-22k/host_src" -I "${SONIVOX_DIR}/arm-wt-22k/lib_src"
+            "${CMAKE_SOURCE_DIR}/musa-dev/scripts/soundbank.c" -o "${MUSA_GENERATED}/musa-soundbank"
+    COMMAND "${MUSA_GENERATED}/musa-soundbank" "${MUSA_SOUNDBANK}"
+    DEPENDS "${CMAKE_SOURCE_DIR}/musa-dev/scripts/soundbank.c"
+    VERBATIM)
 set_source_files_properties(musa-engine/frontend/machine/dreamcast/romdisk.S PROPERTIES
-    OBJECT_DEPENDS "${MUSA_ROMDISK}"
-    COMPILE_DEFINITIONS "MUSA_ROMDISK_PATH=\"${MUSA_ROMDISK}\"")
+    OBJECT_DEPENDS "${MUSA_ROMDISK};${MUSA_SOUNDBANK}"
+    COMPILE_DEFINITIONS "MUSA_ROMDISK_PATH=\"${MUSA_ROMDISK}\";MUSA_SOUNDBANK_PATH=\"${MUSA_SOUNDBANK}\"")
 
 add_executable(musa_dreamcast
     musa-engine/infrastructure/dreamcast/device.cpp
     musa-engine/infrastructure/dreamcast/libc.cpp
+    musa-engine/infrastructure/dreamcast/music.cpp
     musa-engine/frontend/machine/dreamcast/main.cpp
     musa-engine/frontend/machine/dreamcast/romdisk.S)
 target_link_libraries(musa_dreamcast PRIVATE musa_engine)

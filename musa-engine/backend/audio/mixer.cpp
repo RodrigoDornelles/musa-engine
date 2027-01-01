@@ -195,11 +195,14 @@ float Mixer::gain(const std::string& group) const {
 void Mixer::volume(const std::string& group, float value) { volumes_[group] = std::clamp(value, 0.0f, 1.0f); }
 
 Result<void> Mixer::midi(std::span<const std::uint8_t> message) {
+    if (!audible_) return {};
+    if (sink_) {
+        sink_->send(message);
+        return {};
+    }
 #if defined(MUSA_NO_SYNTH)
-    static_cast<void>(message);
     return {};
 #endif
-    if (!audible_) return {};
     auto ready = live();
     if (!ready) return std::unexpected{ready.error()};
     (*ready)->send(message);
@@ -229,6 +232,7 @@ void Mixer::render(std::span<std::int16_t> stereo) {
     const float master = gain("master");
     const float music = master * gain("music") * music_volume_;
     accumulator_.assign(frames * 2, 0);
+    if (sink_) sink_->level(master * gain("midi"));
     if (live_) live_->mix(accumulator_.data(), frames, master * gain("midi"));
     if (music_ && !music_paused_ && song_ && clips_[music_ - 1].midi) song_->mix(accumulator_.data(), frames, music);
     if (stream_.decoder && !music_paused_) {
