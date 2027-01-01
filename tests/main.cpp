@@ -1315,6 +1315,32 @@ void audio_tests() {
         check(!assets::parse_midicsv(line), (std::string{"midi csv rejects "} + line).c_str());
     }
 
+    struct Chip final : audio::SoundSink {
+        std::string calls;
+        bool store(std::uint32_t id, std::span<const std::int16_t>, unsigned) override { return id == 1; }
+        void play(std::uint32_t, const std::string& group, float, float, float, bool, std::size_t) override { calls += "play " + group + ";"; }
+        void adjust(std::uint32_t, float, float, float) override { calls += "adjust;"; }
+        void stop(std::uint32_t) override { calls += "stop;"; }
+        void pause(std::uint32_t, bool) override { calls += "pause;"; }
+        void loop(std::uint32_t, bool) override { calls += "loop;"; }
+        void level(const std::string& group, float) override { calls += "level " + group + ";"; }
+    } chip;
+    audio::Mixer routed;
+    routed.route_sounds(&chip);
+    const auto taken = routed.add(std::vector<std::int16_t>(64, 8000));
+    const auto refused = routed.add(std::vector<std::int16_t>(64, 8000));
+    routed.play(*taken, {});
+    routed.adjust(*taken, 1.0f, 0.0f, 1.0f);
+    routed.pause(*taken, true);
+    routed.loop(*taken, true);
+    routed.stop(*taken);
+    routed.volume("sfx", 0.5f);
+    check(chip.calls == "play sfx;adjust;pause;loop;stop;level sfx;", "a routed sound is handed to the sound chip");
+    std::vector<std::int16_t> silent(64);
+    routed.play(*refused, {});
+    routed.render(silent);
+    check(silent[0] != 0, "a sound the chip refuses is still mixed in software");
+
     audio::Mixer broken;
     check(!broken.configure(false, std::vector<std::uint8_t>(64, 7)).has_value(), "a bad soundfont is reported");
 

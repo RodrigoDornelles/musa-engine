@@ -28,10 +28,12 @@ set_source_files_properties(musa-engine/frontend/machine/dreamcast/romdisk.S PRO
     COMPILE_DEFINITIONS "MUSA_ROMDISK_PATH=\"${MUSA_ROMDISK}\";MUSA_SOUNDBANK_PATH=\"${MUSA_SOUNDBANK}\"")
 
 add_executable(musa_dreamcast
+    musa-engine/infrastructure/dreamcast/aica.cpp
     musa-engine/infrastructure/dreamcast/device.cpp
     musa-engine/infrastructure/dreamcast/libc.cpp
     musa-engine/infrastructure/dreamcast/music.cpp
     musa-engine/infrastructure/dreamcast/shaders.cpp
+    musa-engine/infrastructure/dreamcast/sounds.cpp
     musa-engine/frontend/machine/dreamcast/main.cpp
     musa-engine/frontend/machine/dreamcast/romdisk.S)
 target_link_libraries(musa_dreamcast PRIVATE musa_engine)

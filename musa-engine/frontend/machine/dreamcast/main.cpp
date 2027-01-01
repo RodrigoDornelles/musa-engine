@@ -6,6 +6,7 @@
 #include <string>
 
 #include <kos.h>
+#include <dc/sound/sound.h>
 #include <malloc.h>
 
 #include "musa-engine/common/input/input.hpp"
@@ -15,6 +16,7 @@
 #include "musa-engine/frontend/dev/splash.hpp"
 #include "musa-engine/infrastructure/dreamcast/device.hpp"
 #include "musa-engine/infrastructure/dreamcast/music.hpp"
+#include "musa-engine/infrastructure/dreamcast/sounds.hpp"
 
 KOS_INIT_FLAGS(INIT_DEFAULT);
 
@@ -131,6 +133,7 @@ void* play(void*) {
     net::OfflineSession session;
     snd_stream_init();
     audio::dreamcast::Music music;
+    audio::dreamcast::Sounds sounds;
     const auto bank = music.load(musa_soundbank);
     if (!bank) std::printf("%s\n", bank.error().c_str());
     report_memory("banco de som");
@@ -138,13 +141,14 @@ void* play(void*) {
                                        {.workers = 0, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity,
                                         .width = kWidth, .height = kHeight, .audio_use_fm = manifest->audio_use_fm, .high_quality = false,
                                         .soundfont = manifest->soundfont, .language = "pt-BR", .development = manifest->development, .device = "dreamcast", .wren_memory = manifest->wren_memory,
-                                        .midi = bank ? &music : nullptr, .core_options = manifest->core_options});
+                                        .midi = bank ? &music : nullptr, .sounds = &sounds, .core_options = manifest->core_options});
     if (!runtime) {
         fail(runtime.error());
         return nullptr;
     }
 
     report_memory("jogo aberto");
+    std::printf("musa: ram de som livre %u KB\n", unsigned(snd_mem_available() / 1024));
     playing = runtime->get();
     const snd_stream_hnd_t stream = snd_stream_alloc(mix, SND_STREAM_BUFFER_MAX);
     snd_stream_start(stream, kSampleRate, 1);
@@ -168,6 +172,7 @@ void* play(void*) {
         last = now;
         if (now - played >= kMusicMicros) {
             music.update(static_cast<float>(now - played) / 1000000.0f);
+            sounds.update(static_cast<float>(now - played) / 1000000.0f);
             played = now;
         }
         const std::int64_t due = (pending + kStepMicros / 2) / kStepMicros;

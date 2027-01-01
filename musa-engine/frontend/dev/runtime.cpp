@@ -103,6 +103,7 @@ Result<std::unique_ptr<Runtime::Instance>> Runtime::build() const {
     instance->host.core_options = &options_.core_options;
     instance->host.vm_limit = options_.wren_memory;
     instance->host.audio.route_midi(options_.midi);
+    instance->host.audio.route_sounds(options_.sounds);
     instance->host.translations.set_system(options_.language);
     if (instance_) instance->host.translations.force(instance_->host.translations.forced());
     instance->host.loader = std::make_unique<Loader>(options_.workers);

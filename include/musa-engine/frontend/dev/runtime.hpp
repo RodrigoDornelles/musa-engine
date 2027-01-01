@@ -40,6 +40,7 @@ public:
         std::string device = "desktop";
         std::size_t wren_memory = 0;
         audio::MidiSink* midi = nullptr;
+        audio::SoundSink* sounds = nullptr;
         std::map<std::string, std::string> core_options{};
     };
 

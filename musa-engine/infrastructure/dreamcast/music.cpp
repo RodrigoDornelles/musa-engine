@@ -1,4 +1,5 @@
 #include "musa-engine/infrastructure/dreamcast/music.hpp"
+#include "musa-engine/infrastructure/dreamcast/aica.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -38,19 +39,6 @@ struct Reader {
         return value;
     }
 };
-
-void command(int chip, std::uint32_t what, int frequency, int volume, int pan) {
-    AICA_CMDSTR_CHANNEL(packet, header, channel);
-    std::memset(packet, 0, sizeof packet);
-    header->cmd = AICA_CMD_CHAN;
-    header->size = AICA_CMDSTR_CHANNEL_SIZE;
-    header->cmd_id = static_cast<unsigned long>(chip);
-    channel->cmd = what;
-    channel->freq = static_cast<unsigned long>(frequency);
-    channel->vol = static_cast<unsigned long>(volume);
-    channel->pan = static_cast<unsigned long>(pan);
-    snd_sh4_to_aica(packet, header->size);
-}
 
 }
 
@@ -304,7 +292,7 @@ void Music::update(float seconds) {
         voice.frequency = frequency;
         voice.volume = volume;
         voice.pan = pan;
-        command(voice.chip, AICA_CH_CMD_UPDATE | changed, frequency, volume, pan);
+        update_channel(voice.chip, changed, frequency, volume, pan);
     }
 }
 
