@@ -6,6 +6,7 @@
 
 #include <kos.h>
 #include <dc/matrix.h>
+#include <dc/sq.h>
 
 namespace musa::graphics::dreamcast {
 
@@ -58,6 +59,31 @@ std::vector<std::uint32_t> twiddle_axis(std::size_t length, std::size_t other, u
         offsets[value] = offset | static_cast<std::uint32_t>(value >> bit) << (2 * bit);
     }
     return offsets;
+}
+
+void store_rows(std::uint32_t* queue, const std::uint32_t* source, std::size_t stride, int width, const std::uint32_t* across, std::uint32_t row_offset) {
+    const std::uint32_t* first = source;
+    const std::uint32_t* second = first + stride;
+    const std::uint32_t* third = second + stride;
+    const std::uint32_t* fourth = third + stride;
+    for (int x = 0; x < width; x += 4, first += 2, second += 2, third += 2, fourth += 2) {
+        if ((x & 15) == 0) {
+            dcache_pref_block(first + 8);
+            dcache_pref_block(second + 8);
+            dcache_pref_block(third + 8);
+            dcache_pref_block(fourth + 8);
+        }
+        std::uint32_t* block = queue + ((across[x] | row_offset) >> 1);
+        for (int half = 0; half < 2; ++half) {
+            const std::uint32_t a = first[half], b = second[half], c = third[half], d = fourth[half];
+            std::uint32_t* out = block + half * 4;
+            out[0] = (a & 0xffffu) | (b << 16);
+            out[1] = (a >> 16) | (b & 0xffff0000u);
+            out[2] = (c & 0xffffu) | (d << 16);
+            out[3] = (c >> 16) | (d & 0xffff0000u);
+        }
+        sq_flush(block);
+    }
 }
 
 std::uint16_t texel(const assets::TextureData& data, std::size_t index) {
@@ -134,18 +160,21 @@ bool Device::upload(Texture& texture, const assets::TextureData& data) {
     const bool direct = data.format == assets::PixelFormat::Rgb565 && width == data.width && height == data.height;
     if (direct && (fresh || texture.revision != data.revision)) {
         const bool known = !fresh && texture.shown.size() == data.bytes.size();
-        const std::size_t pair = static_cast<std::size_t>(width) * 4;
-        auto* words = static_cast<std::uint32_t*>(texture.data);
-        const auto* source = reinterpret_cast<const std::uint16_t*>(data.bytes.data());
+        const std::size_t quad = static_cast<std::size_t>(width) * 8;
+        const std::size_t stride = static_cast<std::size_t>(width) / 2;
+        const auto* source = reinterpret_cast<const std::uint32_t*>(data.bytes.data());
+        const std::uintptr_t direct_path = (reinterpret_cast<std::uintptr_t>(texture.data) & 0xffffffu) | PVR_TA_TEX_MEM;
         if (data.revision && !known) texture.shown.assign(data.bytes.size(), 0);
-        for (int y = 0; y < height; y += 2) {
-            const std::uint16_t* upper = source + static_cast<std::size_t>(y) * width;
-            const std::uint16_t* lower = upper + width;
+        std::uint32_t* queue = nullptr;
+        for (int y = 0; y < height; y += 4) {
+            const std::uint32_t* rows = source + static_cast<std::size_t>(y) * stride;
             std::uint8_t* kept = data.revision ? texture.shown.data() + static_cast<std::size_t>(y) * width * 2 : nullptr;
-            if (known && kept && std::memcmp(kept, upper, pair) == 0) continue;
-            for (int x = 0; x < width; ++x) words[(across[x] | down[y]) >> 1] = upper[x] | static_cast<std::uint32_t>(lower[x]) << 16;
-            if (kept) std::memcpy(kept, upper, pair);
+            if (known && kept && std::memcmp(kept, rows, quad) == 0) continue;
+            if (!queue) queue = sq_lock(reinterpret_cast<void*>(direct_path));
+            store_rows(queue, rows, stride, width, across.data(), down[y]);
+            if (kept) std::memcpy(kept, rows, quad);
         }
+        if (queue) sq_unlock();
     } else if (fresh || texture.revision != data.revision || texture.updates > data.updates.size() || width != data.width || height != data.height) {
         write(0, height);
     } else {
