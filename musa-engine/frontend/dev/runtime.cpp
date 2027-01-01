@@ -1,5 +1,6 @@
 #include "musa-engine/frontend/dev/runtime.hpp"
 
+#include <charconv>
 #include <algorithm>
 #include <cstring>
 
@@ -74,6 +75,15 @@ Runtime::Runtime(std::filesystem::path root, std::filesystem::path script, net::
 
 Runtime::~Runtime() = default;
 
+std::optional<unsigned> Runtime::frameskip() const {
+    const auto found = options_.core_options.find("musa-frameskip");
+    if (found == options_.core_options.end()) return std::nullopt;
+    unsigned value = 0;
+    const auto& text = found->second;
+    if (std::from_chars(text.data(), text.data() + text.size(), value).ec != std::errc{}) return std::nullopt;
+    return std::min(value, 3u);
+}
+
 bool Runtime::quit_requested() const { return instance_ && instance_->host.quit_requested; }
 
 Result<std::unique_ptr<Runtime::Instance>> Runtime::build() const {
@@ -90,6 +100,7 @@ Result<std::unique_ptr<Runtime::Instance>> Runtime::build() const {
     instance->scene.height = options_.height;
     instance->host.high_quality = options_.high_quality;
     instance->host.device = options_.device;
+    instance->host.core_options = &options_.core_options;
     instance->host.vm_limit = options_.wren_memory;
     instance->host.audio.route_midi(options_.midi);
     instance->host.translations.set_system(options_.language);
@@ -226,7 +237,7 @@ Result<void> Runtime::save(std::span<std::uint8_t> out) {
     if (!blob) return std::unexpected{blob.error()};
     const std::size_t payload = sizeof(NativeBlock) + blob->bytes.size();
     if (sizeof(Header) + payload > out.size() || blob->bytes.size() > i.vm->capacity()) {
-        return failure("state needs " + std::to_string(blob->bytes.size()) + " bytes, capacity is " + std::to_string(i.vm->capacity()));
+        return failure("state needs " + std::to_string(blob->bytes.size()) + " bytes, state-size is " + std::to_string(i.vm->capacity()));
     }
     std::memset(out.data(), 0, out.size());
     const Header header{kMagic, kVersion, blob->signature, static_cast<std::uint32_t>(payload), 0};

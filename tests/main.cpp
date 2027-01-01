@@ -397,15 +397,27 @@ void scene_tests() {
     auto env = musa::game::load_manifest(dir / "env" / "musa.toml");
     check(env && env->development && !em->development, "musa-environment selects development");
 
-    write_file(dir / "musa_class" / "musa.toml", "[musa.options]\nscene=\"scene/main.wren:Main\"\n[memory]\nwren=\"8m\"\n");
+    write_file(dir / "musa_class" / "musa.toml", "[musa.options]\nscene=\"scene/main.wren:Main\"\n[memory]\narena-wren=\"8MB\"\n");
     write_file(dir / "musa_class" / "scene" / "main.wren", "class Main is Scene {\n  construct new() {}\n  setup() {\n    Engine.log(\"device=%(Musa.deviceName)\")\n    Engine.log(\"memory=%(Musa.usedVmMemory > 0 && Musa.freeVmMemory > 0 && Musa.usedVmMemory + Musa.freeVmMemory <= Musa.totalVmMemory + 1024)\")\n  }\n}\n");
     {
         auto mm = musa::game::load_manifest(dir / "musa_class" / "musa.toml");
-        check(mm && mm->wren_memory == 8u * 1024 * 1024, "memory wren reads megabytes");
+        check(mm && mm->wren_memory == 8u * 1024 * 1024, "memory arena-wren reads megabytes");
+        write_file(dir / "big" / "musa.toml", "[musa.options]\nscene=\"scene/main.wren:Main\"\n[memory]\narena-wren=\"33MB\"\n");
+        const auto big = musa::game::load_manifest(dir / "big" / "musa.toml");
+        check(!big && big.error().find("between 1MB and 32MB") != std::string::npos, "memory arena-wren above 32MB fails");
         std::vector<std::string> out;
         auto mr = musa::game::Runtime::open(mm->root, mm->script, session, [&](std::string_view line) { out.emplace_back(line); }, {.workers = 0, .scene_module = mm->scene_module, .scene_class = mm->scene_class, .device = "retroarch", .wren_memory = mm->wren_memory});
         check(mr.has_value() && has_log(out, "device=retroarch"), "Musa.deviceName names the host");
         check(has_log(out, "memory=true"), "Musa reports the vm memory");
+    }
+
+    write_file(dir / "skip" / "musa.toml", "[musa.options]\nscene=\"scene/main.wren:Main\"\n");
+    write_file(dir / "skip" / "scene" / "main.wren", "class Main is Scene {\n  construct new() {}\n  setup() {\n    Engine.log(\"before=%(Musa.coreOption[\"musa-frameskip\"])\")\n    Musa.coreOption[\"musa-frameskip\"] = 1\n    Engine.log(\"after=%(Musa.coreOption[\"musa-frameskip\"])\")\n  }\n}\n");
+    {
+        auto sm = musa::game::load_manifest(dir / "skip" / "musa.toml");
+        std::vector<std::string> out;
+        auto sr = musa::game::Runtime::open(sm->root, sm->script, session, [&](std::string_view line) { out.emplace_back(line); }, {.workers = 0, .scene_module = sm->scene_module, .scene_class = sm->scene_class});
+        check(sr.has_value() && !has_log(out, "before=1") && has_log(out, "after=1") && (*sr)->frameskip() == 1u, "Musa.coreOption sets the frameskip");
     }
 
     auto order_of = [&](const std::string& name, const std::vector<std::pair<std::string, std::string>>& files, const std::string& main_body) {
@@ -496,13 +508,13 @@ void scene_tests() {
     auto cap_open = [&](const musa::Result<musa::game::Manifest>& m) {
         return musa::game::Runtime::open(m->root, m->script, session, [](std::string_view) {}, {.workers = 0, .scene_module = m->scene_module, .scene_class = m->scene_class, .capacity = m->capacity});
     };
-    auto c4 = cap_game("cap4", "capacity=4096\n", "", "");
-    auto c64 = cap_game("cap64", "capacity=64k\n", "", "");
-    auto c64u = cap_game("cap64u", "capacity=64K\n", "", "");
+    auto c4 = cap_game("cap4", "[memory]\nstate-size=4096\n", "", "");
+    auto c64 = cap_game("cap64", "[memory]\nstate-size=\"64KB\"\n", "", "");
+    auto c64u = cap_game("cap64u", "[memory]\nstate-size=64K\n", "", "");
     check(c4 && c4->capacity == 4096 && c64 && c64->capacity == 65536 && c64u && c64u->capacity == 65536, "manifest reads capacity in bytes and with k suffix");
     for (const char* bad : {"abc", "0", "-5", "k", "12x"}) {
-        auto bm2 = cap_game("capbad", std::string{"capacity="} + bad + "\n", "", "");
-        check(!bm2 && bm2.error().find("musa.toml: capacity must be a positive size in bytes (e.g. 4096 or 64k)") != std::string::npos, "invalid capacity is rejected with a clear error");
+        auto bm2 = cap_game("capbad", std::string{"[memory]\nstate-size="} + bad + "\n", "", "");
+        check(!bm2 && bm2.error().find("musa.toml: memory state-size must be a positive size") != std::string::npos, "invalid capacity is rejected with a clear error");
     }
     auto base = cap_game("capnone", "", "", "");
     auto base_run = cap_open(base);
@@ -510,16 +522,18 @@ void scene_tests() {
     auto legacy_run = cap_open(cap_game("caplegacy", "", "Game.capacity = 128\n", ""));
     check(base && base->capacity == 0 && base_run && toml_run, "capacity games open");
     check(!legacy_run, "script Game.capacity= no longer exists");
+    const auto moved = cap_game("capmoved", "capacity=64\n", "", "");
+    check(!moved && moved.error().find("[memory] state-size") != std::string::npos, "old capacity key points to state-size");
     if (base_run && toml_run) {
         const std::size_t fixed = (*base_run)->state_size() - 16384;
         check(fixed + 4096 == (*toml_run)->state_size(), "toml capacity sets the state size");
     }
-    auto big = cap_open(cap_game("capbig", "capacity=64\n", "", "  save() { \"0123456789012345678901234567890123456789012345678901234567890123456789\" }\n"));
+    auto big = cap_open(cap_game("capbig", "[memory]\nstate-size=64\n", "", "  save() { \"0123456789012345678901234567890123456789012345678901234567890123456789\" }\n"));
     check(big.has_value(), "small capacity game opens");
     if (big) {
         std::vector<std::uint8_t> out((*big)->state_size());
         auto saved = (*big)->save(out);
-        check(!saved && saved.error().find("capacity is 64") != std::string::npos && saved.error().find("state needs") != std::string::npos, "state larger than capacity fails with a clear message");
+        check(!saved && saved.error().find("state-size is 64") != std::string::npos && saved.error().find("state needs") != std::string::npos, "state larger than capacity fails with a clear message");
         if (!saved) std::printf("     %s\n", saved.error().c_str());
     }
     const auto paper = musa::game::load_manifest(std::string{MUSA_GAMES_DIR} + "/paper-plane/musa.toml");
@@ -763,7 +777,7 @@ void physics_tests() {
     const std::filesystem::path dir = std::filesystem::temp_directory_path() / "musa_physics_tests";
     std::filesystem::remove_all(dir);
     FakeSession session;
-    const std::string toml = "[musa.options]\nscene=\"scene/main.wren:Main\"\ncapacity=\"64k\"\n";
+    const std::string toml = "[musa.options]\nscene=\"scene/main.wren:Main\"\n[memory]\nstate-size=\"64k\"\n";
     for (const auto& [name, script] : {std::pair{std::string{"bowling"}, bowling_script()}, std::pair{std::string{"mixed"}, physics_script()}}) {
         write_file(dir / name / "musa.toml", toml);
         write_file(dir / name / "scene" / "main.wren", script);

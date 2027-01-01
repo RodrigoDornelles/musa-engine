@@ -48,6 +48,7 @@ include(cmake/ode.cmake)
 file(GLOB MUSA_SHADERS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/musa-assets/shaders/*.glsl")
 musa_embed(musa_shaders ${MUSA_SHADERS})
 musa_embed(musa_wren "${CMAKE_SOURCE_DIR}/musa-assets/wren/musa.wren" "${CMAKE_SOURCE_DIR}/musa-assets/wren/audio.wren" "${CMAKE_SOURCE_DIR}/musa-assets/wren/random.wren" "${CMAKE_SOURCE_DIR}/musa-assets/wren/physics.wren" "${CMAKE_SOURCE_DIR}/musa-assets/wren/canvas.wren")
+musa_embed(musa_splash "${CMAKE_SOURCE_DIR}/musa-assets/images/musa-logo.pbm")
 musa_embed(musa_fonts "${NOTO_SANS_DIR}/NotoSans-Regular-ASCII.ttf")
 
 add_library(musa_engine STATIC ${MUSA_ENGINE_SOURCES} ${MUSA_EMBEDDED})

@@ -1,5 +1,7 @@
 #include "common.hpp"
 
+#include "musa-engine/frontend/dev/splash.hpp"
+
 namespace musa::script {
 
 namespace {
@@ -148,20 +150,10 @@ void draw_rect(WrenVM* vm) {
     Vec4 color;
     if (!require_number(vm, 1, x) || !require_number(vm, 2, y) || !require_number(vm, 3, width) || !require_number(vm, 4, height) || !require_color(vm, 5, color)) return;
     if (!(std::abs(x) < 100000.0 && std::abs(y) < 100000.0 && width > 0 && width < 100000.0 && height > 0 && height < 100000.0)) return;
-    graphics::Scene& scene = vm_of(vm).host().scene;
-    assets::MeshData mesh = scene.borrow();
-    const float left = static_cast<float>(x / scene.width * 2.0 - 1.0), right = static_cast<float>((x + width) / scene.width * 2.0 - 1.0);
-    const float top = static_cast<float>(1.0 - y / scene.height * 2.0), bottom = static_cast<float>(1.0 - (y + height) / scene.height * 2.0);
-    const float xs[4] = {left, right, right, left}, ys[4] = {top, top, bottom, bottom};
-    for (int i = 0; i < 4; ++i) mesh.vertices.push_back(assets::make_vertex({xs[i], ys[i], 0}, {0, 1, 0}, 0, 0, color));
-    for (std::uint16_t k : {0, 1, 2, 0, 2, 3}) mesh.indices.push_back(k);
-    scene.transients.push_back(std::move(mesh));
-    graphics::DrawCommand command;
-    command.transient = static_cast<std::uint32_t>(scene.transients.size());
-    command.blend = true;
-    command.shader = assets::kShaderHud;
-    scene.commands.push_back(command);
+    game::hud_rect(vm_of(vm).host().scene, x, y, width, height, color);
 }
+
+void draw_splash(WrenVM* vm) { game::draw_splash(vm_of(vm).host().scene); }
 
 void draw_clear(WrenVM* vm) {
     Vec4 color;
@@ -270,6 +262,7 @@ void register_draw(Table& table) {
         table.add(true, "Draw", "clear_(_)", draw_clear);
         table.add(true, "Draw", "light_(_,_,_)", draw_light);
         table.add(true, "Draw", "bounce_(_)", draw_bounce);
+        table.add(true, "Musa", "drawSplash()", draw_splash);
         table.add(true, "Draw", "shadowModel_(_,_,_,_,_)", draw_shadow_model);
         table.add(true, "Draw", "shadow_(_,_,_)", draw_shadow);
         table.add(true, "Draw", "shadow_(_,_,_,_)", draw_shadow_lifted);

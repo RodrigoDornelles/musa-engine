@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+#include <map>
 #include <chrono>
 #include <filesystem>
 #include <functional>
@@ -38,6 +40,7 @@ public:
         std::string device = "desktop";
         std::size_t wren_memory = 0;
         audio::MidiSink* midi = nullptr;
+        std::map<std::string, std::string> core_options{};
     };
 
     static Result<std::unique_ptr<Runtime>> open(std::filesystem::path root, std::filesystem::path script, net::Session& session, Log log, Options options);
@@ -53,6 +56,7 @@ public:
     const assets::Library& library() const;
     bool faulted() const { return faulted_; }
     bool quit_requested() const;
+    std::optional<unsigned> frameskip() const;
 
     std::size_t state_size() const;
     Result<void> save(std::span<std::uint8_t> out);
@@ -79,7 +83,7 @@ private:
     std::unique_ptr<Instance> instance_;
     std::filesystem::file_time_type loaded_at_;
     bool faulted_ = false;
-    Options options_;
+    mutable Options options_;
     std::shared_ptr<std::vector<std::string>> recent_;
     std::string error_;
 };

@@ -55,6 +55,8 @@ struct Core {
     bool filter_forced = false;
     bool metrics = false;
     bool metrics_forced = false;
+    unsigned frameskip = 0;
+    unsigned skipped = 0;
     graphics::Target::Filter filter = graphics::Target::Filter::Bilinear;
     std::size_t state_size = 0;
     MouseTracker mouse;
@@ -90,6 +92,8 @@ void refresh_options() {
         retro_variable variable{"musa-metrics", nullptr};
         core->metrics = environment && environment(RETRO_ENVIRONMENT_GET_VARIABLE, &variable) && variable.value && std::strcmp(variable.value, "enabled") == 0;
     }
+    retro_variable skip{"musa-frameskip", nullptr};
+    core->frameskip = environment && environment(RETRO_ENVIRONMENT_GET_VARIABLE, &skip) && skip.value ? static_cast<unsigned>(std::clamp(std::atoi(skip.value), 0, 3)) : 0;
     if (!core->filter_forced) {
         retro_variable variable{"musa-filter", nullptr};
         if (environment && environment(RETRO_ENVIRONMENT_GET_VARIABLE, &variable) && variable.value) {
@@ -213,7 +217,7 @@ RETRO_API unsigned retro_api_version() { return RETRO_API_VERSION; }
 
 RETRO_API void retro_set_environment(retro_environment_t callback) {
     environment = callback;
-    static const retro_variable variables[] = {{"musa-hot-reload", "Hot reload the game script; disabled|enabled"}, {"musa-filter", "Scaling filter; bilinear|nearest"}, {"musa-metrics", "Show frame metrics; disabled|enabled"}, {"musa-quality", "Graphics quality (on load); auto|low|high"}, {nullptr, nullptr}};
+    static const retro_variable variables[] = {{"musa-hot-reload", "Hot reload the game script; disabled|enabled"}, {"musa-filter", "Scaling filter; bilinear|nearest"}, {"musa-metrics", "Show frame metrics; disabled|enabled"}, {"musa-quality", "Graphics quality (on load); auto|low|high"}, {"musa-frameskip", "Skipped frames between draws; 0|1|2|3"}, {nullptr, nullptr}};
     environment(RETRO_ENVIRONMENT_SET_VARIABLES, const_cast<retro_variable*>(variables));
     bool no_content = false;
     environment(RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME, &no_content);
@@ -291,7 +295,7 @@ RETRO_API bool retro_load_game(const retro_game_info* game) {
     fresh->hot_reload_forced = manifest->core_options.contains("musa-hot-reload");
     fresh->session = std::make_unique<libretro::RoomsSession>(environment, fresh->game_name);
     const bool high_quality = wants_high_quality(manifest->core_options);
-    auto runtime = game::Runtime::open(manifest->root, manifest->script, *fresh->session, [](std::string_view line) { log(RETRO_LOG_INFO, std::string{line}); }, {.workers = manifest->workers, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity, .width = static_cast<int>(manifest->width), .height = static_cast<int>(manifest->height), .audio_use_fm = manifest->audio_use_fm, .high_quality = high_quality, .soundfont = manifest->soundfont, .language = system_language(),  .development = manifest->development, .device = kDevice, .wren_memory = manifest->wren_memory});
+    auto runtime = game::Runtime::open(manifest->root, manifest->script, *fresh->session, [](std::string_view line) { log(RETRO_LOG_INFO, std::string{line}); }, {.workers = manifest->workers, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity, .width = static_cast<int>(manifest->width), .height = static_cast<int>(manifest->height), .audio_use_fm = manifest->audio_use_fm, .high_quality = high_quality, .soundfont = manifest->soundfont, .language = system_language(),  .development = manifest->development, .device = kDevice, .wren_memory = manifest->wren_memory, .core_options = manifest->core_options});
     if (!runtime) {
         log(RETRO_LOG_ERROR, runtime.error());
         return false;
@@ -438,6 +442,12 @@ RETRO_API void retro_run() {
     }
 
     if (!output_enabled(kVideoOutput)) return;
+    if (core->skipped < core->runtime->frameskip().value_or(core->frameskip)) {
+        ++core->skipped;
+        video_refresh(nullptr, core->width, core->height, 0);
+        return;
+    }
+    core->skipped = 0;
     const auto t1 = Clock::now();
     core->runtime->draw();
     if (core->metrics) core->runtime->overlay(metrics.text);

@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <memory>
 #include <new>
+#include <optional>
 #include <string>
 
 #include <kos.h>
@@ -11,6 +12,7 @@
 #include "musa-engine/core/net/session.hpp"
 #include "musa-engine/frontend/dev/manifest.hpp"
 #include "musa-engine/frontend/dev/runtime.hpp"
+#include "musa-engine/frontend/dev/splash.hpp"
 #include "musa-engine/infrastructure/dreamcast/device.hpp"
 #include "musa-engine/infrastructure/dreamcast/music.hpp"
 
@@ -27,16 +29,29 @@ constexpr int kWidth = 640;
 constexpr int kHeight = 480;
 constexpr int kSampleRate = 44100;
 constexpr std::size_t kStack = 512 * 1024;
-constexpr std::size_t kWrenMemory = 6 * 1024 * 1024;
+constexpr std::int64_t kStepMicros = 16667;
+constexpr std::int64_t kMaxSteps = 4;
+constexpr std::uint64_t kMusicMicros = 8000;
 
 game::Runtime* playing = nullptr;
 
 void show(const std::string& text) {
     std::printf("%s\n", text.c_str());
+    vid_clear(0, 0, 0);
     std::size_t line = 0;
     for (std::size_t at = 0; at < text.size() && line < 16; at += 48, ++line) {
         bfont_draw_str(vram_s + (40 + line * 24) * kWidth + 32, kWidth, true, text.substr(at, 48).c_str());
     }
+}
+
+void boot_frame(graphics::dreamcast::Device& device) {
+    graphics::Scene scene;
+    scene.width = kWidth;
+    scene.height = kHeight;
+    scene.clear = math::Vec4{0.0f, 0.0f, 0.0f, 1.0f};
+    game::draw_splash(scene);
+    const assets::Library library;
+    for (int buffer = 0; buffer < 2; ++buffer) device.render(scene, library, {0, kWidth, kHeight});
 }
 
 void report_memory(const char* stage) {
@@ -95,12 +110,20 @@ void* mix(snd_stream_hnd_t, int requested, int* received) {
 }
 
 void* play(void*) {
-    show("musa: carregando...");
+    std::printf("musa: carregando...\n");
+    std::optional<graphics::dreamcast::Device> device;
+    device.emplace();
+    boot_frame(*device);
+    const auto fail = [&](const std::string& message) {
+        device.reset();
+        vid_set_mode(DM_640x480, PM_RGB565);
+        show(message);
+    };
     fs_romdisk_mount("/rd", musa_romdisk, 0);
 
     auto manifest = game::load_manifest("/rd/musa.toml");
     if (!manifest) {
-        show(manifest.error());
+        fail(manifest.error());
         return nullptr;
     }
     if (manifest->development) std::set_new_handler(out_of_memory);
@@ -114,16 +137,14 @@ void* play(void*) {
     auto runtime = game::Runtime::open(manifest->root, manifest->script, session, [](std::string_view line) { std::printf("%.*s\n", static_cast<int>(line.size()), line.data()); },
                                        {.workers = 0, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity,
                                         .width = kWidth, .height = kHeight, .audio_use_fm = manifest->audio_use_fm, .high_quality = false,
-                                        .soundfont = manifest->soundfont, .language = "pt-BR", .development = manifest->development, .device = "dreamcast", .wren_memory = manifest->wren_memory ? manifest->wren_memory : kWrenMemory,
-                                        .midi = bank ? &music : nullptr});
+                                        .soundfont = manifest->soundfont, .language = "pt-BR", .development = manifest->development, .device = "dreamcast", .wren_memory = manifest->wren_memory,
+                                        .midi = bank ? &music : nullptr, .core_options = manifest->core_options});
     if (!runtime) {
-        show(runtime.error());
+        fail(runtime.error());
         return nullptr;
     }
 
     report_memory("jogo aberto");
-    graphics::dreamcast::Device device;
-    report_memory("pvr iniciado");
     playing = runtime->get();
     const snd_stream_hnd_t stream = snd_stream_alloc(mix, SND_STREAM_BUFFER_MAX);
     snd_stream_start(stream, kSampleRate, 1);
@@ -131,7 +152,7 @@ void* play(void*) {
     std::uint64_t last = timer_us_gettime64();
     std::uint64_t window = last;
     unsigned frames = 0;
-    char status[160] = "medindo";
+    char status[160] = "";
     std::uint64_t spent[4] = {};
     unsigned updates = 0;
     const auto timed = [&](int slot, auto&& work) {
@@ -139,11 +160,25 @@ void* play(void*) {
         work();
         spent[slot] += timer_us_gettime64() - from;
     };
+    std::uint64_t played = last;
+    std::int64_t pending = 0;
     while (!playing->quit_requested()) {
         const std::uint64_t now = timer_us_gettime64();
-        const unsigned steps = static_cast<unsigned>(std::clamp((now - last + 8333) / 16666, std::uint64_t{1}, std::uint64_t{4}));
-        music.update(static_cast<float>(now - last) / 1000000.0f);
+        pending += static_cast<std::int64_t>(now - last);
         last = now;
+        if (now - played >= kMusicMicros) {
+            music.update(static_cast<float>(now - played) / 1000000.0f);
+            played = now;
+        }
+        const std::int64_t due = (pending + kStepMicros / 2) / kStepMicros;
+        if (due < static_cast<std::int64_t>(playing->frameskip().value_or(0)) + 1) {
+            timed(3, [&] { snd_stream_poll(stream); });
+            thd_sleep(1);
+            continue;
+        }
+        const unsigned steps = static_cast<unsigned>(std::min(due, kMaxSteps));
+        pending -= steps * kStepMicros;
+        if (pending > kStepMicros) pending = 0;
 
         InputFrame input;
         for (unsigned port = 0; port < kMaxPlayers; ++port) input.pads[port] = read_pad(static_cast<int>(port));
@@ -155,9 +190,9 @@ void* play(void*) {
 
         timed(1, [&] { playing->draw(); });
         playing->overlay(status);
-        timed(2, [&] { device.render(playing->scene(), playing->library(), {0, kWidth, kHeight}); });
+        timed(2, [&] { device->render(playing->scene(), playing->library(), {0, kWidth, kHeight}); });
         timed(3, [&] { snd_stream_poll(stream); });
-        for (const std::string& error : device.take_errors()) std::printf("%s\n", error.c_str());
+        for (const std::string& error : device->take_errors()) std::printf("%s\n", error.c_str());
 
         static bool first = true;
         if (first) report_memory("primeiro quadro");
@@ -166,7 +201,7 @@ void* play(void*) {
         if (now - window >= 1000000) {
             const struct mallinfo memory = mallinfo();
             std::snprintf(status, sizeof status, "%.1f fps  %u tris  ram %u KB  vram livre %u KB  notas %u\nms/quadro: update %u (x%u) draw %u render %u audio %u", static_cast<double>(frames) * 1000000.0 / static_cast<double>(now - window),
-                          static_cast<unsigned>(device.stats().triangles), static_cast<unsigned>(memory.uordblks / 1024), static_cast<unsigned>(pvr_mem_available() / 1024), music.playing(),
+                          static_cast<unsigned>(device->stats().triangles), static_cast<unsigned>(memory.uordblks / 1024), static_cast<unsigned>(pvr_mem_available() / 1024), music.playing(),
                           static_cast<unsigned>(spent[0] / 1000 / frames), updates / frames, static_cast<unsigned>(spent[1] / 1000 / frames),
                           static_cast<unsigned>(spent[2] / 1000 / frames), static_cast<unsigned>(spent[3] / 1000 / frames));
             std::printf("%s\n", status);

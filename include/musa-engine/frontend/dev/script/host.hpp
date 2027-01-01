@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -54,6 +55,7 @@ struct Host {
     std::vector<std::uint32_t> physics_generations;
     bool high_quality = true;
     std::string device;
+    std::map<std::string, std::string>* core_options = nullptr;
     std::size_t vm_limit = 0;
     std::size_t vm_used = 0;
     bool quit_requested = false;

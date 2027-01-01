@@ -1,6 +1,8 @@
 [musa.options]
 scene="scene/title.wren:TitleScene"
-capacity=65536
+
+[memory]
+state-size="64KB"
 
 [core.options]
 musa-resolution="1280x720"

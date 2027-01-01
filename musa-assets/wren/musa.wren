@@ -689,8 +689,15 @@ class Font {
   lineHeight { Font.lineHeight_(_id) }
 }
 
+class CoreOption {
+  foreign static [name]
+  foreign static [name]=(value)
+}
+
 class Musa {
+  static coreOption { CoreOption }
   foreign static deviceName
+  foreign static drawSplash()
   foreign static totalVmMemory
   foreign static usedVmMemory
   foreign static freeVmMemory

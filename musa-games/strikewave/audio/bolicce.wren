@@ -16,6 +16,8 @@ class BolicceAudio {
     duck_(127)
   }
 
+  static ambient(on) { Audio.setChannel("room", "volume", on ? 6 : 0) }
+
   static pan_(x) { (x * 1.2).clamp(-0.7, 0.7) }
 
   static rack_() {
