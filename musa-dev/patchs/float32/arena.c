@@ -217,8 +217,74 @@ static void* defaultReallocate(void* ptr, size_t newSize, void* _)
   void* result = vm->config.reallocateFn(memory, newSize, vm->config.userData);
   if (result == NULL && newSize > 0)
   {
+    wrenSweep(vm, INT32_MAX);
+    result = vm->config.reallocateFn(memory, newSize, vm->config.userData);
+  }
+  if (result == NULL && newSize > 0)
+  {
     wrenCollectGarbage(vm);
+    wrenSweep(vm, INT32_MAX);
     result = vm->config.reallocateFn(memory, newSize, vm->config.userData);
   }
   return result;
+/* @endpatch */
+/**
+ * @patch src/vm/wren_vm.h 71-71
+ *
+ * Where the unfinished sweep goes on.
+ */
+  Obj* first;
+  Obj** sweep;
+/* @endpatch */
+/**
+ * @patch src/vm/wren_vm.c 125-126
+ *
+ * Sweeping is most of a collection, so it is spread over the allocations that
+ * follow. A new collection first finishes the previous sweep.
+ */
+static void wrenSweep(WrenVM* vm, int32_t budget)
+{
+  while (vm->sweep != NULL && budget-- > 0)
+  {
+    Obj* obj = *vm->sweep;
+    if (obj == NULL) vm->sweep = NULL;
+    else if (obj->isDark)
+    {
+      obj->isDark = false;
+      vm->sweep = &obj->next;
+    }
+    else
+    {
+      *vm->sweep = obj->next;
+      wrenFreeObj(vm, obj);
+    }
+  }
+}
+
+void wrenCollectGarbage(WrenVM* vm)
+{
+  wrenSweep(vm, INT32_MAX);
+/* @endpatch */
+/**
+ * @patch src/vm/wren_vm.c 175-193
+ *
+ * New objects go before the head, so the sweep starts after the first survivor.
+ */
+  while (vm->first != NULL && !vm->first->isDark)
+  {
+    Obj* unreached = vm->first;
+    vm->first = unreached->next;
+    wrenFreeObj(vm, unreached);
+  }
+  if (vm->first != NULL)
+  {
+    vm->first->isDark = false;
+    vm->sweep = &vm->first->next;
+  }
+/* @endpatch */
+/**
+ * @patch src/vm/wren_vm.c 233-233
+ */
+  if (newSize > 0) wrenSweep(vm, 8);
+  if (newSize > 0 && vm->bytesAllocated > vm->nextGC) wrenCollectGarbage(vm);
 /* @endpatch */
