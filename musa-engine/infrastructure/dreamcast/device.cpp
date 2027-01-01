@@ -5,6 +5,8 @@
 #include <cstring>
 
 #include <kos.h>
+#include <dc/fmath_base.h>
+#include <dc/matrix.h>
 
 namespace musa::graphics::dreamcast {
 
@@ -15,14 +17,24 @@ constexpr std::size_t kVertexBudget = kVertexBuffer / sizeof(pvr_vertex_t) - 204
 constexpr float kOverlayDepth = 100.0f;
 constexpr int kMaxTexture = 1024;
 
-math::Vec4 transform(const math::Mat4& m, float x, float y, float z, float w) {
-    return math::Vec4{(m.columns[0] * math::splat(x) + m.columns[1] * math::splat(y)) + (m.columns[2] * math::splat(z) + m.columns[3] * math::splat(w))};
+void load(const math::Mat4& matrix) {
+    alignas(32) static matrix_t internal;
+    std::memcpy(&internal, &matrix.columns, sizeof internal);
+    mat_load(&internal);
 }
 
 std::uint32_t channel(float value) { return static_cast<std::uint32_t>(math::clamp(value, 0.0f, 1.0f) * 255.0f); }
 
-std::uint32_t packed(math::Vec4 color) {
-    return channel(color.w()) << 24 | channel(color.x()) << 16 | channel(color.y()) << 8 | channel(color.z());
+std::uint32_t packed(float r, float g, float b, float a) { return channel(a) << 24 | channel(r) << 16 | channel(g) << 8 | channel(b); }
+
+std::uint32_t mixed(std::uint32_t from, std::uint32_t to, float t) {
+    std::uint32_t out = 0;
+    for (unsigned shift = 0; shift < 32; shift += 8) {
+        const float a = static_cast<float>((from >> shift) & 0xffu);
+        const float b = static_cast<float>((to >> shift) & 0xffu);
+        out |= static_cast<std::uint32_t>(math::lerp(a, b, t)) << shift;
+    }
+    return out;
 }
 
 bool screen_space(const DrawCommand& command) {
@@ -161,6 +173,13 @@ const Device::Texture& Device::texture_for(assets::TextureId id, const assets::L
     return upload(texture, *data) ? texture : white_;
 }
 
+void Device::project(Point& point, float near_plane) const {
+    const float inverse = 1.0f / point.w;
+    point.x = half_width_ + point.clip_x * inverse * half_width_;
+    point.y = half_height_ - point.clip_y * inverse * half_height_;
+    point.depth = near_plane > 0.0f ? inverse : kOverlayDepth;
+}
+
 void Device::build_points(const Scene& scene, const assets::MeshData& mesh, const DrawCommand& command, const math::Mat4& view_projection) {
     const math::Mat4& model = command.model;
     const bool overlay = screen_space(command);
@@ -169,89 +188,161 @@ void Device::build_points(const Scene& scene, const assets::MeshData& mesh, cons
     const bool batch = command.shader == assets::kShaderBatchBillboard;
     const bool foliage = command.shader == assets::kShaderCutout;
     const bool unlit = command.shader != 0 && command.shader < assets::kShaderBuiltinFirst;
+    const bool placed = !overlay && !billboard && !batch && !shadow;
+    const bool lit = placed && !unlit;
     const math::Vec4 tint = command.tint;
     const math::Vec3 toward = -scene.light.direction;
     const float fog_span = scene.fog.end - scene.fog.start;
+    const float near_plane = overlay ? 0.0f : scene.camera.near_plane;
 
-    points_.clear();
-    points_.reserve(mesh.vertices.size());
-    for (const assets::Vertex& vertex : mesh.vertices) {
-        Point point;
-        point.u = vertex.uv[0] / assets::kUvScale;
-        point.v = vertex.uv[1] / assets::kUvScale;
+    float rows[3][3];
+    for (int row = 0; row < 3; ++row) {
+        for (int column = 0; column < 3; ++column) rows[row][column] = model.columns[column][row];
+    }
+    const float mirror = command.mirrored ? -1.0f : 1.0f;
+    const float toward_x = toward.x(), toward_y = toward.y(), toward_z = toward.z();
+    const math::Vec3 ambient = scene.light.ambient, sun = scene.light.color, ground = scene.light.ground;
+    const math::Vec3 sky = ambient - ground;
+    const bool foggy = !overlay && fog_span > 0.0f;
+    const float fog_scale = foggy ? 1.0f / fog_span : 0.0f;
+    constexpr float kByte = 1.0f / 255.0f;
+    constexpr float kUv = 1.0f / assets::kUvScale;
+
+    points_.resize(mesh.vertices.size());
+    if (!overlay) load(placed ? view_projection * model : view_projection);
+    for (std::size_t i = 0; i < mesh.vertices.size(); ++i) {
+        const assets::Vertex& vertex = mesh.vertices[i];
+        Point& point = points_[i];
         const float* p = vertex.position;
-        const math::Vec4 color{vertex.color[0] / 255.0f, vertex.color[1] / 255.0f, vertex.color[2] / 255.0f, vertex.color[3] / 255.0f};
+        float r = vertex.color[0] * kByte, g = vertex.color[1] * kByte, b = vertex.color[2] * kByte, a = vertex.color[3] * kByte;
+        float cx, cy, cz = 0.0f, w = 1.0f;
         if (overlay) {
-            point.clip = math::Vec4{p[0], p[1], 0.0f, 1.0f};
-            point.color = color;
-            points_.push_back(point);
-            continue;
-        }
-
-        if (billboard) {
+            cx = p[0], cy = p[1];
+        } else if (billboard) {
             const math::Vec3 centre{model.columns[3][0], model.columns[3][1], model.columns[3][2]};
             const float scale = math::length(math::Vec3{model.columns[0][0], model.columns[0][1], model.columns[0][2]});
             const math::Vec3 forward = math::normalized(math::Vec3{centre.x() - scene.camera.eye.x(), 0.0f, centre.z() - scene.camera.eye.z()});
             const math::Vec3 world = centre + math::Vec3{-forward.z(), 0.0f, forward.x()} * (p[0] * scale) + math::Vec3{0.0f, p[1] * scale, 0.0f};
-            point.clip = transform(view_projection, world.x(), world.y(), world.z(), 1.0f);
-            point.color = math::Vec4{color.x() * tint.x(), color.y() * tint.y(), color.z() * tint.z(), 1.0f};
+            cx = world.x(), cy = world.y(), cz = world.z(), w = 1.0f;
+            mat_trans_nodiv(cx, cy, cz, w);
+            r *= tint.x(), g *= tint.y(), b *= tint.z(), a = 1.0f;
         } else if (batch) {
-            const float size = color.w() * 64.0f * (vertex.normal[2] / 127.0f) * 2.0f;
+            const float size = a * 64.0f * (vertex.normal[2] / 127.0f) * 2.0f;
             const math::Vec3 forward = math::normalized(math::Vec3{p[0] - scene.camera.eye.x(), 0.0f, p[2] - scene.camera.eye.z()});
-            const math::Vec3 world = math::Vec3{p[0], p[1], p[2]} + math::Vec3{-forward.z(), 0.0f, forward.x()} * (vertex.normal[0] / 127.0f * size * color.x() * 2.0f) +
+            const math::Vec3 world = math::Vec3{p[0], p[1], p[2]} + math::Vec3{-forward.z(), 0.0f, forward.x()} * (vertex.normal[0] / 127.0f * size * r * 2.0f) +
                                      math::Vec3{0.0f, vertex.normal[1] / 127.0f * size, 0.0f};
-            point.clip = transform(view_projection, world.x(), world.y(), world.z(), 1.0f);
-            point.color = math::Vec4{tint.x(), tint.y(), tint.z(), 1.0f};
-        } else if (shadow) {
-            point.clip = transform(view_projection, p[0], p[1], p[2], 1.0f);
-            point.color = color;
+            cx = world.x(), cy = world.y(), cz = world.z(), w = 1.0f;
+            mat_trans_nodiv(cx, cy, cz, w);
+            r = tint.x(), g = tint.y(), b = tint.z(), a = 1.0f;
         } else {
-            const math::Vec4 world = transform(model, p[0], p[1], p[2], 1.0f);
-            point.clip = transform(view_projection, world.x(), world.y(), world.z(), 1.0f);
-            if (unlit) {
-                point.color = color * tint;
+            cx = p[0], cy = p[1], cz = p[2], w = 1.0f;
+            mat_trans_nodiv(cx, cy, cz, w);
+            if (!shadow) r *= tint.x(), g *= tint.y(), b *= tint.z(), a *= tint.w();
+        }
+
+        if (lit) {
+            const float nx = vertex.normal[0], ny = vertex.normal[1], nz = vertex.normal[2];
+            const float x = __fipr(rows[0][0], rows[0][1], rows[0][2], 0.0f, nx, ny, nz, 0.0f);
+            const float y = __fipr(rows[1][0], rows[1][1], rows[1][2], 0.0f, nx, ny, nz, 0.0f) * mirror;
+            const float z = __fipr(rows[2][0], rows[2][1], rows[2][2], 0.0f, nx, ny, nz, 0.0f);
+            const float inverse = __frsqrt(std::max(__fipr_magnitude_sqr(x, y, z, 0.0f), 1e-12f));
+            const float facing = __fipr(x, y, z, 0.0f, toward_x, toward_y, toward_z, 0.0f) * inverse;
+            if (foliage) {
+                const float direct = std::fabs(facing);
+                r *= ambient.x() + sun.x() * direct;
+                g *= ambient.y() + sun.y() * direct;
+                b *= ambient.z() + sun.z() * direct;
             } else {
-                const math::Vec4 turned = transform(model, vertex.normal[0] / 127.0f, vertex.normal[1] / 127.0f, vertex.normal[2] / 127.0f, 0.0f);
-                const math::Vec3 n = math::normalized(math::Vec3{turned.x(), command.mirrored ? -turned.y() : turned.y(), turned.z()});
-                const float facing = math::dot(n, toward);
-                math::Vec3 lit;
-                if (foliage) {
-                    lit = scene.light.ambient + scene.light.color * std::fabs(facing);
-                } else {
-                    const float diffuse = std::max(facing + 0.2f, 0.0f) * 0.8333f;
-                    lit = math::lerp(scene.light.ground, scene.light.ambient, n.y() * 0.5f + 0.5f) + scene.light.color * diffuse;
-                }
-                point.color = math::Vec4{color.x() * tint.x() * lit.x(), color.y() * tint.y() * lit.y(), color.z() * tint.z() * lit.z(), color.w() * tint.w()};
+                const float direct = std::max(facing + 0.2f, 0.0f) * 0.8333f;
+                const float up = y * inverse * 0.5f + 0.5f;
+                r *= ground.x() + sky.x() * up + sun.x() * direct;
+                g *= ground.y() + sky.y() * up + sun.y() * direct;
+                b *= ground.z() + sky.z() * up + sun.z() * direct;
             }
         }
 
-        if (fog_span > 0.0f && point.clip.w() > scene.fog.start) {
-            const float f = math::clamp((point.clip.w() - scene.fog.start) / fog_span, 0.0f, 1.0f);
+        point.oargb = 0;
+        if (foggy && w > scene.fog.start) {
+            const float f = math::clamp((w - scene.fog.start) * fog_scale, 0.0f, 1.0f);
             if (shadow) {
-                point.color.at(3) = point.color.w() * (1.0f - f);
+                a *= 1.0f - f;
             } else {
-                point.color = math::Vec4{point.color.x() * (1.0f - f), point.color.y() * (1.0f - f), point.color.z() * (1.0f - f), point.color.w()};
-                point.offset = math::Vec4{scene.fog.color.x() * f, scene.fog.color.y() * f, scene.fog.color.z() * f, 0.0f};
+                r *= 1.0f - f, g *= 1.0f - f, b *= 1.0f - f;
+                point.oargb = packed(scene.fog.color.x() * f, scene.fog.color.y() * f, scene.fog.color.z() * f, 0.0f);
             }
         }
-        points_.push_back(point);
+        point.argb = packed(r, g, b, a);
+        point.clip_x = cx;
+        point.clip_y = cy;
+        point.w = w;
+        point.u = vertex.uv[0] * kUv;
+        point.v = vertex.uv[1] * kUv;
+        if (w >= near_plane) project(point, near_plane);
     }
 }
 
-void Device::triangle(const Point& a, const Point& b, const Point& c, const Target& target, float near_plane) {
+void Device::emit(const Point& point, std::uint32_t flags) {
+    pvr_vertex_t* vertex = pvr_dr_target(direct_);
+    vertex->flags = flags;
+    vertex->x = point.x;
+    vertex->y = point.y;
+    vertex->z = point.depth;
+    vertex->u = point.u;
+    vertex->v = point.v;
+    vertex->argb = point.argb;
+    vertex->oargb = point.oargb;
+    pvr_dr_commit(vertex);
+}
+
+void Device::send_header() {
+    if (header_sent_) return;
+    auto* target = reinterpret_cast<std::uint32_t*>(pvr_dr_target(direct_));
+    const auto* source = static_cast<const std::uint32_t*>(header_);
+    for (int i = 0; i < 8; ++i) target[i] = source[i];
+    pvr_dr_commit(target);
+    header_sent_ = true;
+}
+
+void Device::triangle(const Point& a, const Point& b, const Point& c, float near_plane) {
+    if (a.w >= near_plane && b.w >= near_plane && c.w >= near_plane) {
+        const float width = half_width_ * 2.0f, height = half_height_ * 2.0f;
+        if ((a.x < 0.0f && b.x < 0.0f && c.x < 0.0f) || (a.x > width && b.x > width && c.x > width) || (a.y < 0.0f && b.y < 0.0f && c.y < 0.0f) ||
+            (a.y > height && b.y > height && c.y > height)) {
+            return;
+        }
+        if (submitted_ + 3 > kVertexBudget) {
+            full_ = true;
+            return;
+        }
+        send_header();
+        emit(a, PVR_CMD_VERTEX);
+        emit(b, PVR_CMD_VERTEX);
+        emit(c, PVR_CMD_VERTEX_EOL);
+        submitted_ += 3;
+        ++stats_.triangles;
+        return;
+    }
+
     const Point* input[3] = {&a, &b, &c};
     Point clipped[4];
     int count = 0;
     for (int i = 0; i < 3; ++i) {
         const Point& from = *input[i];
         const Point& to = *input[(i + 1) % 3];
-        const float from_side = from.clip.w() - near_plane;
-        const float to_side = to.clip.w() - near_plane;
+        const float from_side = from.w - near_plane;
+        const float to_side = to.w - near_plane;
         if (from_side >= 0.0f) clipped[count++] = from;
         if ((from_side >= 0.0f) != (to_side >= 0.0f)) {
             const float t = from_side / (from_side - to_side);
-            clipped[count++] = {math::lerp(from.clip, to.clip, t), math::lerp(from.color, to.color, t), math::lerp(from.offset, to.offset, t),
-                                math::lerp(from.u, to.u, t), math::lerp(from.v, to.v, t)};
+            Point& cut = clipped[count++];
+            cut.clip_x = math::lerp(from.clip_x, to.clip_x, t);
+            cut.clip_y = math::lerp(from.clip_y, to.clip_y, t);
+            cut.w = near_plane;
+            cut.u = math::lerp(from.u, to.u, t);
+            cut.v = math::lerp(from.v, to.v, t);
+            cut.argb = mixed(from.argb, to.argb, t);
+            cut.oargb = mixed(from.oargb, to.oargb, t);
+            project(cut, near_plane);
         }
     }
     if (count < 3) return;
@@ -260,33 +351,14 @@ void Device::triangle(const Point& a, const Point& b, const Point& c, const Targ
         return;
     }
 
-    if (!header_sent_) {
-        pvr_prim(header_, sizeof(pvr_poly_hdr_t));
-        header_sent_ = true;
-    }
-
-    const float half_width = static_cast<float>(target.width) * 0.5f;
-    const float half_height = static_cast<float>(target.height) * 0.5f;
+    send_header();
     const int strip[4] = {0, 1, count == 4 ? 3 : 2, 2};
-    for (int i = 0; i < count; ++i) {
-        const Point& point = clipped[strip[i]];
-        const float inverse = 1.0f / point.clip.w();
-        pvr_vertex_t vertex{};
-        vertex.flags = i == count - 1 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-        vertex.x = half_width + point.clip.x() * inverse * half_width;
-        vertex.y = half_height - point.clip.y() * inverse * half_height;
-        vertex.z = near_plane > 0.0f ? inverse : kOverlayDepth;
-        vertex.u = point.u;
-        vertex.v = point.v;
-        vertex.argb = packed(point.color);
-        vertex.oargb = packed(point.offset);
-        pvr_prim(&vertex, sizeof vertex);
-    }
+    for (int i = 0; i < count; ++i) emit(clipped[strip[i]], i == count - 1 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX);
     submitted_ += count;
     stats_.triangles += static_cast<std::uint64_t>(count - 2);
 }
 
-void Device::draw(const Scene& scene, const assets::Library& library, const DrawCommand& command, const math::Mat4& view_projection, int list, Target target) {
+void Device::draw(const Scene& scene, const assets::Library& library, const DrawCommand& command, const math::Mat4& view_projection, int list) {
     const assets::MeshData* mesh = nullptr;
     if (!command.transient) mesh = library.mesh(command.mesh);
     else if (command.transient <= scene.transients.size()) mesh = &scene.transients[command.transient - 1];
@@ -312,7 +384,7 @@ void Device::draw(const Scene& scene, const assets::Library& library, const Draw
     build_points(scene, *mesh, command, view_projection);
     const float near_plane = overlay ? 0.0f : scene.camera.near_plane;
     for (std::size_t i = 0; i + 2 < mesh->indices.size(); i += 3) {
-        triangle(points_[mesh->indices[i]], points_[mesh->indices[i + 1]], points_[mesh->indices[i + 2]], target, near_plane);
+        triangle(points_[mesh->indices[i]], points_[mesh->indices[i + 1]], points_[mesh->indices[i + 2]], near_plane);
     }
     (command.transient ? stats_.streamed_vertices : stats_.static_vertices) += mesh->vertices.size();
     ++stats_.draws;
@@ -321,6 +393,8 @@ void Device::draw(const Scene& scene, const assets::Library& library, const Draw
 void Device::render(const Scene& scene, const assets::Library& library, Target target) {
     stats_ = {};
     submitted_ = 0;
+    half_width_ = static_cast<float>(target.width) * 0.5f;
+    half_height_ = static_cast<float>(target.height) * 0.5f;
     const bool was_full = full_;
     const float aspect = static_cast<float>(target.width) / static_cast<float>(target.height);
     const math::Mat4 view_projection = math::Mat4::perspective(scene.camera.fov_y, aspect, scene.camera.near_plane, scene.camera.far_plane) *
@@ -335,9 +409,11 @@ void Device::render(const Scene& scene, const assets::Library& library, Target t
     pvr_scene_begin();
     for (const int list : {PVR_LIST_OP_POLY, PVR_LIST_PT_POLY, PVR_LIST_TR_POLY}) {
         pvr_list_begin(static_cast<pvr_list_t>(list));
+        pvr_dr_init(&direct_);
         for (const DrawCommand& command : scene.commands) {
-            if (list_of(command) == list) draw(scene, library, command, view_projection, list, target);
+            if (list_of(command) == list) draw(scene, library, command, view_projection, list);
         }
+        pvr_dr_finish();
         pvr_list_finish();
     }
     pvr_scene_finish();
