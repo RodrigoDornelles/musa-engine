@@ -19,7 +19,7 @@ set(MUSA_SOUNDBANK "${MUSA_GENERATED}/soundbank.bin")
 add_custom_command(
     OUTPUT "${MUSA_SOUNDBANK}"
     COMMAND "${MUSA_HOST_CC}" -O1 -w -I "${CMAKE_BINARY_DIR}/sonivox" -I "${SONIVOX_DIR}/arm-wt-22k/host_src" -I "${SONIVOX_DIR}/arm-wt-22k/lib_src"
-            "${CMAKE_SOURCE_DIR}/musa-dev/scripts/soundbank.c" -o "${MUSA_GENERATED}/musa-soundbank"
+            "${CMAKE_SOURCE_DIR}/musa-dev/scripts/soundbank.c" -o "${MUSA_GENERATED}/musa-soundbank" -lm
     COMMAND "${MUSA_GENERATED}/musa-soundbank" "${MUSA_SOUNDBANK}"
     DEPENDS "${CMAKE_SOURCE_DIR}/musa-dev/scripts/soundbank.c"
     VERBATIM)
