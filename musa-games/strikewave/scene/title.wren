@@ -434,7 +434,7 @@ class TitleScene is Scene {
       play_(1, 0)
     } else if (id == "create") {
       Net.reset()
-      Multiplayer.createRoom("Super Bolicce", Room.seats)
+      Multiplayer.createRoom("Strikewave", Room.seats)
       if (Multiplayer.state == "offline") {
         _note = "Could not create the room"
       } else {

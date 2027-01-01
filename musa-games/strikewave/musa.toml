@@ -1,5 +1,5 @@
 [musa.options]
-name="super-bolicce"
+name="strikewave"
 scene="scene/title.wren:TitleScene"
 capacity="64k"
 audio_use_fm=false

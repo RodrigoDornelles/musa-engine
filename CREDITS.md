@@ -68,9 +68,9 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 Autoria: **almusx**. Ramo Emscripten de `timer.cpp` e detecção de plataforma em `config.h`
 (`musa-dev/patchs/ode/almusx_wasm_timer_patch.cpp` e `musa-dev/patchs/ode/almusx_platform.h.in`).
 
-## super-bolicce: efeitos sonoros gravados
+## strikewave: efeitos sonoros gravados
 
-Arquivos em `musa-games/super-bolicce/audio/`. As três fontes estão no Freesound sob CC0 1.0 (domínio público); o crédito não é exigido.
+Arquivos em `musa-games/strikewave/audio/`. As três fontes estão no Freesound sob CC0 1.0 (domínio público); o crédito não é exigido.
 Modificados: recortados, passados para mono 16 bits 44,1 kHz, filtrados, normalizados, com fade; `*_slow` esticados no tempo; `roll` virou loop.
 
 | fonte | autor | arquivos gerados |
@@ -81,5 +81,5 @@ Modificados: recortados, passados para mono 16 bits 44,1 kHz, filtrados, normali
 
 ## Noto Sans
 
-`musa-games/super-bolicce/fonts/noto-sans-latin1.ttf` é um subconjunto Latin-1 da Noto Sans Regular,
+`musa-games/strikewave/fonts/noto-sans-latin1.ttf` é um subconjunto Latin-1 da Noto Sans Regular,
 Copyright The Noto Project Authors, sob a SIL Open Font License 1.1 (https://openfontlicense.org).

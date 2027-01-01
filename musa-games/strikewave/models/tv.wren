@@ -1,5 +1,4 @@
 import "config/fonts" for Fonts
-import "models/logo" for Logo
 import "logic/score" for Score
 import "logic/teams" for Teams
 import "logic/stakes" for Stakes
@@ -20,6 +19,7 @@ class Tv {
     if (__canvas == null) {
       __canvas = Canvas.new(width, height)
       __big = Fonts.get(100)
+      __brand = Fonts.get(74)
       __title = Fonts.get(30)
       __row = Fonts.get(26)
       __sum = Fonts.get(21)
@@ -365,6 +365,10 @@ class Tv {
   static chrome_(screen, text, x, y, h) {
     var font = __big.width(text) > 470 ? __huge : __big
     if (font.width(text) > 500) font = __title
+    chrome_(screen, text, x, font, y, h)
+  }
+
+  static chrome_(screen, text, x, font, y, h) {
     var left = (x - font.width(text) / 2).floor
     var top = middle_(font, y, h)
     var edge = Vec4.new(0.12, 0, 0.2, 1)
@@ -382,10 +386,6 @@ class Tv {
   static right_(screen, font, text, x, y, color) { screen.text(font, text, (x - font.width(text)).floor, y, color) }
   static center_(screen, font, text, x, y, color) { screen.text(font, text, (x - font.width(text) / 2).floor, y, color) }
   static middle_(font, y, h) { y + ((h - font.lineHeight) / 2).floor }
-
-  static logo_(screen, y, scale, grow, color) {
-    for (r in Logo.rects) screen.rect(256 + (r[0] - 160) * scale - grow, y + (r[1] - 100) * scale - grow, r[2] * scale + grow * 2, r[3] * scale + grow * 2, color)
-  }
 
   static setting_(screen, horizon, radius) {
     var y = horizon - radius
@@ -444,8 +444,7 @@ class Tv {
       palm_(screen, 468, 192, 118, -18)
       palm_(screen, 96, 192, 66, -10)
       palm_(screen, 416, 192, 66, 10)
-      logo_(screen, 62, 0.8, 5, back)
-      logo_(screen, 62, 0.8, 0, soft)
+      chrome_(screen, "STRIKEWAVE", 256, __brand.width("STRIKEWAVE") < 492 ? __brand : __huge, 22, 84)
       items_(screen, view["items"], 0)
       return
     }
