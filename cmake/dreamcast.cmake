@@ -12,7 +12,7 @@ file(GLOB_RECURSE MUSA_DREAMCAST_FILES CONFIGURE_DEPENDS "${MUSA_DREAMCAST_GAME}
 set(MUSA_ROMDISK "${MUSA_GENERATED}/romdisk.img")
 add_custom_command(
     OUTPUT "${MUSA_ROMDISK}"
-    COMMAND "${CMAKE_SOURCE_DIR}/vendor/dreamcast/kos/utils/genromfs/genromfs" -f "${MUSA_ROMDISK}" -d "${MUSA_DREAMCAST_GAME}" -v
+    COMMAND "${KOS_BASE}/utils/genromfs/genromfs" -f "${MUSA_ROMDISK}" -d "${MUSA_DREAMCAST_GAME}" -v
     DEPENDS ${MUSA_DREAMCAST_FILES}
     VERBATIM)
 find_program(MUSA_HOST_CC NAMES cc gcc clang REQUIRED NO_CMAKE_FIND_ROOT_PATH)

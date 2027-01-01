@@ -4,6 +4,15 @@ if(DEFINED TARGET)
     set(CMAKE_TOOLCHAIN_FILE "${CMAKE_SOURCE_DIR}/cmake/zig-toolchain.cmake" CACHE STRING "zig cross compiler")
 endif()
 
+if(MUSA_DREAMCAST)
+    if(CMAKE_TOOLCHAIN_FILE)
+        message(FATAL_ERROR "stale dreamcast build directory, run: cmake --preset dreamcast --fresh")
+    endif()
+    project(musa NONE)
+    include(cmake/dreamcast-superbuild.cmake)
+    return()
+endif()
+
 project(musa LANGUAGES C CXX)
 
 if(DREAMCAST)
