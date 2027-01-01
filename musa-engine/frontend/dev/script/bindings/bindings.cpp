@@ -25,6 +25,7 @@ const std::map<std::string, WrenForeignMethodFn, std::less<>>& table() {
         register_wind(t);
         register_particles(t);
         register_text(t);
+        register_system(t);
         register_canvas(t);
         register_audio(t);
         register_physics(t);

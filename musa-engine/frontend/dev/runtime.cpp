@@ -7,6 +7,10 @@
 #include "musa-engine/common/io/files.hpp"
 #include "musa-engine/common/io/source.hpp"
 
+#if defined(MUSA_WREN_ARENA)
+extern "C" int wrenArenaResize(std::uint32_t bytes);
+#endif
+
 namespace musa::game {
 
 namespace {
@@ -85,7 +89,8 @@ Result<std::unique_ptr<Runtime::Instance>> Runtime::build() const {
     instance->scene.width = options_.width;
     instance->scene.height = options_.height;
     instance->host.high_quality = options_.high_quality;
-    instance->host.constrained = options_.constrained;
+    instance->host.device = options_.device;
+    instance->host.vm_limit = options_.wren_memory;
     instance->host.translations.set_system(options_.language);
     if (instance_) instance->host.translations.force(instance_->host.translations.forced());
     instance->host.loader = std::make_unique<Loader>(options_.workers);
@@ -119,6 +124,11 @@ Result<std::unique_ptr<Runtime::Instance>> Runtime::build() const {
 
 Result<std::unique_ptr<Runtime>> Runtime::open(std::filesystem::path root, std::filesystem::path script, net::Session& session, Log log, Options options) {
     std::unique_ptr<Runtime> runtime{new Runtime(std::move(root), std::move(script), session, std::move(log), std::move(options))};
+#if defined(MUSA_WREN_ARENA)
+    if (const auto bytes = runtime->options_.wren_memory; bytes && !wrenArenaResize(static_cast<std::uint32_t>(bytes))) {
+        return failure("cannot reserve " + std::to_string(bytes / 1024) + " KB for the wren arena");
+    }
+#endif
     auto instance = runtime->build();
     if (instance) {
         runtime->instance_ = std::move(*instance);

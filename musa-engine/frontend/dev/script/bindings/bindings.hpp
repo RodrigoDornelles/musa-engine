@@ -46,6 +46,7 @@ void register_wind(Table& table);
 void register_particles(Table& table);
 void register_canvas(Table& table);
 void register_text(Table& table);
+void register_system(Table& table);
 void register_audio(Table& table);
 void register_physics(Table& table);
 

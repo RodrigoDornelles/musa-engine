@@ -5,7 +5,7 @@ class Settings {
   static medium { 1 }
   static high { 2 }
 
-  static level { __level == null ? (Screen.constrained ? low : high) : __level }
+  static level { __level == null ? (Musa.deviceName == "dreamcast" ? low : high) : __level }
   static label { I18n.t(["LOW", "MEDIUM", "HIGH"][level]) }
 
   static detail { level == high }

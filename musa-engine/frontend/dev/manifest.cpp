@@ -27,11 +27,13 @@ bool parse_resolution(const std::string& text, unsigned& width, unsigned& height
     return true;
 }
 
+constexpr std::size_t kMinWrenMemory = 1024 * 1024;
+
 bool parse_size(const std::string& text, std::size_t& out) {
     std::string digits = text;
     std::size_t scale = 1;
-    if (!digits.empty() && (digits.back() == 'k' || digits.back() == 'K')) {
-        scale = 1024;
+    if (!digits.empty() && (digits.back() == 'k' || digits.back() == 'K' || digits.back() == 'm' || digits.back() == 'M')) {
+        scale = digits.back() == 'k' || digits.back() == 'K' ? 1024 : 1024 * 1024;
         digits.pop_back();
     }
     std::size_t value = 0;
@@ -72,6 +74,9 @@ Result<Manifest> load_manifest(const std::filesystem::path& entry) {
         else if (item.table == "musa.options" && item.key == "audio_use_fm") use_fm = item.value;
         else if (item.table == "musa.options" && item.key == "soundfont") soundfont = item.value;
         else if (item.table == "core.options") manifest.core_options[item.key] = item.value;
+        else if (item.table == "memory" && item.key == "wren") {
+            if (!parse_size(item.value, manifest.wren_memory) || manifest.wren_memory < kMinWrenMemory) return failure(entry.string() + ": memory wren must be at least 1m (e.g. 6m or 8192k)");
+        }
     }
     if (!scene.empty()) {
         const std::size_t colon = scene.rfind(':');

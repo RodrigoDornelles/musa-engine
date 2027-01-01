@@ -53,7 +53,9 @@ struct Host {
     std::uint32_t physics_epoch = 0;
     std::vector<std::uint32_t> physics_generations;
     bool high_quality = true;
-    bool constrained = false;
+    std::string device;
+    std::size_t vm_limit = 0;
+    std::size_t vm_used = 0;
     bool quit_requested = false;
     Translations translations{};
 };

@@ -51,6 +51,9 @@ target_compile_definitions(musa_wren PRIVATE WREN_OPT_META=0 WREN_OPT_RANDOM=0)
 target_compile_options(musa_wren PRIVATE -w -O2 ${MUSA_DETERMINISM} -include "${CMAKE_SOURCE_DIR}/cmake/musa_wren_math.h")
 
 add_dependencies(musa_wren musa_wren_sources)
+if(MUSA_WREN_FLOAT32)
+    target_compile_definitions(musa_wren PUBLIC MUSA_WREN_ARENA)
+endif()
 
 function(musa_embed NAME)
     set(header "${MUSA_GENERATED}/${NAME}.hpp")

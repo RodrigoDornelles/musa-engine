@@ -397,6 +397,17 @@ void scene_tests() {
     auto env = musa::game::load_manifest(dir / "env" / "musa.toml");
     check(env && env->development && !em->development, "musa-environment selects development");
 
+    write_file(dir / "musa_class" / "musa.toml", "[musa.options]\nscene=\"scene/main.wren:Main\"\n[memory]\nwren=\"8m\"\n");
+    write_file(dir / "musa_class" / "scene" / "main.wren", "class Main is Scene {\n  construct new() {}\n  setup() {\n    Engine.log(\"device=%(Musa.deviceName)\")\n    Engine.log(\"memory=%(Musa.usedVmMemory > 0 && Musa.freeVmMemory > 0 && Musa.usedVmMemory + Musa.freeVmMemory <= Musa.totalVmMemory + 1024)\")\n  }\n}\n");
+    {
+        auto mm = musa::game::load_manifest(dir / "musa_class" / "musa.toml");
+        check(mm && mm->wren_memory == 8u * 1024 * 1024, "memory wren reads megabytes");
+        std::vector<std::string> out;
+        auto mr = musa::game::Runtime::open(mm->root, mm->script, session, [&](std::string_view line) { out.emplace_back(line); }, {.workers = 0, .scene_module = mm->scene_module, .scene_class = mm->scene_class, .device = "retroarch", .wren_memory = mm->wren_memory});
+        check(mr.has_value() && has_log(out, "device=retroarch"), "Musa.deviceName names the host");
+        check(has_log(out, "memory=true"), "Musa reports the vm memory");
+    }
+
     auto order_of = [&](const std::string& name, const std::vector<std::pair<std::string, std::string>>& files, const std::string& main_body) {
         const std::filesystem::path root = dir / name;
         write_file(root / "musa.toml", "[musa.options]\nscene=\"scene/main.wren:Main\"\n");

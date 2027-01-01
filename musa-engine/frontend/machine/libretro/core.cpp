@@ -23,6 +23,11 @@ constexpr unsigned kDefaultHeight = 480;
 constexpr unsigned kReloadPollFrames = 30;
 constexpr const char* kCoreName = "Musa Engine";
 constexpr const char* kVersion = "0.1.0";
+#if defined(__EMSCRIPTEN__)
+constexpr const char* kDevice = "browser";
+#else
+constexpr const char* kDevice = "retroarch";
+#endif
 
 retro_environment_t environment = nullptr;
 retro_video_refresh_t video_refresh = nullptr;
@@ -286,7 +291,7 @@ RETRO_API bool retro_load_game(const retro_game_info* game) {
     fresh->hot_reload_forced = manifest->core_options.contains("musa-hot-reload");
     fresh->session = std::make_unique<libretro::RoomsSession>(environment, fresh->game_name);
     const bool high_quality = wants_high_quality(manifest->core_options);
-    auto runtime = game::Runtime::open(manifest->root, manifest->script, *fresh->session, [](std::string_view line) { log(RETRO_LOG_INFO, std::string{line}); }, {.workers = manifest->workers, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity, .width = static_cast<int>(manifest->width), .height = static_cast<int>(manifest->height), .audio_use_fm = manifest->audio_use_fm, .high_quality = high_quality, .soundfont = manifest->soundfont, .language = system_language(), .development = manifest->development});
+    auto runtime = game::Runtime::open(manifest->root, manifest->script, *fresh->session, [](std::string_view line) { log(RETRO_LOG_INFO, std::string{line}); }, {.workers = manifest->workers, .scene_module = manifest->scene_module, .scene_class = manifest->scene_class, .capacity = manifest->capacity, .width = static_cast<int>(manifest->width), .height = static_cast<int>(manifest->height), .audio_use_fm = manifest->audio_use_fm, .high_quality = high_quality, .soundfont = manifest->soundfont, .language = system_language(),  .development = manifest->development, .device = kDevice, .wren_memory = manifest->wren_memory});
     if (!runtime) {
         log(RETRO_LOG_ERROR, runtime.error());
         return false;
